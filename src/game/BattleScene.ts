@@ -43,6 +43,10 @@ const FX_KEEP = [1, 0.6, 0.35, 0.15];      // share of cosmetic puffs (smoke, ga
 const FX_CAP = [1, 0.5, 0.28, 0.14];       // particle / tracer / text caps
 const FX_GLOW = [1, 0.6, 0.3, 0];          // soft lights
 const FX_STAMP = [1, 1, 0.5, 0.2];         // gore decals left on the street
+// From level 1 the little one-off animations go static: headshot skulls and loot crates just appear and vanish in place,
+// damage numbers skip their pop-in; from 2 killed / shredded zombies vanish instead of toppling. Damage numbers thin out:
+const FX_TEXT_GAP = [0.2, 0.35, 0.6, Infinity];   // seconds between normal hit numbers (none at level 3)
+const FX_CRIT_GAP = [0.12, 0.15, 0.25, 0.4];      // seconds between crit numbers
 const isLo = (k: string) => k === 'glow' || k === 'fire' || k === 'flame';
 /** The dusk grade per battleground (multiplied over the scene; lights are added on top). */
 const GRADE: Record<GroundTheme, number> = { street: 0x8f96b4, chem: 0x8fae9c, swamp: 0x8fa088, badlands: 0xb4a088, hive: 0xa090b8, neon: 0x948cc4, scrapyard: 0xa89888 };
@@ -431,7 +435,7 @@ export class BattleScene extends Phaser.Scene {
         this.bloodSpray(x - 6 * this.px, y - 10 * this.px, 10, -1);
         // pulled into the blades (not just vanishing)
         const s = z.sprite; z.sprite = undefined;
-        if (s) this.tweens.add({ targets: s, x: this.lay.shredX * this.px + 8 * this.px, scaleX: 0.2, alpha: 0, duration: 260, ease: 'Quad.easeIn', onComplete: () => s.destroy() });
+        if (s && fxLevel >= 2) s.destroy(); else if (s) this.tweens.add({ targets: s, x: this.lay.shredX * this.px + 8 * this.px, scaleX: 0.2, alpha: 0, duration: 260, ease: 'Quad.easeIn', onComplete: () => s.destroy() });
         game.comboBreak(z.strain);
         sfx.grind();
       }
@@ -665,8 +669,8 @@ export class BattleScene extends Phaser.Scene {
     }
     z.hp -= frac;
     if (z.flash <= -0.12) z.flash = 0.05;
-    if (label && (this.textCd <= 0 || (crit && this.critCd <= 0))) {
-      if (crit) this.critCd = 0.12; else this.textCd = 0.2;
+    if (label && ((!crit && this.textCd <= 0 && fxLevel < 3) || (crit && this.critCd <= 0))) {
+      if (crit) this.critCd = FX_CRIT_GAP[fxLevel]; else this.textCd = FX_TEXT_GAP[fxLevel];
       const [x, y] = this.zombieCenter(z);
       this.floatText(crit ? `${label}!` : label, x, y - 14 * this.px, crit);
     }
@@ -686,7 +690,8 @@ export class BattleScene extends Phaser.Scene {
       // the body stays on the street (stamped into the decal layer, darkened), while the sprite topples and fades
       if (!z.shredded) this.stampAt(s.texture.key, fx0, fy0 - 4 * this.px * s.scaleY / this.S, s.scaleX, 0.85, Math.random() < 0.5 ? 90 : -90, 0x8a7c74);
       s.clearTint();
-      this.tweens.add({ targets: s, angle: 90, alpha: 0, duration: 380, ease: 'Quad.easeIn', onComplete: () => s.destroy() });
+      if (fxLevel >= 2) s.destroy();   // reduced effects: the body stamp stays, the sprite doesn't topple
+      else this.tweens.add({ targets: s, angle: 90, alpha: 0, duration: 380, ease: 'Quad.easeIn', onComplete: () => s.destroy() });
     }
     sfx.zombieDeath();
     const sp = z.special ? M.specialById(z.special) : null;
@@ -720,6 +725,11 @@ export class BattleScene extends Phaser.Scene {
     const img = this.take(`crate-${rarity}`).setPosition(x, y).setScale(this.S * 2).setDepth(8800).setAlpha(1);
     const crate: Crate = { img, t: 0, color: hex(RARITY_TRIM[rarity]) };
     this.crates.push(crate);
+    if (fxLevel) {   // reduced effects: no bounce, no flight to the squad, it shows where it dropped and is gone
+      this.time.delayedCall(900, () => { this.give(img); this.crates = this.crates.filter((c) => c !== crate); });
+      sfx.loot(rarity);
+      return;
+    }
     this.tweens.add({
       targets: img, y: y + 6 * this.px, duration: 500, ease: 'Bounce.easeOut',
       onComplete: () => {
@@ -879,6 +889,11 @@ export class BattleScene extends Phaser.Scene {
     if (this.skulls >= 10) return;
     this.skulls++;
     const px = this.px, img = this.take('skull').setPosition(x, y).setDepth(9450).setAlpha(0).setScale(this.S * 0.6).setBlendMode(Phaser.BlendModes.NORMAL);
+    if (fxLevel) {   // reduced effects: it appears where the zombie was, then disappears there (no tweens)
+      img.setAlpha(1).setScale(this.S * 1.2).setAngle(0);
+      this.time.delayedCall(650, () => { this.give(img); this.skulls--; });
+      return;
+    }
     this.tweens.add({ targets: img, scale: this.S * 1.4, alpha: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: img, y: y - 34 * px, angle: (Math.random() - 0.5) * 24, delay: 120, duration: 1100, ease: 'Sine.easeOut' });
     this.tweens.add({ targets: img, alpha: 0, delay: 750, duration: 500, onComplete: () => { this.give(img); this.skulls--; } });
@@ -1033,7 +1048,7 @@ export class BattleScene extends Phaser.Scene {
     const s = this.take('spark').setPosition(x, y).setScale(this.S).setBlendMode(Phaser.BlendModes.ADD).setDepth(8700).setAlpha(1);
     this.tweens.add({ targets: s, alpha: 0, duration: 90, onComplete: () => this.give(s) });
   }
-  private burst(x: number, y: number, color: number, n: number) { this.gibs.setParticleTint(color); this.gibs.explode(n, x, y); }
+  private burst(x: number, y: number, color: number, n: number) { n = Math.round(n * FX_KEEP[fxLevel]); if (n < 1) return; this.gibs.setParticleTint(color); this.gibs.explode(n, x, y); }
   private take(key: string) {
     const pool = this.pools.get(key) ?? [];
     this.pools.set(key, pool);
@@ -1063,7 +1078,8 @@ export class BattleScene extends Phaser.Scene {
     ft.obj.setText(s)
       .setPosition(Math.round(x + (Math.random() - 0.5) * 12 * this.px), Math.round(y)).setAlpha(1).setVisible(true).setScale(0.55);
     this.tweens.killTweensOf(ft.obj);
-    this.tweens.add({ targets: ft.obj, scale: { from: 0.55, to: 1.25 }, duration: 90, ease: 'Quad.easeOut', yoyo: false, onComplete: () => this.tweens.add({ targets: ft.obj, scale: 1, duration: 140 }) });
+    if (fxLevel) ft.obj.setScale(1);   // no pop-in: it just appears and rises
+    else this.tweens.add({ targets: ft.obj, scale: { from: 0.55, to: 1.25 }, duration: 90, ease: 'Quad.easeOut', yoyo: false, onComplete: () => this.tweens.add({ targets: ft.obj, scale: 1, duration: 140 }) });
     ft.t = crit ? 0.95 : 0.75;
     ft.vy = -22 * this.px;
   }
