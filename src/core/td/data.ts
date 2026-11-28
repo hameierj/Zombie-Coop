@@ -36,6 +36,20 @@ export const ARMOUR = { from: 15, chance: 0.05, hp: 3, cash: 3, nonAp: 1 / 3 };
 export const FERAL = { from: 30, chance: 0.12, mult: 2.5 };
 export const ALPHA = { from: 50, chance: 0.06, mult: 6 };
 
+// ---------- maps ----------
+/** A map is one of the battlegrounds; Tour moves to the next boss's battleground after every boss (the default). */
+export type MapId = 'tour' | 'street' | 'chem' | 'swamp' | 'badlands' | 'hive' | 'neon' | 'scrapyard';
+export const MAPS: { id: MapId; name: string; desc: string; color: string }[] = [
+  { id: 'tour', name: 'City Tour', desc: 'A new battleground after every boss', color: '#ffd34d' },
+  { id: 'street', name: 'Main Street', desc: 'Dusk on the high street', color: '#8f96b4' },
+  { id: 'chem', name: 'Chem Works', desc: 'Toxic puddles everywhere', color: '#7ddc5a' },
+  { id: 'swamp', name: 'The Swamp', desc: 'Mud and murk', color: '#8fa088' },
+  { id: 'badlands', name: 'Badlands Quarry', desc: 'Sand and stone', color: '#d8b080' },
+  { id: 'hive', name: 'The Hive', desc: 'Purple goo', color: '#b77bff' },
+  { id: 'neon', name: 'Neon District', desc: 'Signs that never sleep', color: '#ff7ae0' },
+  { id: 'scrapyard', name: 'The Scrapyard', desc: 'Rust and wrecks', color: '#c09070' },
+];
+
 // ---------- difficulties ----------
 export type DiffId = 'easy' | 'medium' | 'hard' | 'harder' | 'hardest' | 'insane';
 export interface DiffDef { id: DiffId; name: string; waves: number; lives: number; price: number; hp: number; ready: boolean }
@@ -66,7 +80,10 @@ export interface Mods {
 export interface Tier { name: string; desc: string; cost: number; mods: Mods }
 export interface Path { name: string; tiers: [Tier, Tier, Tier, Tier, Tier] }
 export interface SoldierDef {
-  cls: ClassId; cost: number; dmg: number; rate: number; range: number; targets: number; crit: number;
+  cls: ClassId;
+  /** Account level that unlocks it (progression arrives with XP; until then, level 1 soldiers are open). */
+  level: number;
+  cost: number; dmg: number; rate: number; range: number; targets: number; crit: number;
   splash?: number; knock?: number; ap?: boolean;
   desc: string;
   /** Not playable yet (its paths come in a later update). */
@@ -78,7 +95,7 @@ export const AURA_SLOTS = 1.5;
 const t = (name: string, cost: number, desc: string, mods: Mods): Tier => ({ name, cost, desc, mods });
 
 export const SOLDIERS: SoldierDef[] = [
-  { cls: 'pistol', cost: 200, dmg: 2, rate: 1.6, range: 0.42, targets: 1, crit: 0.05, desc: 'Cheap, quick and reliable.',
+  { cls: 'pistol', level: 1, cost: 200, dmg: 2, rate: 1.6, range: 0.42, targets: 1, crit: 0.05, desc: 'Cheap, quick and reliable.',
     paths: [
       { name: 'Rapid', tiers: [
         t('Hair Trigger', 150, 'Fires 40% faster.', { rate: 1.4 }),
@@ -102,7 +119,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Quickdraw Legend', 15000, 'Soldiers next to it fire 40% faster; its own crits hit for ×4.', { aura: { rate: 1.4 }, crit: 0.25, critx: 2 }),
       ] },
     ] },
-  { cls: 'bow', cost: 320, dmg: 3, rate: 0.9, range: 0.75, targets: 2, crit: 0.15, desc: 'Long range; arrows pierce.',
+  { cls: 'bow', level: 1, cost: 320, dmg: 3, rate: 0.9, range: 0.75, targets: 2, crit: 0.15, desc: 'Long range; arrows pierce.',
     paths: [
       { name: 'Blast Bolts', tiers: [
         t('Broadheads', 150, '+2 damage.', { dmg: 2 }),
@@ -126,7 +143,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Apex Trapper', 15000, 'Slows by 60%, pins 30% of the time, +20 damage.', { slow: 0.6, stun: 0.3, dmg: 20 }),
       ] },
     ] },
-  { cls: 'shotgun', cost: 380, dmg: 2, rate: 1, range: 0.2, targets: 3, crit: 0.05, knock: 0.005, desc: 'Short range; hits a crowd.',
+  { cls: 'shotgun', level: 1, cost: 380, dmg: 2, rate: 1, range: 0.2, targets: 3, crit: 0.05, knock: 0.005, desc: 'Short range; hits a crowd.',
     paths: [
       { name: "Dragon's Breath", tiers: [
         t('Incendiary Shells', 200, 'Sets zombies on fire (2 damage a second).', { burn: 2 }),
@@ -150,7 +167,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Door Kicker', 16000, 'Every blast hurls zombies back, stuns 40% of the time, +30 damage.', { knock: 0.045, stun: 0.4, dmg: 30 }),
       ] },
     ] },
-  { cls: 'rifle', cost: 500, dmg: 1, rate: 5, range: 0.6, targets: 1, crit: 0.08, desc: 'Fast fire at medium range.',
+  { cls: 'rifle', level: 1, cost: 500, dmg: 1, rate: 5, range: 0.6, targets: 1, crit: 0.08, desc: 'Fast fire at medium range.',
     paths: [
       { name: 'Battle Rifle', tiers: [
         t('Bigger Rounds', 150, '+1 damage.', { dmg: 1 }),
@@ -175,13 +192,13 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // the rest arrive with their paths in the next update
-  { cls: 'sniper', cost: 550, dmg: 12, rate: 0.45, range: 1, targets: 1, crit: 0.3, ap: true, desc: 'Covers the whole road.', soon: true },
-  { cls: 'flamer', cost: 700, dmg: 1, rate: 8, range: 0.2, targets: 4, crit: 0, desc: 'Burns a crowd up close.', soon: true },
-  { cls: 'grenade', cost: 800, dmg: 8, rate: 0.7, range: 0.65, targets: 1, crit: 0.05, splash: 0.1, desc: 'Explosive splash.', soon: true },
-  { cls: 'mg', cost: 900, dmg: 1, rate: 12, range: 0.5, targets: 1, crit: 0.05, desc: 'A wall of lead.', soon: true },
-  { cls: 'drone', cost: 1000, dmg: 4, rate: 1.6, range: 0.9, targets: 1, crit: 0.15, desc: 'Drones reach anywhere.', soon: true },
-  { cls: 'rail', cost: 1200, dmg: 20, rate: 0.5, range: 0.8, targets: 4, crit: 0.25, ap: true, desc: 'A beam through a line.', soon: true },
-  { cls: 'mortar', cost: 1100, dmg: 14, rate: 0.35, range: 0.85, targets: 1, crit: 0.05, splash: 0.12, desc: 'Shells anywhere on the road.', soon: true },
-  { cls: 'tesla', cost: 1300, dmg: 6, rate: 1.6, range: 0.3, targets: 3, crit: 0.1, desc: 'Lightning that chains.', soon: true },
+  { cls: 'sniper', level: 3, cost: 550, dmg: 12, rate: 0.45, range: 1, targets: 1, crit: 0.3, ap: true, desc: 'Covers the whole road.', soon: true },
+  { cls: 'flamer', level: 5, cost: 700, dmg: 1, rate: 8, range: 0.2, targets: 4, crit: 0, desc: 'Burns a crowd up close.', soon: true },
+  { cls: 'grenade', level: 7, cost: 800, dmg: 8, rate: 0.7, range: 0.65, targets: 1, crit: 0.05, splash: 0.1, desc: 'Explosive splash.', soon: true },
+  { cls: 'mg', level: 9, cost: 900, dmg: 1, rate: 12, range: 0.5, targets: 1, crit: 0.05, desc: 'A wall of lead.', soon: true },
+  { cls: 'drone', level: 11, cost: 1000, dmg: 4, rate: 1.6, range: 0.9, targets: 1, crit: 0.15, desc: 'Drones reach anywhere.', soon: true },
+  { cls: 'rail', level: 13, cost: 1200, dmg: 20, rate: 0.5, range: 0.8, targets: 4, crit: 0.25, ap: true, desc: 'A beam through a line.', soon: true },
+  { cls: 'mortar', level: 15, cost: 1100, dmg: 14, rate: 0.35, range: 0.85, targets: 1, crit: 0.05, splash: 0.12, desc: 'Shells anywhere on the road.', soon: true },
+  { cls: 'tesla', level: 17, cost: 1300, dmg: 6, rate: 1.6, range: 0.3, targets: 3, crit: 0.1, desc: 'Lightning that chains.', soon: true },
 ];
 export const soldierDef = (c: ClassId) => SOLDIERS.find((s) => s.cls === c)!;

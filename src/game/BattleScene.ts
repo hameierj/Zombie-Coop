@@ -15,7 +15,7 @@ import type { ClassId, Gun, SpecialId, VarietyId, ZombieId } from '../core/model
 import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
-import { run, TD, COLS, ROWS, SLOTS, type Placed } from '../core/td/run.ts';
+import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, type Placed } from '../core/td/run.ts';
 import { ZTYPES, ztype } from '../core/td/data.ts';
 import { spawnStats, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 import { fmtInt, fmtLn } from '../core/format.ts';
@@ -207,13 +207,16 @@ export class BattleScene extends Phaser.Scene {
   // ---------- layout ----------
   private newGround = false;
   /** The battleground matches the boss of the next horde. */
-  private theme(): GroundTheme { return M.BOSSES[M.hordeDef(TD ? Math.max(1, Math.ceil((run.s?.wave ?? 1) / 10)) : game.nextHorde).boss].ground as GroundTheme; }
+  private theme(): GroundTheme {
+    if (TD && run.s?.map && run.s.map !== 'tour') return run.s.map;   // a chosen map stays put
+    return M.BOSSES[M.hordeDef(TD ? Math.max(1, Math.ceil((run.s?.wave ?? 1) / 10)) : game.nextHorde).boss].ground as GroundTheme;
+  }
   private relayout() {
     this.px = Math.max(1, Math.min(8, Math.min(this.W, Math.max(this.H, this.W * 0.55)) / ART_SHORT_SIDE));
     const px = this.px;
     this.AW = Math.ceil(this.W / px);
     this.AH = Math.ceil(this.H / px);
-    const bunkerRight = TD ? Math.max(90, Math.round(this.AW * 0.3)) : Math.max(44, Math.round(this.AW * 0.16));
+    const bunkerRight = TD ? Math.max(100, Math.round(this.AW * 0.34)) : Math.max(44, Math.round(this.AW * 0.16));
     const roadTop = Math.round(this.AH * 0.1), roadBot = Math.round(this.AH * 0.96);
     this.lay = { bunkerRight, shredX: bunkerRight + 1, stopX: bunkerRight + 36, spawnX: this.AW + 16, laneTop: roadTop + 26, laneBot: roadBot - 2, roadTop, roadBot };
     const theme = this.theme();
@@ -452,17 +455,22 @@ export class BattleScene extends Phaser.Scene {
   /** Feet of a soldier in a rooftop slot (device px). Columns run back to front; rows top to bottom. */
   slotFeet(slot: number): [number, number] {
     const r = Math.floor(slot / COLS), c = slot % COLS, { bunkerRight, laneTop, laneBot } = this.lay;
-    const ax = bunkerRight * (0.2 + 0.29 * c), ay = laneTop - 6 + (laneBot - laneTop + 8) * ((r + 0.72) / ROWS);
+    const ax = bunkerRight * (0.11 + 0.19 * c), ay = laneTop - 6 + (laneBot - laneTop + 8) * ((r + 0.78) / ROWS);
     return [Math.round(ax) * this.px, Math.round(ay) * this.px];
   }
   private slotBox(slot: number) {
-    const [x, y] = this.slotFeet(slot), px = this.px, w = this.lay.bunkerRight * 0.27 * px, h = ((this.lay.laneBot - this.lay.laneTop + 8) / ROWS) * px * 0.92;
-    return { x: x - w / 2, y: y - h * 0.82, w, h };
+    const [x, y] = this.slotFeet(slot), px = this.px, w = this.lay.bunkerRight * 0.18 * px, h = this.rowH() * px * 0.94;
+    return { x: x - w / 2, y: y - h * 0.86, w, h };
   }
+  /** Height of one rooftop row, in art px. */
+  private rowH() { return (this.lay.laneBot - this.lay.laneTop + 8) / ROWS; }
   /** The slot under a tap, or -1. */
   private slotAt(x: number, y: number) {
-    for (let i = 0; i < SLOTS; i++) { const b = this.slotBox(i); if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return i; }
-    return -1;
+    // slots are small on a phone, so a tap takes the nearest slot (as long as it's on the rooftop)
+    if (x > (this.lay.bunkerRight + 4) * this.px) return -1;
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < SLOTS; i++) { const b = this.slotBox(i), d = Math.hypot(x - (b.x + b.w / 2), y - (b.y + b.h / 2)); if (d < bd) { bd = d; best = i; } }
+    return bd < Math.max(this.slotBox(0).w, this.slotBox(0).h) * 1.2 ? best : -1;
   }
   private tdDrawSlots(g: Phaser.GameObjects.Graphics) {
     if (!run.s) return;
@@ -505,6 +513,8 @@ export class BattleScene extends Phaser.Scene {
     return { phase: this.phase, n: run.s?.wave ?? 0, left };
   }
   private tdTick(dt: number) {
+    // auto waves: the next one starts by itself after a short beat
+    if (this.phase === 'break' && run.active && run.autoWave && this.phaseT >= AUTO_DELAY) this.tdStartWave();
     if (this.phase !== 'wave' || !run.s) return;
     const w = this.tdw, def = w.def!;
     w.t += dt;
@@ -531,7 +541,8 @@ export class BattleScene extends Phaser.Scene {
     }
     if (w.i >= def.spawns.length && w.bossOut && !this.zombies.some((z) => z.alive && z.wave)) {
       const n = w.n, boss = !!def.boss;
-      if (boss && w.bossDown) { this.showBanner('BOSS DOWN!', `+$${(100 + n).toLocaleString()} · NEW BATTLEGROUND AHEAD`, 'win', 1600); sfx.hordeWon(); this.newGround = true; }
+      const tour = !run.s.map || run.s.map === 'tour';
+      if (boss && w.bossDown) { this.showBanner('BOSS DOWN!', `+$${100 + n}${tour ? ' · NEW BATTLEGROUND AHEAD' : ''}`, 'win', 1600); sfx.hordeWon(); this.newGround = tour; }
       else this.showBanner(`WAVE ${n} CLEARED`, `+$${100 + n}`, 'win', 900);
       this.tdw.def = null;
       this.setPhase('break');
@@ -569,7 +580,8 @@ export class BattleScene extends Phaser.Scene {
     const list = run.s?.soldiers ?? [];
     const want = new Set(list.map((u) => `td-${u.id}`));
     for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.gun.destroy(); s.flash.destroy(); this.shooters.delete(key); }
-    const px = this.px, sc = this.S * 0.95;
+    const px = this.px, fit = Math.max(0.55, Math.min(0.95, this.rowH() / 19)), sc = this.S * fit;
+    this.crowd = fit;   // muzzle flashes and shadows follow the soldiers' size
     for (const u of list) {
       const key = `td-${u.id}`;
       let s = this.shooters.get(key);
@@ -584,8 +596,8 @@ export class BattleScene extends Phaser.Scene {
       if (s.hop !== undefined) { fy -= Math.sin((1 - s.hop / 0.24) * Math.PI) * 4 * px; s.hop -= dt; if (s.hop <= 0) s.hop = undefined; }
       s.body.setTexture(`hero-${u.cls}-${bob}`).setPosition(fx, fy).setDepth(fy).setScale(sc);
       s.recoil = Math.max(0, s.recoil - dt * 30);
-      const gx = fx + ((HERO_GRIP.x - HERO_W / 2) * px - Math.cos(s.aim) * s.recoil * px) * 0.95;
-      const gy = fy - ((HERO_H - HERO_GRIP.y) * px + bob * px) * 0.95;
+      const gx = fx + ((HERO_GRIP.x - HERO_W / 2) * px - Math.cos(s.aim) * s.recoil * px) * fit;
+      const gy = fy - ((HERO_H - HERO_GRIP.y) * px + bob * px) * fit;
       const gk = st.evo === undefined ? `gun-${u.cls}` : `gun-${u.cls}-u${st.evo}`;
       if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
       s.gun.setVisible(true).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim).setDepth(fy + 1).setScale(sc);
@@ -598,7 +610,8 @@ export class BattleScene extends Phaser.Scene {
   }
   private tdFire(u: Placed, st: Stats, s: Shooter, dt: number) {
     // drawn shots per soldier are capped; each then carries the damage of several real shots
-    const drawn = Math.min(st.rate, 12), per = st.rate / drawn;
+    const n = run.s?.soldiers.length ?? 1;
+    const drawn = Math.min(st.rate, 12, Math.max(2, 360 / n)), per = st.rate / drawn;   // a full roof draws fewer, heavier shots
     s.cd -= dt;
     while (s.cd <= 0) {
       s.cd += 1 / drawn;
