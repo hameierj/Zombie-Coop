@@ -3,7 +3,7 @@
 // The battle is paused while it's up, so the title never counts as play time.
 import '@fontsource/silkscreen/400.css';
 import '@fontsource/silkscreen/700.css';
-import { game } from '../core/state.ts';
+import { game, WAVES } from '../core/state.ts';
 import * as M from '../core/model.ts';
 import { startSting, titleMusic } from '../audio/sfx.ts';
 
@@ -25,10 +25,10 @@ export function showTitle() {
     <div class="t-crt"></div>
     <div class="t-boot"><b>INSERT COIN</b><span>1 PLAYER</span></div>
     <div class="t-main">
-      <h1><span class="t-z">ZOMBIE</span><span class="t-i">IDLE</span></h1>
+      <h1><span class="t-z">ZOMBIE</span><span class="t-i">CO-OP</span></h1>
       <p class="t-tag">HOLD THE WALL</p>
       <p class="t-start">PRESS START</p>
-      <p class="t-save">${s.prestige?.runs ? `PRESTIGE ${s.prestige.runs} · ` : ''}${fresh ? 'NEW GAME' : `CONTINUE · TIER ${best} · ${s.hordes} HORDE${s.hordes === 1 ? '' : 'S'}${(s.playSec ?? 0) >= 60 ? ` · ${fmtTime(s.playSec)} PLAYED` : ''}`}</p>
+      <p class="t-save">${s.prestige?.runs ? `PRESTIGE ${s.prestige.runs} · ` : ''}${fresh ? 'NEW GAME' : `CONTINUE · ${WAVES ? `WAVE ${s.wave?.n ?? 1} · BEST ${s.bestWave ?? 0}` : `TIER ${best} · ${s.hordes} HORDE${s.hordes === 1 ? '' : 'S'}`}${(s.playSec ?? 0) >= 60 ? ` · ${fmtTime(s.playSec)} PLAYED` : ''}`}</p>
     </div>
     <div class="t-scan"></div>`;
   document.body.appendChild(el);

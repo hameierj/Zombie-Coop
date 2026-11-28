@@ -2,7 +2,7 @@
 // picks a commander name. The name (with a random id) is kept on this device and in the save, and it's what the leaderboard
 // shows. The leaderboard itself (Hordes tab) lists the player's own stats, plus everyone else's once an online board is
 // connected (see BOARD below).
-import { game } from '../core/state.ts';
+import { game, WAVES } from '../core/state.ts';
 import * as M from '../core/model.ts';
 import { classIcon } from '../game/art.ts';
 import { fmtInt } from '../core/format.ts';
@@ -342,9 +342,15 @@ export function commanderScene(rename = false) {
 
 /** Soundtracks HQ hands over (once each, mandatory) as the hordes fall. */
 /** HQ's radio check-ins: mixtapes (a tape to take) and plain talks (`talk`: just lines, then a closing button). */
-const TRACK_SCENES: { id: sfx.SoundtrackId | 'auto' | 'auto_tree' | 'auto_globals' | 'auto_units' | 'auto_ults' | 'drums'; horde: number; tape?: string; forced?: boolean; talk?: string; auto?: 'zombies' | 'tree' | 'globals' | 'units' | 'ults' | 'drums'; lines: (name: string) => string[] }[] = [
+const TRACK_SCENES: { id: sfx.SoundtrackId | 'auto' | 'auto_tree' | 'auto_globals' | 'auto_units' | 'auto_ults' | 'drums'; horde: number; tape?: string; forced?: boolean; talk?: string; auto?: 'zombies' | 'tree' | 'globals' | 'units' | 'ults' | 'drums'; lines: (name: string) => string[]; wave?: (name: string) => string[] }[] = [
   { id: 'iron', horde: 3, tape: 'IRON MANDIBLE', forced: true, lines: (name) => ['*kssht* HQ again. Three hordes down, Commander ' + name + '. Impressive. But I have to ask you something.',
     'What is that... noise? Are you mowing down the undead to ELEVATOR MUSIC?',
+    'Blowing zombies apart to lobby jazz, calm as a dentist\'s waiting room. That\'s psychopath behaviour. The squad has filed a formal complaint. Kevin is crying.',
+    'Rule one of the apocalypse: every massacre needs a banger. So I pulled this off a dead DJ\'s van. Don\'t ask what was left of the DJ.',
+    'It\'s called Iron Mandible. It slaps. Play it loud and never let me catch you killing to elevator music again.',
+    'And this one\'s not optional. If you really prefer the elevator music, go change it back in your settings, you psycho. HQ out.'],
+    wave: (name) => ['*kssht* HQ again. Three bosses down, Commander ' + name + '. Thirty waves. Impressive. But I have to ask you something.',
+    'What is that... noise? Are you holding back thirty waves of the undead to ELEVATOR MUSIC?',
     'Blowing zombies apart to lobby jazz, calm as a dentist\'s waiting room. That\'s psychopath behaviour. The squad has filed a formal complaint. Kevin is crying.',
     'Rule one of the apocalypse: every massacre needs a banger. So I pulled this off a dead DJ\'s van. Don\'t ask what was left of the DJ.',
     'It\'s called Iron Mandible. It slaps. Play it loud and never let me catch you killing to elevator music again.',
@@ -352,6 +358,11 @@ const TRACK_SCENES: { id: sfx.SoundtrackId | 'auto' | 'auto_tree' | 'auto_global
   { id: 'bell', horde: 5, tape: 'NO ONE RINGS THE BELL', lines: (name) => ['*kssht* HQ. Horde five, ' + name + '. FIVE. And I can hear the music from here. Now THAT\'s a rooftop.',
     'Honestly? I\'ve never seen the squad this happy. Kevin stopped crying. Kevin is headbanging. Kevin has lost an ear doing it.',
     'But one song on repeat for the entire apocalypse? Same riff, every horde, forever? THAT\'s how psychopaths are made, Commander. A sane killer needs variety.',
+    'So I raided the old church on 5th Street. The bell tower\'s empty. The choir is... busy. Undead busy. But they left this behind.',
+    'No One Rings the Bell. Put it on, Commander, and let\'s see who\'s still standing when it ends. HQ out.'],
+    wave: (name) => ['*kssht* HQ. Boss number five, ' + name + '. FIVE. Fifty waves. And I can hear the music from here. Now THAT\'s a rooftop.',
+    'Honestly? I\'ve never seen the squad this happy. Kevin stopped crying. Kevin is headbanging. Kevin has lost an ear doing it.',
+    'But one song on repeat for the entire apocalypse? Same riff, every wave, forever? THAT\'s how psychopaths are made, Commander. A sane killer needs variety.',
     'So I raided the old church on 5th Street. The bell tower\'s empty. The choir is... busy. Undead busy. But they left this behind.',
     'No One Rings the Bell. Put it on, Commander, and let\'s see who\'s still standing when it ends. HQ out.'] },
   { id: 'auto', horde: 10, auto: 'zombies', talk: 'Let the grind begin ›', lines: (name) => ['*kssht* HQ. Horde TEN, Commander ' + name + '. TEN! I owe Kevin twenty bucks. He had you cracking at six.',
@@ -364,23 +375,44 @@ const TRACK_SCENES: { id: sfx.SoundtrackId | 'auto' | 'auto_tree' | 'auto_global
     'Kevin has been studying your passive tree. Kevin can\'t read. He\'s been studying the pictures. He has opinions.',
     'You\'ve been tapping those little nodes like a pigeon pecking a button for seeds. We all saw it. We don\'t judge. We judged.',
     'New switch: TREE. The squad picks your passives for you, in order, like a responsible adult would.',
-    'More grinding, less pecking. HQ out.'] },
+    'More grinding, less pecking. HQ out.'],
+    wave: (name) => ['*kssht* HQ. Two bosses down in one run, ' + name + '. Twenty waves. The street is starting to smell like victory. Also zombie.',
+    'Listen. The squad has been watching you tap buttons between waves. They say it\'s like watching a raccoon open a vending machine. Respectfully.',
+    'So we rigged up AUTO-BUY. First switch, top-left of the map: TREE. The squad picks your passives for you, in order, like a responsible adult would.',
+    'Beat more bosses in a single run and I\'ll send more switches. Kevin\'s thumbs did not make it this far. We don\'t talk about Kevin\'s thumbs.',
+    'More surviving, less pecking. HQ out.'] },
   { id: 'auto_globals', horde: 16, auto: 'globals', talk: 'Spreadsheet time ›', lines: (name) => ['*kssht* HQ. Horde SIXTEEN. Commander ' + name + ', I am genuinely a little scared of you now.',
     'Kevin wants your autograph. On his remaining ear. Please use a marker, the last pen went badly.',
     'New switch: GLOBALS. Firepower, Rate of Fire, all five colour mastery upgrades that make the whole squad nastier, plus Scavenger. Bought for you.',
     'This is the mastery tier, Commander. The upgrades you get when the apocalypse stops being an emergency and becomes a lifestyle.',
-    'The leaderboard has a name for people like you: psychos with spreadsheets. Wear it with pride. HQ out.'] },
+    'The leaderboard has a name for people like you: psychos with spreadsheets. Wear it with pride. HQ out.'],
+    wave: (name) => ['*kssht* HQ. Three bosses in one run. Commander ' + name + ', I am genuinely a little scared of you now.',
+    'Kevin wants your autograph. On his remaining ear. Please use a marker, the last pen went badly.',
+    'New switch: GLOBALS. Firepower, Rate of Fire, all five colour upgrades that make the whole squad nastier, plus Scavenger. Bought for you.',
+    'This is the tier where the apocalypse stops being an emergency and becomes a lifestyle.',
+    'People who get this far have a name: psychos with spreadsheets. Wear it with pride. HQ out.'] },
   { id: 'auto_units', horde: 20, auto: 'units', talk: 'Run the machine ›', lines: (name) => ['*kssht* Horde TWENTY. ' + name + ', the squad held a vote about you. You won. You also lost. It was a confusing vote.',
     'Last switch: TROOPS. Hires and every single upgrade, bought automatically. You still pick the ultimate weapons. We\'re not animals.',
     'That\'s it. All four switches. The whole thing runs itself now.',
     'You are no longer a commander. You are the proud floor manager of a fully automated meat grinder. Leaderboard grinder. I keep doing that.',
-    'The top of that board is yours to take. Don\'t make me come down there. HQ out.'] },
+    'The top of that board is yours to take. Don\'t make me come down there. HQ out.'],
+    wave: (name) => ['*kssht* Four bosses in one run. ' + name + ', the squad held a vote about you. You won. You also lost. It was a confusing vote.',
+    'New switch: TROOPS. Hires and every single upgrade, bought automatically between waves. You still pick the ultimate weapons. We\'re not animals.',
+    'That\'s the whole shopping list. The rooftop runs itself now. All you have to do is press the big green button and not panic.',
+    'You are no longer a commander. You are the proud floor manager of a fully automated meat grinder. Wave grinder. I keep doing that.',
+    'Hold that street, Commander. Don\'t make me come down there. HQ out.'] },
   { id: 'auto_ults', horde: 25, auto: 'ults', talk: 'Remember everything ›', lines: (name) => ['*kssht* HQ. Horde TWENTY-FIVE, ' + name + '. I\'m making it official: you are a problem. For the zombies. Also for us.',
     'Kevin timed you on the ultimate weapon screen. Four seconds. Staring at two guns you\'ve picked a hundred times. Every. Single. Run.',
     'Four seconds is a LOT of zombies, Commander. Competitive people don\'t stare. They pre-decide.',
     'So, new switch: ULTIMATES. The squad remembers the weapon you picked for each unit, and the moment they\'re ready again, they just grab it. No menu. No staring.',
     'A unit type you\'ve never evolved still asks you once. After that it\'s muscle memory. Kevin\'s muscle memory is mostly flinching.',
-    'I\'ve already flipped it on for you. Now go shave seconds off that leaderboard. HQ out.'] },
+    'I\'ve already flipped it on for you. Now go shave seconds off that leaderboard. HQ out.'],
+    wave: (name) => ['*kssht* HQ. Five bosses in one run, ' + name + '. I\'m making it official: you are a problem. For the zombies. Also for us.',
+    'Kevin timed you on the ultimate weapon screen. Four seconds. Staring at two guns you\'ve picked a hundred times. Every. Single. Run.',
+    'Four seconds is a LOT of zombies at the barricade, Commander. Competitive people don\'t stare. They pre-decide.',
+    'So, new switch: ULTIMATES. The squad remembers the weapon you picked for each unit, and the moment they\'re ready again, they just grab it. No menu. No staring.',
+    'A unit type you\'ve never evolved still asks you once. After that it\'s muscle memory. Kevin\'s muscle memory is mostly flinching.',
+    'I\'ve already flipped it on for you. Now go see how deep those waves go. HQ out.'] },
   { id: 'drums', horde: 30, auto: 'drums', talk: 'Bang the drums ›', lines: (name) => ['*kssht* HQ. Horde THIRTY. ' + name + ', the zombies have a group chat about you now. It\'s mostly screaming.',
     'Every prestige you march back to the tree and buy War Drums first. Same node. Every run. Like brushing your teeth, but louder.',
     'So the squad chipped in. From now on War Drums comes pre-installed at the start of every run. Free. Already on the tree. Doesn\'t even bump your prices.',
@@ -396,7 +428,7 @@ export function maybeSoundtrackScene(blocked: boolean) {
 }
 function soundtrackScene(t: typeof TRACK_SCENES[number]) {
   up = true;
-  const lines = t.lines(getPlayer()?.name ?? 'Commander');
+  const lines = (WAVES && t.wave ? t.wave : t.lines)(getPlayer()?.name ?? 'Commander');
   const el = document.createElement('div');
   el.id = 'cutscene';
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'A message from HQ');

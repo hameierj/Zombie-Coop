@@ -12,7 +12,8 @@ import { showRanges, setShowRanges, showFps, setShowFps, skipAnims, setSkipAnims
 import { getFxLevel } from '../game/BattleScene.ts';
 import * as M from '../core/model.ts';
 import type { ClassId, Gear, Gun, StrainId, Unit, UnitNodeId } from '../core/model.ts';
-import { Game, game, type AutoSell, type Loot } from '../core/state.ts';
+import { Game, game, WAVES, type AutoSell, type Loot } from '../core/state.ts';
+import * as W from '../core/waves.ts';
 import { MASTERY, REGIONS, TREE, regionComplete, treeNode } from '../core/tree.ts';
 import { charmIcon, classIcon, crateIcon, gunIcon, modIcon, nodeIcon, vialIcon, zombieIcon } from '../game/art.ts';
 import { fmtInt, fmtLn, fmtMult, fmtNum, gearDesc, gearName, gunName, RARITY_COLOR } from '../core/format.ts';
@@ -149,7 +150,9 @@ const hordeRunning = () => battlePhase === 'intro' || battlePhase === 'horde';
 
 /** The open menu, or null when the full-screen zombie map is showing. */
 let tab: Tab | null = null;
-const TITLES: Record<Tab, string> = { zombies: 'Zombies', squad: 'Squad', tree: 'Passive Tree', hordes: 'Hordes', ranks: 'Leaderboard' };
+const TITLES: Record<Tab, string> = { zombies: 'Zombies', squad: 'Squad', tree: 'Passive Tree', hordes: WAVES ? 'Waves' : 'Hordes', ranks: 'Leaderboard' };
+/** How an unlock's horde is named: "Horde 3", or in wave survival "boss 3" (the third boss beaten in a run). */
+const hordeName = (k: number) => (WAVES ? `boss ${k} (wave ${k * W.BOSS_EVERY})` : `Horde ${k}`);
 /** The Leaderboard tab's current ranking. */
 let rankSort = (() => { try { const v = localStorage.getItem('zombie-coop-rank-sort') ?? 'best_horde'; return v.startsWith('t_h') ? 'speed' : v; } catch { return 'best_horde'; } })();
 
@@ -188,6 +191,8 @@ export function initUI() {
       showCards(hordeCards(d.k, reward), 1500);
     }
     if (evt === 'stuck') offerRollBack();
+    if (evt === 'game-over') showGameOver(data as ReturnType<typeof game.runSummary>);
+    if (evt === 'reset' && overUp) { overUp = false; closeModal(); }
     // every evolution gets its full-screen scene (new colours get their card with the horde's; a unit's scene is already up)
     if (evt === 'release' && !M.COLOUR_HORDE[data as M.ZombieId]) { closeModal(); playEvolution({ kind: 'release', id: data as M.ZombieId }); }
     if (evt === 'zombie-ult') { closeModal(); playEvolution({ kind: 'zult', id: data as M.ZombieId }); }
@@ -195,6 +200,13 @@ export function initUI() {
     if (evt === 'horde-start') battlePhase = 'intro';
     if (['change', 'reset', 'hire', 'allocate', 'release', 'horde-won', 'horde-lost', 'phase', 'horde-start', 'unit-evolve', 'zombie-ult'].includes(evt)) soft();
   });
+  if (WAVES) {
+    // wave survival: no zombie dials (the wave sets the tiers), and the Hordes tab becomes Waves
+    const zt = document.querySelector<HTMLElement>('#tabs [data-arg="zombies"]'); if (zt) zt.hidden = true;
+    const ht = document.querySelector<HTMLElement>('#tabs [data-arg="hordes"]'); if (ht?.lastChild) ht.lastChild.textContent = 'Waves';
+    railMode = 'u';
+    setInterval(tickWave, 150);
+  }
   render();
   refresh();
   setInterval(refresh, 300);
@@ -206,10 +218,11 @@ export function initUI() {
   seedBests();
   setInterval(() => void syncBoard(), 60_000);
   // records: checked once a minute; a fresh one throws the block party once nothing else is on screen (and no horde is on)
-  window.setTimeout(() => void syncRecords(), 8000);
-  setInterval(() => { if (!document.hidden) void syncRecords(); }, 60_000);
+  // (wave survival has no board of its own yet: never compare against the idle game's records)
+  if (!WAVES) window.setTimeout(() => void syncRecords(), 8000);
+  setInterval(() => { if (!document.hidden && !WAVES) void syncRecords(); }, 60_000);
   setInterval(() => {
-    if (!document.hidden) checkRecords();   // your live stats against the board, every second
+    if (!document.hidden && !WAVES) checkRecords();   // your live stats against the board, every second
     // straight away, even mid-horde (the first full party pauses everything; later ones are the quick celebration); it only waits for another full-screen scene to finish
     if (!recordsPending() || titleUp() || scenesUp() || document.hidden) return;
     const best = [...M.CLASSES].reverse().find((c) => game.s.units[c.id].count > 0)?.id ?? 'pistol';   // your best unit type does the honours
@@ -278,7 +291,7 @@ function tickNudge() {
         <div class="nd-t"><b>${esc(ult.plural)}</b><span>Ultimate form ready</span></div>
         <button class="btn nd-go" data-action="ult-open" data-cls="${ult.id}">Evolve</button>
         <button class="nd-x" data-action="nudge-x" data-arg="${key}" aria-label="Dismiss">✕</button></div>`;
-    } else if (battlePhase === 'stream' && !game.fx.autoHorde && game.hordeOdds() >= C.hordeWinOdds && !off(`horde-${game.nextHorde}`)) {
+    } else if (!WAVES && battlePhase === 'stream' && !game.fx.autoHorde && game.hordeOdds() >= C.hordeWinOdds && !off(`horde-${game.nextHorde}`)) {
       const h = M.hordeDef(game.nextHorde), bd = M.BOSSES[h.boss];
       key = `horde-${h.index}`;
       html = `<div class="nd-card horde" style="--c:#ff5a4a"><img class="px nd-ic" src="${zombieIcon(bd.look)}" alt="">
@@ -385,6 +398,8 @@ function act(d: ActionData): boolean {
     case 'allocate': { const had = game.s.alloc.length; game.allocate(arg); if (game.s.alloc.length > had) { const n = treeNode(arg); treeFresh = arg;
       if (regionComplete(game.s.alloc, n.region)) { const r = REGIONS[n.region], m = MASTERY[n.region]; showCards([{ eyebrow: `${r.name} mastered`, title: m.name, color: '#ffd34d', icon: vialIcon(r.dna), body: `All 10 passives taken. Mastery perk: <b>${esc(m.desc)}</b>.` }]); } } break; }
     case 'horde': game.startHorde(); tab = null; render(); break;
+    case 'wave-go': game.emit('wave-go'); if (tab) { tab = null; render(); } break;   // close the menu to watch the wave come in
+    case 'new-run': overUp = false; closeModal(); game.newRun(); tab = null; render(); break;
     case 'nudge-hire': game.hire(cls); tickNudge(); break;
     case 'nudge-horde': game.startHorde(); tickNudge(); break;
     case 'nudge-x': nudgeOff.set(arg, arg.startsWith('horde') ? performance.now() + 120000 : Infinity); tickNudge(); break;
@@ -494,7 +509,7 @@ function refresh() {
     const badge = b.dataset.arg === 'tree' ? game.allocatableCount() > 0
       : b.dataset.arg === 'squad' ? game.keyUpgradeAffordable
       : b.dataset.arg === 'zombies' ? game.canReleaseAny
-      : b.dataset.arg === 'hordes' ? (showKeep() && game.hordeOdds() >= C.hordeWinOdds) || M.PERKS.some((d) => { const l = M.plv(game.s.prestige, d.id); return !M.perkMaxed(d, l) && game.s.prestige.points >= M.perkCost(d, l); }) : false;
+      : b.dataset.arg === 'hordes' ? !WAVES && (showKeep() && game.hordeOdds() >= C.hordeWinOdds) || M.PERKS.some((d) => { const l = M.plv(game.s.prestige, d.id); return !M.perkMaxed(d, l) && game.s.prestige.points >= M.perkCost(d, l); }) : false;
     b.classList.toggle('badge', badge);
   }
   for (const b of document.querySelectorAll<HTMLElement>('#zrail [data-action="rail-pick"]')) b.classList.toggle('can', railCan(b.dataset.arg as M.ZombieId));
@@ -539,7 +554,7 @@ function render() {
   body.dataset.key = key;
   $('#panel-title').textContent = TITLES[tab];
   body.className = '';
-  body.innerHTML = tab === 'zombies' ? zombiesHtml() : tab === 'squad' ? squadHtml() : tab === 'tree' ? treeTabHtml() : tab === 'ranks' ? leaderboardPageHtml(rankSort) : hordesHtml();
+  body.innerHTML = tab === 'zombies' ? zombiesHtml() : tab === 'squad' ? squadHtml() : tab === 'tree' ? treeTabHtml() : tab === 'ranks' ? leaderboardPageHtml(rankSort) : WAVES ? wavesHtml() : hordesHtml();
   body.scrollTop = scroll;
   body.querySelectorAll<HTMLElement>(HSCROLL).forEach((e, i) => { if (side[i]) e.scrollLeft = side[i]; });
   refresh();
@@ -582,7 +597,7 @@ function railRender() {
   const collapse = `<button class="zr-toggle" data-action="rail" aria-label="${railOpen ? 'Hide' : 'Show'} quick upgrades" aria-expanded="${railOpen}">
     ${railOpen ? CHEV('M9 5l7 7-7 7') : `${CHEV('M15 5l-7 7 7 7')}<img class="px" src="${railMode === 'u' ? classIcon('pistol') : zombieIcon('shambler')}" alt="">${zCan || uCan ? '<i class="zr-dot"></i>' : ''}`}</button>`;
   if (!railOpen) { el.innerHTML = `<div class="zr-top">${collapse}</div>`; return; }
-  const seg = `<div class="zr-seg" role="tablist" aria-label="Quick upgrades">
+  const seg = WAVES ? '' : `<div class="zr-seg" role="tablist" aria-label="Quick upgrades">
     <button class="${railMode === 'z' ? 'on' : ''}" data-action="rail-mode" data-arg="z" role="tab" aria-selected="${railMode === 'z'}" aria-label="Zombies"><img class="px" src="${zombieIcon('shambler')}" alt="">${zCan && railMode !== 'z' ? '<i class="zr-dot"></i>' : ''}</button>
     <button class="${railMode === 'u' ? 'on' : ''}" data-action="rail-mode" data-arg="u" role="tab" aria-selected="${railMode === 'u'}" aria-label="Units"><img class="px" src="${classIcon('pistol')}" alt="">${uCan && railMode !== 'u' ? '<i class="zr-dot"></i>' : ''}</button></div>`;
   let icons = '', pop = '';
@@ -740,7 +755,7 @@ function squadHtml() {
   const cards = M.CLASSES.map((c) => {
     const u = game.unit(c.id);
     const open = game.classUnlocked(c.id);
-    if (!open) return `<div class="ucard locked"><img class="px portrait" src="${classIcon(c.id)}" alt=""><div class="u-main"><b>${c.plural}</b><span class="sub">${c.gun} · 🔒 Beat Horde ${c.horde} to unlock</span></div></div>`;
+    if (!open) return `<div class="ucard locked"><img class="px portrait" src="${classIcon(c.id)}" alt=""><div class="u-main"><b>${c.plural}</b><span class="sub">${c.gun} · 🔒 Beat ${hordeName(c.horde)} to unlock</span></div></div>`;
     const ab = M.abilityStage(u);
     return `<div class="ucard" style="--c1:${M.strainById(c.primary).color};--c2:${M.strainById(c.secondary).color}" title="${c.ability.name}: ${esc(ab ? c.ability.stages[ab - 1] : 'not unlocked yet')}">
       <img class="px portrait" src="${classIcon(c.id)}" alt="">
@@ -872,7 +887,7 @@ function treeChecklistHtml() {
   const regions = REGIONS.map((reg, ri) => {
     const got = STEP_IDS.filter((k) => game.s.alloc.includes(`r${ri}.${k}`)).length, key = treeNode(`r${ri}.k`);
     const colour = M.strainById(reg.dna);
-    if (!game.regionOpen(ri)) return `<div class="tc-region locked" style="--rc:${reg.color}"><div class="tc-head">${treeRing(got, reg.color)}<div><b>${reg.name}</b><span class="tc-sub">🔒 Beat Horde ${reg.horde} to open · paid in ${colour.dna}</span></div><span></span></div><p class="tc-lockinfo">Goal: <b>${esc(key.name)}</b>: ${esc(key.desc)}</p></div>`;
+    if (!game.regionOpen(ri)) return `<div class="tc-region locked" style="--rc:${reg.color}"><div class="tc-head">${treeRing(got, reg.color)}<div><b>${reg.name}</b><span class="tc-sub">🔒 Beat ${hordeName(reg.horde)} to open · paid in ${colour.dna}</span></div><span></span></div><p class="tc-lockinfo">Goal: <b>${esc(key.name)}</b>: ${esc(key.desc)}</p></div>`;
     const open = treeOpen === ri, rd = ready(ri), av = avail(ri);
     const released = game.s.strains[reg.dna].unlocked;
     const sub = got === 10 ? 'Complete' : !released ? `Paid in ${colour.dna} · <span class="tc-need">release ${colour.plural} first</span>` : rd ? `<span class="tc-ready">${rd} ready to take</span> · paid in ${colour.dna}` : av ? `${av} next · paid in ${colour.dna}` : `Paid in ${colour.dna}`;
@@ -908,6 +923,70 @@ function globalsHtml() {
       ${sOpen ? `<span class="scav-cost">${M.COLOURS.map((c) => `<i class="${game.canAfford(c, M.lnScavengerCost(c, sl)) ? '' : 'short'}">${vial(c)}${fmtLn(M.lnScavengerCost(c, sl))}</i>`).join('')}</span>` : ''}</div>
       ${sOpen ? `<button class="btn gl-buy ${sCan ? 'afford' : ''}" data-action="scavenger" ${sCan ? '' : 'disabled'}>Buy</button>` : '<span class="gl-lock">🔒 all five colours to tier 50</span>'}</div>`;
   return `<div class="gl-card"><div class="gl-head"><b>Global upgrades</b><span>Endless, squad-wide, one per DNA colour. Opens when that colour's first zombie type reaches tier ${M.TIER_CAP}; each level costs ×${C.globalCostGrowth} more.</span></div>${rows}${scav}</div>`;
+}
+
+// ---------- wave survival: the wave bar, the Waves tab and the game-over card ----------
+type WaveInfo = { phase: string; n: number; left: number; total: number; t: number };
+const waveInfo = (): WaveInfo | null => (window as unknown as { zscene?: { waveInfo(): WaveInfo } }).zscene?.waveInfo() ?? null;
+/** The game-over card is up (it can't be closed; only a new run takes it away). */
+let overUp = false;
+let waveSig = '';
+/** The wave bar along the bottom of the map: the wave, the base's HP, and (between waves) the Start button. In a menu,
+ * a Start button sits in the menu's header instead, so you can shop and go without closing it on a phone. */
+function tickWave() {
+  const el = document.getElementById('wavebar'), go = document.getElementById('panel-go');
+  const info = waveInfo();
+  if (!el || !info) return;
+  const spec = game.waveSpec(info.n);
+  const hp = Math.max(0, game.baseHp), pct = (hp / W.BASE_HP) * 100;
+  const brk = info.phase === 'break', over = info.phase === 'over';
+  const drums = game.autoWave, wait = Math.max(0, Math.ceil(W.DRUMS_BREAK_SEC - info.t));
+  const boss = spec.horde ? M.BOSSES[M.hordeDef(spec.horde).boss] : null;
+  const what = over ? 'Base overrun' : brk ? (boss ? `Boss next: ${boss.name}` : spec.kind !== 'classic' ? `Next: ${W.KIND_TEXT[spec.kind].name}` : 'Get ready')
+    : `${fmtInt(info.left)} left${boss ? ` · ${boss.name}` : spec.kind !== 'classic' ? ` · ${W.KIND_TEXT[spec.kind].name}` : ''}`;
+  const btn = over ? `<button class="btn wb-go" data-action="new-run">Play again</button>`
+    : brk ? `<button class="btn wb-go ${boss ? 'boss' : ''}" data-action="wave-go">${drums ? `Wave ${info.n} in ${wait}s ▶` : `▶ Start wave ${info.n}`}</button>` : '';
+  const html = `<div class="wb-wave ${boss ? 'boss' : ''}"><b>WAVE ${info.n}</b><span>${esc(what)}</span></div>
+    <div class="wb-hp ${pct <= 30 ? 'low' : ''}" title="Base HP: when it hits 0, the run is over"><i><em style="width:${pct.toFixed(1)}%"></em></i><span>BASE ${Math.ceil(hp)}</span></div>${btn}`;
+  el.hidden = !!tab;
+  if (html !== waveSig) { waveSig = html; el.innerHTML = html; el.classList.toggle('brk', brk || over); }
+  if (go) {
+    go.hidden = !(brk && tab);
+    const t = drums ? `Wave ${info.n} in ${wait}s ▶` : `▶ Wave ${info.n}`;
+    if (go.textContent !== t) go.textContent = t;
+  }
+}
+function wavesHtml() {
+  const n = game.waveN, spec = game.waveSpec(n), next = game.nextHorde, h = M.hordeDef(next), bd = M.BOSSES[h.boss];
+  const bossWave = Math.ceil(n / W.BOSS_EVERY) * W.BOSS_EVERY;
+  const odds = game.waveOdds();
+  const stats = `<div class="kills"><div><b>${fmtInt(game.s.bestWave ?? 0)}</b><span>best wave</span></div><div><b>${fmtInt(game.s.kills)}</b><span>zombies killed</span></div><div><b>${fmtInt(game.s.bossKills ?? 0)}</b><span>bosses killed</span></div><div><b>${fmtInt(game.s.bestCombo ?? 0)}</b><span>best combo</span></div></div>`;
+  const mix = spec.mix.map((id) => `<img class="px" src="${zombieIcon(id)}" alt="${M.strainById(id).name}">`).join('');
+  return `${stats}
+  <div class="card wave-now"><div class="h-head"><b>Wave ${n}</b><span class="tier">Tier ${spec.tier}</span></div>
+    <div class="h-faces">${mix}</div>
+    <div class="h-kind"><b>${esc(W.KIND_TEXT[spec.kind].name)}${spec.horde ? ' + boss' : ''}</b><span>${spec.count} zombies. ${esc(W.KIND_TEXT[spec.kind].desc)}</span></div>
+    ${showKeep() ? `<div class="meter small"><i style="width:${Math.min(100, (odds / 2) * 100)}%"></i><span class="mark"></span></div><p class="sub small">${odds >= 1.2 ? '<span class="good">Your squad should hold.</span>' : odds >= 0.9 ? '<span class="warn">Some will get through.</span>' : `<span class="bad">Too strong: you need ${fmtMult(1 / Math.max(odds, 1e-9))} more firepower.</span>`}</p>` : ''}
+    <p class="sub small">Base HP <b>${Math.ceil(game.baseHp)}/${W.BASE_HP}</b>. Each cleared wave repairs ${W.REPAIR_PER_WAVE}; beating a boss repairs it fully.</p>
+  </div>
+  <div class="horde next"><div class="h-head"><b>Next boss · wave ${bossWave}</b><span class="tier">Tier ${W.waveTier(bossWave)}</span></div>
+    <div class="h-boss"><img class="px" src="${zombieIcon(bd.look)}" alt="" style="filter: drop-shadow(0 0 4px #${bd.tint.toString(16).padStart(6, '0')})"><div><b>${esc(bd.name)}</b><span>${esc(bd.desc)}</span><span class="h-place">Wave: ${esc(W.KIND_TEXT[h.kind].name)} · Battleground: ${esc(bd.place)}</span></div></div>
+    <p class="sub">Reward: <b>${esc(h.unlocks)}</b>${h.cls ? ` · a rare+ ${M.classById(h.cls).gun}` : ''}</p>
+    ${game.s.hordes ? `<p class="sub small">${game.s.hordes} boss${game.s.hordes === 1 ? '' : 'es'} beaten this run.</p>` : ''}
+  </div>
+  ${game.fx.autoHorde ? `<div class="card drums"><label class="switch"><input type="checkbox" data-action="toggle" ${game.s.autoHordeOn ? 'checked' : ''}> <b>War Drums</b>: start each wave by itself ${W.DRUMS_BREAK_SEC} s after the last one</label></div>`
+    : `<p class="sub small">Tip: the <b>War Drums</b> passive (Basic Training, Passive Tree) starts each wave for you after a short break.</p>`}
+  <p class="sub">Survive as many waves as you can. Zombies that reach the barricade damage the <b>base</b>; when it falls, the run is over and the next one starts from wave 1. Every ${W.BOSS_EVERY}th wave ends with a <b>boss</b>: beat it to unlock new recruits, a new zombie colour and a tree region. A boss that gets away comes back on the next boss wave.</p>`;
+}
+function showGameOver(r: ReturnType<typeof game.runSummary>) {
+  overUp = true;
+  const record = r.wave - 1 > r.before;   // cleared more waves than any run before this one
+  openModal(`<div class="gameover"><h3>Base overrun</h3>
+    <p class="go-wave">Wave <b>${r.wave}</b></p>
+    ${record ? '<p class="good go-rec">New best!</p>' : `<p class="sub">Best: ${r.best} waves cleared</p>`}
+    <div class="kills"><div><b>${fmtInt(r.kills)}</b><span>kills this run</span></div><div><b>${fmtInt(r.bosses)}</b><span>bosses beaten</span></div><div><b>${r.sec >= 3600 ? playTime(r.sec) : `${Math.floor(r.sec / 60)}:${String(Math.floor(r.sec % 60)).padStart(2, '0')}`}</b><span>run time</span></div></div>
+    <p class="sub small">Your squad, gear, DNA and passives reset; your records and lifetime stats stay.</p>
+    <button class="btn wide call" data-action="new-run">Play again</button></div>`);
 }
 
 // ---------- Hordes tab ----------
@@ -970,7 +1049,7 @@ function openPrestige() {
  * every run from Horde 30); the auto-buy switches follow as they unlock (Zombies 10, Tree 13, Globals 16, Troops 20,
  * Ultimates 25). Tapping the AUTO header folds the switches away (remembered on the device). */
 const AUTO_ORDER = ['zombies', 'tree', 'globals', 'units', 'ults'] as const;
-const AUTO_NAMES: Record<string, string> = { hordes: 'Hordes', zombies: 'Zombies', units: 'Troops', globals: 'Globals', tree: 'Tree', ults: 'Ultimates' };
+const AUTO_NAMES: Record<string, string> = { hordes: WAVES ? 'Waves' : 'Hordes', zombies: 'Zombies', units: 'Troops', globals: 'Globals', tree: 'Tree', ults: 'Ultimates' };
 const AUTO_FOLD = 'zombie-coop-auto-folded';
 let autoFolded = (() => { try { return localStorage.getItem(AUTO_FOLD) !== '0'; } catch { return true; } })();   // folded unless opened
 function autoChip() {
@@ -1062,9 +1141,9 @@ function openSettings() {
       ${pl.renamed ? '' : '<button class="btn small" data-action="rename">Change name</button>'}</div></section>` : ''; })()}
     <section class="set-sec"><h4>Auto-buy</h4>${game.autoUnlocked ? `
       <p class="sub small">Also on the map: the AUTO switches in the top-left corner.</p>
-      ${game.fx.autoHorde ? sw('auto-pref', 'Hordes', 'War Drums: starts the next horde by itself when your squad should win', !!game.s.autoHordeOn).replace('data-action="auto-pref"', 'data-action="auto-pref" data-arg="hordes"') : ''}
-      ${AUTO_ORDER.map((k) => !game.autoOpen(k) ? `<div class="trow static locked"><div><b>${{ zombies: 'Zombies', units: 'Troops', globals: 'Global upgrades', tree: 'Passive tree', ults: 'Ultimates' }[k]}</b><span>🔒 Unlocks when you beat Horde ${Game.AUTO_AT[k]}</span></div></div>` : sw('auto-pref', { zombies: 'Zombies', units: 'Troops', globals: 'Global upgrades', tree: 'Passive tree', ults: 'Ultimates' }[k], { ults: `Evolves a unit type into the weapon you chose for it last time, no menu. A type you’ve never evolved still asks once.${Object.keys(game.s.ultPicks ?? {}).length ? ` Remembered: ${Object.entries(game.s.ultPicks ?? {}).map(([c, e]) => M.ULTS[c as ClassId][e as 0 | 1].name).join(', ')}.` : ''}`, tree: 'Passives in every open region, in the tree’s own order, cheapest colour first', zombies: 'DNA tiers, spawn levels, evolutions and ultimate forms. Holds your squad’s keep-up at ×1: whenever it’s easier than that, zombies come first. On its own (every other switch off) it has no limit', units: 'Hires and every upgrade (you still choose ultimate forms yourself)', globals: 'The five colour upgrades and Scavenger' }[k], !!game.autoCfg[k]).replace('data-action="auto-pref"', `data-action="auto-pref" data-arg="${k}"`)).join('')}${weaponChoicesHtml()}`
-      : `<p class="sub small">🔒 Beat Horde ${Game.AUTO_HORDE} to unlock auto-buy for free.</p>`}
+      ${game.fx.autoHorde ? sw('auto-pref', WAVES ? 'Waves' : 'Hordes', WAVES ? `War Drums: the next wave starts by itself ${W.DRUMS_BREAK_SEC} s after the last one` : 'War Drums: starts the next horde by itself when your squad should win', !!game.s.autoHordeOn).replace('data-action="auto-pref"', 'data-action="auto-pref" data-arg="hordes"') : ''}
+      ${AUTO_ORDER.map((k) => !game.autoOpen(k) ? `<div class="trow static locked"><div><b>${{ zombies: 'Zombies', units: 'Troops', globals: 'Global upgrades', tree: 'Passive tree', ults: 'Ultimates' }[k]}</b><span>🔒 Unlocks when you beat ${WAVES ? `${game.autoAt(k)} bosses in one run` : `Horde ${game.autoAt(k)}`}</span></div></div>` : sw('auto-pref', { zombies: 'Zombies', units: 'Troops', globals: 'Global upgrades', tree: 'Passive tree', ults: 'Ultimates' }[k], { ults: `Evolves a unit type into the weapon you chose for it last time, no menu. A type you’ve never evolved still asks once.${Object.keys(game.s.ultPicks ?? {}).length ? ` Remembered: ${Object.entries(game.s.ultPicks ?? {}).map(([c, e]) => M.ULTS[c as ClassId][e as 0 | 1].name).join(', ')}.` : ''}`, tree: 'Passives in every open region, in the tree’s own order, cheapest colour first', zombies: 'DNA tiers, spawn levels, evolutions and ultimate forms. Holds your squad’s keep-up at ×1: whenever it’s easier than that, zombies come first. On its own (every other switch off) it has no limit', units: 'Hires and every upgrade (you still choose ultimate forms yourself)', globals: 'The five colour upgrades and Scavenger' }[k], !!game.autoCfg[k]).replace('data-action="auto-pref"', `data-action="auto-pref" data-arg="${k}"`)).join('')}${weaponChoicesHtml()}`
+      : `<p class="sub small">🔒 ${WAVES ? `Beat ${game.autoAt('tree')} bosses in one run` : `Beat Horde ${Game.AUTO_HORDE}`} to unlock auto-buy for free.</p>`}
     </section>
     <section class="set-sec"><h4>Saves</h4>
       <div class="save-cur"><div><b>Current game${activeSlot() ? ` · ${slotName(activeSlot()!)}` : ''}</b><span>${saveLine(m)}</span></div><span class="ok">✓ Saved ${ago(game.s.lastSeen)}</span></div>
@@ -1090,7 +1169,7 @@ interface Slot { code: string; savedAt: number }
 function slotRead(id: string): Slot | null { try { const r = localStorage.getItem(slotKey(id)); return r ? JSON.parse(r) as Slot : null; } catch { return null; } }
 function slotWrite(id: string, code: string) { try { localStorage.setItem(slotKey(id), JSON.stringify({ code, savedAt: Date.now() })); return true; } catch { toast('<b>Could not save</b><span>Storage is full or blocked</span>', '#ff6767'); return false; } }
 const playTime = (sec: number) => { const m = Math.floor(sec / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
-const saveLine = (m: ReturnType<typeof Game.summary>) => `Tier ${fmtInt(m.best)} · ${m.hordes} horde${m.hordes === 1 ? '' : 's'} · ${m.soldiers} soldier${m.soldiers === 1 ? '' : 's'}${m.playSec >= 60 ? ` · ${playTime(m.playSec)} played` : ''}`;
+const saveLine = (m: ReturnType<typeof Game.summary>) => WAVES ? `Wave ${m.wave} · best wave ${m.bestWave} · ${m.soldiers} soldier${m.soldiers === 1 ? '' : 's'}${m.playSec >= 60 ? ` · ${playTime(m.playSec)} played` : ''}` : `Tier ${fmtInt(m.best)} · ${m.hordes} horde${m.hordes === 1 ? '' : 's'} · ${m.soldiers} soldier${m.soldiers === 1 ? '' : 's'}${m.playSec >= 60 ? ` · ${playTime(m.playSec)} played` : ''}`;
 function ago(t: number) {
   const s = Math.max(0, (Date.now() - t) / 1000);
   if (s < 45) return 'just now';

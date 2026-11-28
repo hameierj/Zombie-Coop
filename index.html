@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Zombie Idle" />
+  <meta name="apple-mobile-web-app-title" content="Zombie Co-op" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -23,7 +23,7 @@
     </header>
     <main id="field" aria-label="Battlefield"></main>
     <section id="panel" hidden>
-      <div class="panel-head"><h2 id="panel-title"></h2><button class="btn ghost close" data-action="close"><svg viewBox="0 0 24 24" class="i"><path d="M6 6l12 12M18 6L6 18"/></svg>Map</button></div>
+      <div class="panel-head"><h2 id="panel-title"></h2><button id="panel-go" class="btn sm call" data-action="wave-go" hidden></button><button class="btn ghost close" data-action="close"><svg viewBox="0 0 24 24" class="i"><path d="M6 6l12 12M18 6L6 18"/></svg>Map</button></div>
       <div id="tab-body"></div>
     </section>
     <nav id="tabs" role="tablist">
@@ -39,6 +39,7 @@
     <div id="autobuy" role="group" aria-label="Auto-buy" hidden></div>
     <div id="zrail" aria-label="Quick upgrades"></div>
     <div id="nudge" hidden aria-live="polite"></div>
+    <div id="wavebar" hidden></div>
     <div id="modal" hidden></div>
   </div>
   <script type="module" src="/src/main.ts"></script>

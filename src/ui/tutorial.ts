@@ -3,7 +3,7 @@
 // the thing it's about, with an animated tapping finger and a speech bubble, and pauses the game until "Got it". Steps
 // already seen are kept in the save (`tut`); "Skip tutorial" marks them all as seen.
 import * as M from '../core/model.ts';
-import { game } from '../core/state.ts';
+import { game, WAVES } from '../core/state.ts';
 import { titleUp } from './title.ts';
 import { overlayUp } from './unlocks.ts';
 import * as sfx from '../audio/sfx.ts';
@@ -47,6 +47,24 @@ const STEPS: Step[] = [
   { id: 'ultimate', title: 'Ultimate form', text: 'One of your unit types has every upgrade except Damage maxed. It can now take an <b>ultimate form</b>: pick one of two tracks. Both double its DPS but play very differently.',
     when: () => M.CLASSES.some((c) => game.ultReady(c.id)), target: () => rectOf('#zrail .zr-seg [data-arg="u"]') ?? rectOf('#tabs [data-arg="squad"]') },
 ];
+
+/** Wave survival: the steps about zombie dials, hordes and zombie evolutions don't apply; a few others say it differently. */
+if (WAVES) {
+  // the wave bar is position: fixed (no offsetParent), so it needs its own lookup
+  const barRect = () => { const e = el('#wavebar'); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width && r.height ? r : null; };
+  const drop = new Set(['tier', 'horde', 'evolve']);
+  const swap: Record<string, Partial<Step>> = {
+    welcome: { title: 'Hold the street', text: 'Zombies come in <b>waves</b>. Press <b>Start wave</b> to send in the first one. Every kill pays <b>DNA</b> in that zombie’s colour; your DNA is in the top bar.',
+      target: () => barRect() ?? fieldPart(0, 1) },
+    shredder: { title: 'Your base', text: 'Zombies that reach this barricade damage your <b>base</b> (the bar at the bottom). When it hits 0 the run is over. Every wave you clear repairs a little of it.' },
+    squad: { text: 'Open <b>Squad</b> (or use the rail on the right) to hire soldiers and upgrade them between waves. Every wave is tougher than the last.', when: () => game.canHire('pistol') || game.s.kills >= 20,
+      target: () => rectOf('#zrail .zr-list') ?? rectOf('#tabs [data-arg="squad"]') },
+    colour: { text: 'Runners drop <b>Yellow DNA</b>. Spend it on Hunters and the Marksman tree: every colour is its own economy.' },
+  };
+  for (let i = STEPS.length - 1; i >= 0; i--) { if (drop.has(STEPS[i].id)) STEPS.splice(i, 1); else Object.assign(STEPS[i], swap[STEPS[i].id] ?? {}); }
+  STEPS.splice(STEPS.findIndex((x) => x.id === 'combo') + 1, 0, { id: 'boss', title: 'Boss waves', text: 'Every <b>10th wave</b> ends with a <b>boss</b>. Beat it to unlock new recruits, a new zombie colour and a tree region. If it gets away, it comes back on the next boss wave.',
+    when: () => game.s.hordes === 0 && game.waveN % 10 >= 8, target: barRect });
+}
 
 let lastShown = 0;
 function blocked() {
