@@ -1717,3 +1717,60 @@ body.td #hud-time { display: none; }
 .td-diff em { font-style: normal; font-size: 11.5px; color: #ffd34d; }
 .td-diff.soon { opacity: .45; border-color: var(--line); }
 .td-mbtns { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.td-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--line); flex: none; }
+.td-tabs button { flex: 1; min-height: 30px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: 700 12.5px Inter, system-ui, sans-serif; }
+.td-tabs button.on { background: #2a3442; color: #fff; }
+.td-soon { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; flex: 1; min-height: 0; }
+.td-soon::-webkit-scrollbar { display: none; }
+.td-sitem { flex: none; width: 150px; display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 14px; border: 1px dashed var(--line); background: #141a22; opacity: .85; }
+.td-sitem > span { font-size: 26px; }
+.td-sitem b { display: block; font-size: 12.5px; }
+.td-sitem em { display: block; font-style: normal; font-size: 11px; color: var(--muted); line-height: 1.25; }
+/* landscape / desktop: the dock becomes a panel down the right side, the battlefield fills the rest */
+body.td #app.wide { --tabs-h: 0px; --dock-w: clamp(280px, 27vw, 380px); }
+body.td #app.wide #field { right: var(--dock-w); bottom: 0; }
+body.td #app.wide #tddock { top: calc(var(--hud-h) + var(--sat)); bottom: 0; left: auto; right: 0; width: var(--dock-w); height: auto;
+  padding: 8px max(10px, var(--sar)) max(8px, var(--sab)) 10px; border-top: 0; border-left: 1px solid var(--line); gap: 8px; }
+body.td #app.wide .td-top { flex-wrap: wrap; }
+body.td #app.wide .td-status { flex-basis: 100%; }
+body.td #app.wide .td-go { flex: 1; }
+body.td #app.wide .td-shop { display: grid; grid-template-columns: 1fr 1fr; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; align-content: start; }
+body.td #app.wide .td-card { width: auto; min-height: 104px; }
+body.td #app.wide .td-soon { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+body.td #app.wide .td-sitem { width: auto; }
+body.td #app.wide .td-paths { flex: 1; overflow-y: auto; }
+body.td #app.wide .td-path { flex: none; flex-direction: column; align-items: stretch; padding: 8px; gap: 6px; }
+body.td #app.wide .td-pdesc { white-space: normal; }
+body.td #app.wide .td-up { width: auto; }
+body.td #app.wide .td-uhead { flex-wrap: wrap; }
+@media (max-width: 430px) { #tdhud { font-size: 15px; gap: 5px; } #tdhud > span { padding: 3px 8px; } #tdhud .th-wave i { display: none; } #tdhud button { width: 32px; height: 32px; font-size: 16px; } }
+.td-cardw { position: relative; flex: none; display: flex; }
+body.td #app.wide .td-cardw .td-card { width: 100%; }
+.td-info { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: rgba(0,0,0,.45); color: #c0c7d0; font: italic 700 12px Georgia, serif; }
+.td-info.in { position: static; display: inline-block; vertical-align: middle; margin-left: 4px; width: 20px; height: 20px; }
+.td-mcard h4 { margin: 14px 0 6px; font: 800 11px Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); text-align: left; }
+.td-maps { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.td-maps::-webkit-scrollbar { display: none; }
+.td-maps button { flex: none; width: 120px; padding: 8px; border-radius: 12px; border: 1px solid var(--line); background: #171d26; color: var(--text); text-align: left; border-left: 4px solid var(--mc); }
+.td-maps button.on { border-color: #ffd34d; border-left-color: var(--mc); box-shadow: 0 0 0 2px rgba(255,211,77,.3); }
+.td-maps b { display: block; font-size: 13px; } .td-maps span { font-size: 11px; color: var(--muted); }
+.td-roster { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.td-roster button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border-radius: 10px; border: 1px solid var(--line); background: #171d26; color: var(--text); font-size: 9.5px; }
+.td-roster button.soon { opacity: .5; }
+.td-roster img { width: 30px; height: 30px; object-fit: contain; }
+.td-songs { display: flex; flex-direction: column; gap: 5px; }
+.td-songs button { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: #171d26; color: var(--text); text-align: left; }
+.td-songs button.on { border-color: #8ef0a6; } .td-songs button.on b { color: #8ef0a6; }
+.td-songs span { font-size: 11px; color: var(--muted); }
+.ti-head { display: flex; align-items: center; gap: 12px; text-align: left; }
+.ti-head img { width: 56px; height: 56px; object-fit: contain; }
+.ti-unlock { text-align: left; font-size: 13px; margin: 10px 0; }
+.ti-stats { grid-template-columns: repeat(4, 1fr); }
+.ti-path { text-align: left; margin-top: 10px; }
+.ti-path h5 { margin: 0 0 6px; font: 400 16px var(--display); }
+.ti-tier { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: #171d26; border: 1px solid var(--line); margin-bottom: 4px; }
+.ti-tier > i { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #2a3442; font: 700 11px/20px Inter, system-ui, sans-serif; text-align: center; font-style: normal; }
+.ti-tier > div { flex: 1; min-width: 0; } .ti-tier b { display: block; font-size: 13px; } .ti-tier span { display: block; font-size: 11.5px; color: var(--muted); }
+.ti-tier > s { text-decoration: none; font: 700 12px Inter, system-ui, sans-serif; color: #8ef0a6; white-space: nowrap; }
+.ti-tier.ult { border-color: #ffd34d; background: linear-gradient(90deg, rgba(255,211,77,.12), #171d26 70%); }
+.ti-tier.ult em { font-style: normal; font-size: 9.5px; letter-spacing: .1em; color: #ffd34d; margin-left: 4px; }

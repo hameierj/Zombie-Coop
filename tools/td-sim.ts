@@ -5,7 +5,7 @@ import type { ClassId } from '../src/core/model.ts';
 import { DIFFS, START_CASH, SOLDIERS, soldierDef, waveBonus, ztype, type DiffId } from '../src/core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, spawnStats, upgradeCost, waveDef, type Stats, type Tiers } from '../src/core/td/rules.ts';
 
-const SLOTS = 18;
+const SLOTS = 100;
 /** How many zombies a shot can realistically reach at once. */
 function score(s: Stats) {
   const crowd = 1 + 0.55 * (Math.min(s.targets, 6) - 1) + s.splash * 18;

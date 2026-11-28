@@ -3,9 +3,9 @@
 // Flow: tap an empty rooftop slot, then a soldier card (or a card, then a slot). Tap a soldier to upgrade it.
 import type { ClassId } from '../core/model.ts';
 import { game } from '../core/state.ts';
-import { run, TARGETING, type Placed, type Targeting } from '../core/td/run.ts';
-import { DIFFS, SOLDIERS, soldierDef, type DiffId } from '../core/td/data.ts';
-import { canUpgrade } from '../core/td/rules.ts';
+import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting } from '../core/td/run.ts';
+import { DIFFS, MAPS, SOLDIERS, diffDef, soldierDef, type DiffId, type MapId } from '../core/td/data.ts';
+import { baseStats, canUpgrade, price } from '../core/td/rules.ts';
 import { classIcon } from '../game/art.ts';
 import { titleUp } from './title.ts';
 import * as sfx from '../audio/sfx.ts';
@@ -23,6 +23,9 @@ let sel = -1;
 let pending: ClassId | null = null;
 let dockSig = '';
 let menuUp = false;
+/** The dock's tab: soldiers to place, street gadgets, or heroes. */
+type DockTab = 'soldiers' | 'gadgets' | 'heroes';
+let dockTab: DockTab = 'soldiers';
 
 export function initTD() {
   document.body.classList.add('td');
@@ -47,6 +50,9 @@ export function initTD() {
     dockSig = '';
   });
   window.setInterval(tick, 150);
+  // the jukebox: every song is yours from the start in this mode
+  game.s.tracks = [...new Set([...(game.s.tracks ?? []), ...sfx.SOUNDTRACKS.map((t) => t.id).filter((id) => id !== 'classic')])];
+  sfx.setSoundtrack(sfx.savedSoundtrack(), false);
 }
 
 // ---------- taps ----------
@@ -67,7 +73,9 @@ function onClick(e: Event) {
   const u = sel >= 0 ? run.soldierAt(sel) : undefined;
   switch (a) {
     case 'go': scene()?.tdStartWave(); sfx.click(); break;
-    case 'speed': run.speed = run.speed === 1 ? 2 : 1; sfx.click(); break;
+    case 'speed': run.speed = SPEEDS[(SPEEDS.indexOf(run.speed) + 1) % SPEEDS.length]; sfx.click(); break;
+    case 'auto': run.autoWave = !run.autoWave; sfx.click(); break;
+    case 'tab': dockTab = arg as DockTab; sel = -1; pending = null; sfx.click(); break;
     case 'card': {
       const cls = arg as ClassId;
       if (soldierDef(cls).soon) { sfx.denied(); break; }
@@ -80,7 +88,11 @@ function onClick(e: Event) {
     case 'sell': if (u) { run.sell(u.id); sfx.buy(); } break;
     case 'close': sel = -1; pending = null; sfx.click(); break;
     case 'menu': showRunMenu(); break;
-    case 'diff': closeMenu(); run.start(arg as DiffId); sfx.startSting(); break;
+    case 'diff': closeMenu(); run.start(arg as DiffId, pickedMap); sfx.startSting(); break;
+    case 'map': pickedMap = arg as MapId; sfx.click(); showPlay(); break;
+    case 'song': sfx.setSoundtrack(arg as sfx.SoundtrackId); if (!sfx.soundPrefs().music) sfx.setMusic(true); sfx.click(); if (menuReopen) menuReopen(); break;
+    case 'info': showInfo(arg as ClassId); break;
+    case 'info-close': if (run.s && !run.s.over) closeMenu(); else showPlay(); break;
     case 'resume': closeMenu(); break;
     case 'restart': { const d = run.s?.diff ?? 'medium'; closeMenu(); run.start(d); break; }
     case 'quit': closeMenu(); run.quit(); showPlay(); break;
@@ -109,24 +121,41 @@ function tick() {
 function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
   const s = run.s!, brk = info?.phase === 'break', over = info?.phase === 'over';
   const status = over ? '<b class="bad">Overrun</b>' : brk ? `<b>Wave ${s.wave}</b><span>${s.wave % 10 === 0 ? 'Boss wave next' : 'Get ready'}</span>` : `<b>Wave ${s.wave}</b><span>${info?.left ?? 0} left</span>`;
-  const go = brk ? `<button class="btn td-go ${s.wave % 10 === 0 ? 'boss' : ''}" data-td="go">▶ Start wave ${s.wave}</button>` : '';
-  const top = `<div class="td-top"><div class="td-status">${status}</div><button class="td-speed ${run.speed > 1 ? 'on' : ''}" data-td="speed" aria-label="Game speed">${run.speed > 1 ? '⏩ 2×' : '▶ 1×'}</button>${go}</div>`;
+  const go = brk ? `<button class="btn td-go ${s.wave % 10 === 0 ? 'boss' : ''}" data-td="go">▶ ${run.autoWave ? 'Go now' : `Start wave ${s.wave}`}</button>` : '';
+  const top = `<div class="td-top"><div class="td-status">${status}</div>
+    <button class="td-speed ${run.autoWave ? 'on' : ''}" data-td="auto" aria-pressed="${run.autoWave}" title="Auto waves: each wave starts by itself, and cash is worth ${Math.round(AUTO_BONUS * 100)}% more">AUTO${run.autoWave ? ` +${Math.round(AUTO_BONUS * 100)}%` : ''}</button>
+    <button class="td-speed ${run.speed > 1 ? 'on' : ''}" data-td="speed" aria-label="Game speed">${run.speed > 1 ? '⏩' : '▶'} ${run.speed}×</button>${go}</div>`;
   const u = sel >= 0 ? run.soldierAt(sel) : undefined;
-  return top + (u ? soldierPanel(u) : shopHtml());
+  if (u) return top + soldierPanel(u);
+  const tabs = `<div class="td-tabs" role="tablist">${(['soldiers', 'gadgets', 'heroes'] as DockTab[]).map((t) => `<button class="${dockTab === t ? 'on' : ''}" data-td="tab" data-arg="${t}" role="tab" aria-selected="${dockTab === t}">${{ soldiers: 'Soldiers', gadgets: 'Gadgets', heroes: 'Heroes' }[t]}</button>`).join('')}</div>`;
+  return top + tabs + (dockTab === 'gadgets' ? gadgetsHtml() : dockTab === 'heroes' ? heroesHtml() : shopHtml());
 }
 function shopHtml() {
-  const hint = pending ? `Tap an empty rooftop slot to place the ${esc(name(pending))}` : sel >= 0 ? 'Pick a soldier for this slot' : 'Tap a rooftop slot, then a soldier (or a soldier, then a slot)';
+  const hint = pending ? `Tap an empty rooftop slot to place the ${esc(name(pending))}` : sel >= 0 ? 'Pick a soldier for this slot' : run.s!.soldiers.length ? '' : 'Tap a rooftop slot, then a soldier (or a soldier, then a slot)';
   const cards = SOLDIERS.map((d) => {
     const c = run.placeCost(d.cls), can = !d.soon && run.canAfford(c);
-    return `<button class="td-card ${d.soon ? 'soon' : can ? 'can' : ''} ${pending === d.cls ? 'on' : ''}" data-td="card" data-arg="${d.cls}" title="${esc(d.desc)}">
-      <img class="px" src="${classIcon(d.cls)}" alt=""><b>${esc(name(d.cls))}</b><span>${d.soon ? '🔒 Soon' : money(c)}</span></button>`;
+    return `<div class="td-cardw"><button class="td-card ${d.soon ? 'soon' : can ? 'can' : ''} ${pending === d.cls ? 'on' : ''}" data-td="card" data-arg="${d.cls}" title="${esc(d.desc)}">
+      <img class="px" src="${classIcon(d.cls)}" alt=""><b>${esc(name(d.cls))}</b><span>${d.soon ? `🔒 Level ${d.level}` : money(c)}</span></button><button class="td-info" data-td="info" data-arg="${d.cls}" aria-label="About the ${esc(name(d.cls))}">i</button></div>`;
   }).join('');
-  return `<p class="td-hint">${hint}</p><div class="td-shop">${cards}</div>`;
+  return `${hint ? `<p class="td-hint">${hint}</p>` : ''}<div class="td-shop">${cards}</div>`;
+}
+/** Street gadgets and heroes are coming (docs/td-design.md); their tabs show what's on the way. */
+const GADGETS: [string, string, string][] = [
+  ['🪢', 'Barbed Wire', 'Slows and cuts zombies; wears out'], ['🛢️', 'Oil Slick', 'Slows; a Pyro sets it on fire'], ['🗑️', 'Junk Pile', 'Blocks a lane to funnel zombies'],
+  ['🗼', 'Watch Tower', 'A platform up the road for 2 soldiers'], ['💣', 'Landmine', 'One big blast'], ['🔦', 'Floodlight', 'Reveals fog, +crit nearby'], ['🧱', 'Sandbags', 'Soaks the first leaks of a wave'],
+];
+const HEROES: [string, string, string][] = [
+  ['💼', 'Chad from Finance', 'Never shoots. Interest on your cash, paperwork stuns, Depreciation'], ['✝️', 'Father Mercy', 'Collects souls: Heaven (heal, slow) or Hell (hellfire) path'],
+  ['🎖️', 'General Kane', 'RPG blasts, a damage aura, Airstrike'], ['🎯', 'Ghost', 'Sniper hero built to drop bosses'], ['🎧', 'DJ Rot', 'The party zombie switches sides: bass drops stun everything'],
+];
+const soonList = (items: [string, string, string][], foot: string) => `<div class="td-soon">${items.map(([i, n, d]) => `<div class="td-sitem"><span>${i}</span><div><b>${esc(n)}</b><em>${esc(d)}</em></div></div>`).join('')}</div><p class="td-hint">${foot}</p>`;
+function gadgetsHtml() { return soonList(GADGETS, 'Coming in a later update: gadgets go on the street.'); }
+function heroesHtml() { return soonList(HEROES, 'Coming in a later update: one hero per player, levelling up during the run.');
 }
 function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla' } as Record<ClassId, string>)[cls]; }
 function soldierPanel(u: Placed) {
   const d = soldierDef(u.cls);
-  const head = `<div class="td-uhead"><img class="px" src="${classIcon(u.cls)}" alt=""><div class="td-uname"><b>${esc(name(u.cls))}</b><span>${u.kills.toLocaleString('en-US')} kills</span></div>
+  const head = `<div class="td-uhead"><img class="px" src="${classIcon(u.cls)}" alt=""><div class="td-uname"><b>${esc(name(u.cls))} <button class="td-info in" data-td="info" data-arg="${u.cls}" aria-label="Upgrade paths">i</button></b><span>${u.kills.toLocaleString('en-US')} kills</span></div>
     <button class="td-chip" data-td="target" title="Who it shoots first">🎯 ${TARGET_NAME[u.target]}</button>
     <button class="td-chip sell" data-td="sell">Sell ${money(run.sellValue(u))}</button><button class="td-x" data-td="close" aria-label="Close">✕</button></div>`;
   const rows = d.paths!.map((p, i) => {
@@ -144,18 +173,45 @@ function soldierPanel(u: Placed) {
 }
 
 // ---------- menus ----------
+let pickedMap: MapId = run.profile.map ?? 'tour';
+/** Redraws the open menu after a jukebox pick (so the playing song is marked). */
+let menuReopen: (() => void) | null = null;
 function openMenu(html: string) { const m = $('#tdmodal'); m.innerHTML = `<div class="td-mcard" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; menuUp = true; }
-function closeMenu() { $('#tdmodal').hidden = true; menuUp = false; }
+function closeMenu() { $('#tdmodal').hidden = true; menuUp = false; menuReopen = null; }
+function jukebox() {
+  const cur = sfx.currentSoundtrack();
+  return `<h4>Jukebox</h4><div class="td-songs">${sfx.SOUNDTRACKS.map((t) => `<button class="${t.id === cur ? 'on' : ''}" data-td="song" data-arg="${t.id}"><b>${t.id === cur ? '♫ ' : ''}${esc(t.name)}</b><span>${esc(t.by.split(' · ')[0])}</span></button>`).join('')}</div>`;
+}
 function showPlay() {
   const p = run.profile;
-  openMenu(`<h2>Hold the street</h2><p class="sub">Choose a difficulty. Survive to the final wave for a medal.</p>
+  menuReopen = showPlay;
+  openMenu(`<h2>Hold the street</h2>
+    <h4>Map</h4><div class="td-maps">${MAPS.map((m) => `<button class="${pickedMap === m.id ? 'on' : ''}" data-td="map" data-arg="${m.id}" style="--mc:${m.color}"><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></button>`).join('')}</div>
+    <h4>Difficulty</h4><p class="sub small">Survive to the final wave for a medal.</p>
     <div class="td-diffs">${DIFFS.map((d) => `<button class="td-diff ${d.ready ? '' : 'soon'}" data-td="diff" data-arg="${d.id}" ${d.ready ? '' : 'disabled'}>
-      <b>${d.name}${p.medals.includes(d.id) ? ' 🏅' : ''}</b><span>${d.ready ? `${d.waves} waves · ${d.lives} lives` : 'Coming soon'}</span>${p.best[d.id] ? `<em>Best: wave ${p.best[d.id]}</em>` : ''}</button>`).join('')}</div>`);
+      <b>${d.name}${p.medals.includes(d.id) ? ' 🏅' : ''}</b><span>${d.ready ? `${d.waves} waves · ${d.lives} lives` : 'Coming soon'}</span>${p.best[d.id] ? `<em>Best: wave ${p.best[d.id]}</em>` : ''}</button>`).join('')}</div>
+    <h4>Soldiers</h4><div class="td-roster">${SOLDIERS.map((d) => `<button data-td="info" data-arg="${d.cls}" class="${d.soon ? 'soon' : ''}"><img class="px" src="${classIcon(d.cls)}" alt=""><span>${esc(name(d.cls))}</span></button>`).join('')}</div>
+    ${jukebox()}`);
+}
+/** Everything about one soldier type: what it does, its stats, all three paths tier by tier, and how it unlocks. */
+function showInfo(cls: ClassId) {
+  const d = soldierDef(cls), diff = run.s ? run.diff : diffDef('medium'), st = baseStats(cls, [0, 0, 0]);
+  const stat = (k: string, v: string) => `<div><b>${v}</b><span>${k}</span></div>`;
+  const unlock = d.level <= 1 ? 'Unlocked from the start' : `Unlocks at account level ${d.level} (XP and levels arrive with progression)`;
+  const paths = d.paths ? d.paths.map((p, i) => `<div class="ti-path"><h5>Path ${i + 1}: ${esc(p.name)}</h5>${p.tiers.map((t, k) => `<div class="ti-tier ${k === 4 ? 'ult' : ''}"><i>${k + 1}</i><div><b>${esc(t.name)}${k === 4 ? ' <em>ULTIMATE</em>' : ''}</b><span>${esc(t.desc)}</span></div><s>${money(price(t.cost, diff))}</s></div>`).join('')}</div>`).join('')
+    : '<p class="sub">Its three upgrade paths arrive in the next update.</p>';
+  openMenu(`<div class="ti-head"><img class="px" src="${classIcon(cls)}" alt=""><div><h2>${esc(name(cls))}</h2><p class="sub">${esc(d.desc)} · ${money(price(d.cost, diff))}</p></div></div>
+    <p class="ti-unlock">${d.level <= 1 ? '✅' : '🔒'} ${unlock}</p>
+    <div class="kills ti-stats">${stat('damage', String(st.dmg))}${stat('shots / s', st.rate.toFixed(1))}${stat('range', `${Math.round(st.range * 100)}%`)}${stat('hits', String(st.targets))}</div>
+    <p class="sub small">Upgrade one path all the way to its ultimate (tier 5) and a second path up to tier 2. The third stays closed.${run.s ? ` Prices on ${diff.name}.` : ' Prices on Medium.'}</p>
+    ${paths}<div class="td-mbtns"><button class="btn" data-td="info-close">Back</button></div>`);
 }
 function showRunMenu() {
   if (!run.s) return;
-  openMenu(`<h2>${run.diff.name}</h2><p class="sub">Wave ${run.s.wave} · ${run.s.lives} lives · ${money(run.s.cash)}</p>
-    <div class="td-mbtns"><button class="btn" data-td="resume">Resume</button><button class="btn ghost" data-td="restart">Restart</button><button class="btn ghost danger" data-td="quit">Quit to menu</button></div>`);
+  menuReopen = showRunMenu;
+  openMenu(`<h2>${run.diff.name}</h2><p class="sub">${esc(MAPS.find((m) => m.id === (run.s!.map ?? 'tour'))!.name)} · wave ${run.s.wave} · ${run.s.lives} lives · ${money(run.s.cash)}</p>
+    <div class="td-mbtns"><button class="btn" data-td="resume">Resume</button><button class="btn ghost" data-td="restart">Restart</button><button class="btn ghost danger" data-td="quit">Quit to menu</button></div>
+    ${jukebox()}`);
 }
 function showLost() {
   const s = run.s; if (!s) return;

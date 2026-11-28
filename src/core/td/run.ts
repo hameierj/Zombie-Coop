@@ -1,12 +1,20 @@
 // The tower defense run: cash, lives, the wave, and the soldiers on the rooftop. No rendering here: the battle scene
 // reads it and reports kills and leaks; the UI calls place / upgrade / sell. Saved between waves so a reload resumes.
 import type { ClassId } from '../model.ts';
-import { DIFFS, START_CASH, diffDef, soldierDef, waveBonus, type DiffId } from './data.ts';
+import { DIFFS, START_CASH, diffDef, soldierDef, waveBonus, type DiffId, type MapId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
 export const TD = true;
-export const COLS = 3, ROWS = 6, SLOTS = COLS * ROWS;
+/** The rooftop: 100 slots (5 across, 20 down). In co-op it's split into equal sections in slot order: 2 players 50
+ * each, 3 players 33 each (the last slot unused), 4 players 25 each. */
+export const COLS = 5, ROWS = 20, SLOTS = COLS * ROWS;
+export const sectionSize = (players: number) => Math.floor(SLOTS / Math.max(1, players));
+/** Which player's section a slot is in (or -1 for a leftover slot). */
+export const sectionOf = (slot: number, players: number) => { const k = Math.floor(slot / sectionSize(players)); return k < players ? k : -1; };
+/** Auto waves: each wave starts by itself after this many seconds, and all cash earned is worth AUTO_BONUS more. */
+export const AUTO_DELAY = 1.2, AUTO_BONUS = 0.1;
+export const SPEEDS = [1, 2, 3, 4];
 /** The front column of the rooftop reaches a little further up the road. */
 export const FRONT_RANGE = 0.04;
 export type Targeting = 'first' | 'last' | 'strong' | 'close';
@@ -14,11 +22,11 @@ export const TARGETING: Targeting[] = ['first', 'last', 'strong', 'close'];
 
 export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; spent: number; target: Targeting; kills: number }
 export interface RunSave {
-  v: 1; diff: DiffId; wave: number; cash: number; lives: number; soldiers: Placed[]; nextId: number; kills: number;
+  v: 1; diff: DiffId; map?: MapId; wave: number; cash: number; lives: number; soldiers: Placed[]; nextId: number; kills: number;
   /** Set once the final wave is cleared; play can go on (Endless). */
   won?: boolean; over?: boolean; startedAt: number;
 }
-export interface Profile { best: Partial<Record<DiffId, number>>; medals: DiffId[]; runs: number; kills: number }
+export interface Profile { best: Partial<Record<DiffId, number>>; medals: DiffId[]; runs: number; kills: number; autoWave?: boolean; map?: MapId }
 
 const RUN_KEY = 'zombie-coop-td-run', PROFILE_KEY = 'zombie-coop-td-profile';
 type Listener = (evt: string, data?: unknown) => void;
@@ -28,8 +36,13 @@ export const slotDist = (a: number, b: number) => { const [r1, c1] = slotRC(a), 
 export class Run {
   s: RunSave | null = null;
   profile: Profile = { best: {}, medals: [], runs: 0, kills: 0 };
-  /** Game speed (1 or 2), not saved. */
+  /** Game speed (1–4×), not saved. */
   speed = 1;
+  /** Auto waves (remembered): the next wave starts by itself, and cash earned is worth 10% more. */
+  get autoWave() { return !!this.profile.autoWave; }
+  set autoWave(on: boolean) { this.profile.autoWave = on; this.save(); this.emit('change'); }
+  /** Cash multiplier right now. */
+  get cashMult() { return this.autoWave ? 1 + AUTO_BONUS : 1; }
   private listeners: Listener[] = [];
   private statsCache = new Map<number, Stats>();
   on(fn: Listener) { this.listeners.push(fn); }
@@ -37,9 +50,10 @@ export class Run {
 
   get diff() { return diffDef(this.s?.diff ?? 'medium'); }
   get active() { return !!this.s && !this.s.over; }
-  start(diff: DiffId) {
+  start(diff: DiffId, map: MapId = this.profile.map ?? 'tour') {
     const d = diffDef(diff);
-    this.s = { v: 1, diff, wave: 1, cash: START_CASH, lives: d.lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now() };
+    this.profile.map = map;
+    this.s = { v: 1, diff, map, wave: 1, cash: START_CASH, lives: d.lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now() };
     this.profile.runs++;
     this.statsCache.clear();
     this.save();
@@ -50,7 +64,8 @@ export class Run {
   // ---------- cash and lives ----------
   canAfford(c: number) { return !!this.s && this.s.cash >= c; }
   private pay(c: number) { if (!this.canAfford(c)) return false; this.s!.cash -= c; return true; }
-  gain(c: number) { if (this.s) { this.s.cash += c; this.emit('cash'); } }
+  /** Earn cash (kills, wave bonus): auto waves add 10%. Cash is kept with fractions and shown rounded down. */
+  gain(c: number) { if (this.s) { this.s.cash += c * this.cashMult; this.emit('cash'); } }
   /** A zombie reached the barricade. Returns true if that ended the run. */
   loseLives(n: number) {
     const s = this.s;
@@ -73,7 +88,7 @@ export class Run {
   waveCleared(n: number) {
     const s = this.s;
     if (!s || s.over || n !== s.wave) return;
-    s.cash += waveBonus(n);
+    s.cash += waveBonus(n) * this.cashMult;
     s.wave = n + 1;
     this.record();
     const final = n === this.diff.waves && !s.won;
@@ -147,9 +162,9 @@ export class Run {
   load() {
     try {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
-      if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0 };
+      if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: !!p.autoWave, map: p.map };
       const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as RunSave | null;
-      if (r && r.v === 1 && !r.over && DIFFS.some((d) => d.id === r.diff)) this.s = r;
+      if (r && r.v === 1 && !r.over && DIFFS.some((d) => d.id === r.diff)) { this.s = r; r.soldiers = r.soldiers.filter((u) => u.slot < SLOTS); }
     } catch { /* a damaged save starts fresh */ }
   }
 }
