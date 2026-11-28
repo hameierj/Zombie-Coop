@@ -71,5 +71,12 @@ safety changes (below). `docs/game-spec.md` describes everything the idle game d
 - Wave survival instead of the idle stream: discrete waves with a build/upgrade break between them, a shared base
   HP (game over when it falls), each player controlling their own unit types or a lane, and difficulty scaling with
   player count. Keep the idle game's art, units, zombies and bosses where they fit.
-- Ask the owner before big design calls (how many players, shared or separate economy, run length, what the
-  leaderboard ranks).
+- Ask the owner before big design calls.
+
+## Co-op decisions (owner, 2026-11-28)
+- **Party size:** 2–4 players per room.
+- **Economy:** every kill by anyone earns DNA for the whole squad, split **equally** among members; each player
+  then has their **own wallet** and buys their own things. **Gifting** to teammates: a one-time gift, or an automatic
+  standing split (send N% of my income to a chosen player).
+- **Run length:** **endless** waves until the shared base falls, with a **boss every 10 waves**.
+- **Leaderboard:** **separate boards per party size** (solo / duo / trio / squad), in new `coop_*` tables.
