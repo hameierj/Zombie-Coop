@@ -227,7 +227,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Legendary Sergeant', 17000, 'Soldiers next to it fire 35% faster and get +3 damage.', { aura: { rate: 1.35, dmg: 3 } }),
       ] },
     ] },
-  { cls: 'sniper', level: 3, cost: 550, dmg: 12, rate: 0.45, range: 1, targets: 1, crit: 0.3, ap: true, desc: 'Covers the whole road; ignores armour.',
+  { cls: 'sniper', level: 2, cost: 550, dmg: 12, rate: 0.45, range: 1, targets: 1, crit: 0.3, ap: true, desc: 'Covers the whole road; ignores armour.',
     paths: [
       { name: 'Anti-Materiel', tiers: [
         t('Full Metal Jacket', 250, '+8 damage.', { dmg: 8 }),
@@ -251,7 +251,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Kill Confirmed', 22000, '25% headshot chance; ×4 damage to bosses.', { execute: 0.25, bossDmg: 4 }),
       ] },
     ] },
-  { cls: 'flamer', level: 5, cost: 700, dmg: 1, rate: 8, range: 0.2, targets: 4, crit: 0, burn: 3, desc: 'Burns a crowd up close.',
+  { cls: 'flamer', level: 3, cost: 700, dmg: 1, rate: 8, range: 0.2, targets: 4, crit: 0, burn: 3, desc: 'Burns a crowd up close.',
     paths: [
       { name: 'Napalm', tiers: [
         t('Sticky Fuel', 250, 'Fire does 6 a second.', { burn: 6 }),
@@ -275,7 +275,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Phoenix Squad', 22000, 'Soldiers next to it fire 30% faster and get +5 damage.', { aura: { rate: 1.3, dmg: 5 } }),
       ] },
     ] },
-  { cls: 'grenade', level: 7, cost: 800, dmg: 8, rate: 0.7, range: 0.65, targets: 1, crit: 0.05, splash: 0.1, desc: 'Explosive splash.',
+  { cls: 'grenade', level: 4, cost: 800, dmg: 8, rate: 0.7, range: 0.65, targets: 1, crit: 0.05, splash: 0.1, desc: 'Explosive splash.',
     paths: [
       { name: 'Thumper', tiers: [
         t('Bigger Shells', 300, '+6 damage.', { dmg: 6 }),
@@ -299,7 +299,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Carpet Bomber', 24000, '+80 damage, stuns 35% of the time, bigger blasts.', { dmg: 80, stun: 0.35, splash: 0.04 }),
       ] },
     ] },
-  { cls: 'mg', level: 9, cost: 900, dmg: 1, rate: 12, range: 0.5, targets: 1, crit: 0.05, desc: 'A wall of lead.',
+  { cls: 'mg', level: 5, cost: 900, dmg: 1, rate: 12, range: 0.5, targets: 1, crit: 0.05, desc: 'A wall of lead.',
     paths: [
       { name: 'Minigun', tiers: [
         t('Oiled Belt', 300, 'Fires 30% faster.', { rate: 1.3 }),
@@ -323,7 +323,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Lockdown', 25000, 'Slows by 55%, pins 25% of the time, +4 damage.', { slow: 0.55, stun: 0.25, dmg: 4 }),
       ] },
     ] },
-  { cls: 'drone', level: 11, cost: 1000, dmg: 4, rate: 1.6, range: 0.9, targets: 1, crit: 0.15, desc: 'Drones reach almost anywhere.',
+  { cls: 'drone', level: 6, cost: 1000, dmg: 4, rate: 1.6, range: 0.9, targets: 1, crit: 0.15, desc: 'Drones reach almost anywhere.',
     paths: [
       { name: 'Kamikaze', tiers: [
         t('Bigger Payload', 300, '+4 damage.', { dmg: 4 }),
@@ -347,7 +347,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Eye in the Sky', 25000, 'Soldiers next to it fire 30% faster, +10% range, +3 damage.', { aura: { rate: 1.3, range: 0.1, dmg: 3 } }),
       ] },
     ] },
-  { cls: 'rail', level: 13, cost: 1200, dmg: 20, rate: 0.5, range: 0.8, targets: 4, crit: 0.25, ap: true, desc: 'A beam through a line; ignores armour.',
+  { cls: 'rail', level: 8, cost: 1200, dmg: 20, rate: 0.5, range: 0.8, targets: 4, crit: 0.25, ap: true, desc: 'A beam through a line; ignores armour.',
     paths: [
       { name: 'Gauss', tiers: [
         t('Capacitors', 400, '+15 damage.', { dmg: 15 }),
@@ -371,7 +371,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Singularity', 30000, '×3 damage to bosses, stuns 30% of the time, +100 damage.', { bossDmg: 3, stun: 0.3, dmg: 100 }),
       ] },
     ] },
-  { cls: 'mortar', level: 15, cost: 1100, dmg: 14, rate: 0.35, range: 0.85, targets: 1, crit: 0.05, splash: 0.12, desc: 'Shells anywhere on the road.',
+  { cls: 'mortar', level: 7, cost: 1100, dmg: 14, rate: 0.35, range: 0.85, targets: 1, crit: 0.05, splash: 0.12, desc: 'Shells anywhere on the road.',
     paths: [
       { name: 'Heavy Artillery', tiers: [
         t('Bigger Shells', 400, '+10 damage.', { dmg: 10 }),
@@ -395,7 +395,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Plague Barrage', 30000, 'Poison does 250 a second and slows by half.', { burn: 250, slow: 0.5 }),
       ] },
     ] },
-  { cls: 'tesla', level: 17, cost: 1300, dmg: 6, rate: 1.6, range: 0.3, targets: 3, crit: 0.1, desc: 'Lightning that chains between zombies.',
+  { cls: 'tesla', level: 10, cost: 1300, dmg: 6, rate: 1.6, range: 0.3, targets: 3, crit: 0.1, desc: 'Lightning that chains between zombies.',
     paths: [
       { name: 'Storm Caller', tiers: [
         t('Bigger Coils', 400, '+4 damage.', { dmg: 4 }),
@@ -421,3 +421,11 @@ export const SOLDIERS: SoldierDef[] = [
     ] },
 ];
 export const soldierDef = (c: ClassId) => SOLDIERS.find((s) => s.cls === c)!;
+/** Roster groups. */
+export const CATEGORIES: { id: string; name: string; color: string; cls: ClassId[] }[] = [
+  { id: 'infantry', name: 'Infantry', color: '#4fd27a', cls: ['pistol', 'bow', 'shotgun', 'rifle'] },
+  { id: 'heavy', name: 'Heavy', color: '#ff8a3c', cls: ['sniper', 'grenade', 'mg', 'mortar'] },
+  { id: 'tech', name: 'Tech', color: '#5ab4ff', cls: ['flamer', 'drone', 'rail', 'tesla'] },
+];
+/** Soldier XP to unlock tiers 3, 4 and 5 of a path (tiers 1–2 are always open), scaled up for pricier soldiers. */
+export const unlockXp = (c: ClassId, tier: number) => Math.round([0, 0, 400, 1500, 6000][tier] * Math.max(1, (soldierDef(c).cost / 300) ** 0.4) / 10) * 10;
