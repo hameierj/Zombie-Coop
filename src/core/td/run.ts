@@ -3,7 +3,7 @@
 // Solo is a one-player run. In co-op the host's copy is the real one: it applies everyone's actions and the others
 // mirror it (see net.ts and ui/coop.ts). Saved between waves so a reload resumes.
 import type { ClassId } from '../model.ts';
-import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, waveBonus, type DiffId, type MapId, type ModeId } from './data.ts';
+import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
 
@@ -49,6 +49,9 @@ export interface Profile {
   wins?: string[];
   /** Bounty: paid for wins, spent later (knowledge respecs, cosmetics). */
   bounty?: number;
+  /** XP per soldier type (from its kills), and the upgrade tiers bought with it ("path-tier", tiers 2–4 = 3rd–5th). */
+  sxp?: Partial<Record<ClassId, number>>;
+  unl?: Partial<Record<ClassId, string[]>>;
 }
 export const winKey = (map: MapId, d: DiffId, m: ModeId) => `${map}:${d}:${m}`;
 /** XP for clearing wave n on a difficulty: harder difficulties pay more. Account levels come from total XP. */
@@ -91,6 +94,21 @@ export class Run {
   get bounty() { return this.profile.bounty ?? 0; }
   /** Can this soldier be placed in the current mode? */
   allowed(cls: ClassId) { const o = this.mode.only; return !o || o.includes(cls); }
+  // ---------- progression: soldiers by account level, upgrade tiers by soldier XP ----------
+  levelOk(cls: ClassId) { return soldierDef(cls).level <= this.level; }
+  soldierXp(cls: ClassId) { return this.profile.sxp?.[cls] ?? 0; }
+  tierOpen(cls: ClassId, p: number, tier: number) { return tier < 2 || !!this.profile.unl?.[cls]?.includes(`${p}-${tier}`); }
+  /** Unlock tier `tier` (0-based) of path `p` with soldier XP; the tier before it must be open. */
+  unlockTier(cls: ClassId, p: number, tier: number) {
+    const c = unlockXp(cls, tier);
+    if (this.tierOpen(cls, p, tier) || !this.tierOpen(cls, p, tier - 1) || this.soldierXp(cls) < c) return false;
+    const sxp = (this.profile.sxp ??= {}), unl = (this.profile.unl ??= {});
+    sxp[cls] = this.soldierXp(cls) - c;
+    unl[cls] = [...(unl[cls] ?? []), `${p}-${tier}`];
+    this.saveProfile(); this.emit('change');
+    return true;
+  }
+  private soldierKill(cls: ClassId) { if (this.mode.sandbox || !this.s) return; const sxp = (this.profile.sxp ??= {}); sxp[cls] = (sxp[cls] ?? 0) + 1 + Math.floor(this.s.wave / 10); }
   get active() { return !!this.s && !this.s.over; }
   get coop() { return !!this.s?.room; }
   /** Players still in the game (connected, or within their rejoin time). */
@@ -142,7 +160,7 @@ export class Run {
     if (!this.s) return;
     this.s.kills++; this.profile.kills++;
     const u = this.s.soldiers.find((x) => x.id === soldierId);
-    if (u) { u.kills++; const p = this.player(u.owner); if (p) p.kills++; }
+    if (u) { u.kills++; const p = this.player(u.owner); if (p) p.kills++; if (u.owner === this.me) this.soldierKill(u.cls); }
   }
   /** Wave n is over (everything in it dead or through): the clear bonus, then the next wave is up. */
   waveCleared(n: number) {
@@ -186,7 +204,7 @@ export class Run {
   place(cls: ClassId, slot: number, by = this.me) {
     if (this.mirror) { this.forward?.('place', { cls, slot }); return null; }
     const s = this.s;
-    if (!s || s.over || soldierDef(cls).soon || !this.allowed(cls) || slot < 0 || slot >= SLOTS || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
+    if (!s || s.over || soldierDef(cls).soon || !this.allowed(cls) || (by === this.me && !this.levelOk(cls)) || slot < 0 || slot >= SLOTS || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
     const c = this.placeCost(cls);
     if (!this.pay(c, by)) return null;
     const u: Placed = { id: s.nextId++, cls, slot, tiers: [0, 0, 0], spent: c, target: 'first', kills: 0, owner: by };
@@ -197,11 +215,16 @@ export class Run {
     return u;
   }
   upgradeCost(u: Placed, p: number) { return upgradeCost(u.cls, p, u.tiers[p], this.diff); }
-  canUpgrade(u: Placed, p: number) { const r = canUpgrade(u.tiers, p); return r.ok ? { ok: this.canAfford(this.upgradeCost(u, p)), why: '' } : { ok: false, why: r.why ?? '' }; }
+  canUpgrade(u: Placed, p: number) {
+    const r = canUpgrade(u.tiers, p);
+    if (!r.ok) return { ok: false, why: r.why ?? '' };
+    if (u.tiers[p] < 5 && !this.tierOpen(u.cls, p, u.tiers[p])) return { ok: false, why: 'Unlock with soldier XP' };
+    return { ok: this.canAfford(this.upgradeCost(u, p)), why: '' };
+  }
   upgrade(id: number, p: number, by = this.me) {
     if (this.mirror) { this.forward?.('upgrade', { id, p }); return true; }
     const u = this.soldier(id);
-    if (!u || !this.s || this.s.over || u.owner !== by || !canUpgrade(u.tiers, p).ok) return false;
+    if (!u || !this.s || this.s.over || u.owner !== by || !canUpgrade(u.tiers, p).ok || (by === this.me && !this.tierOpen(u.cls, p, u.tiers[p]))) return false;
     const c = this.upgradeCost(u, p);
     if (!this.pay(c, by)) return false;
     u.tiers = [...u.tiers] as Tiers; u.tiers[p]++; u.spent += c;
@@ -268,6 +291,11 @@ export class Run {
   /** Co-op guest: take the host's state as ours. */
   adopt(state: RunSave) {
     const prev = this.s && this.s.room === state.room ? this.s.wave : state.wave;
+    if (this.s && this.s.room === state.room) for (const u of state.soldiers) {   // guests: XP for their own soldiers' kills
+      if (u.owner !== this.me) continue;
+      const was = this.s.soldiers.find((x) => x.id === u.id)?.kills ?? u.kills;
+      for (let k = was; k < u.kills; k++) this.soldierKill(u.cls);
+    }
     this.s = state;
     for (let n = prev; n < state.wave; n++) this.earnXp(n);   // guests earn XP for the waves the team clears
     if (state.wave > prev) { this.record(); this.saveProfile(); }
@@ -285,7 +313,7 @@ export class Run {
     try {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
       if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: !!p.autoWave, map: p.map, xp: p.xp ?? 0, bounty: p.bounty ?? 0,
-        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')) };
+        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {} };
       const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as (RunSave | RunSaveV1) & { over?: boolean } | null;
       if (!r || r.over) return;
       let s = r as RunSave;
