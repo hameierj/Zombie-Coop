@@ -9,6 +9,7 @@ export type Tiers = [number, number, number];
 export interface Stats {
   dmg: number; rate: number; range: number; targets: number; crit: number; critx: number; splash: number;
   slow: number; stun: number; burn: number; knock: number; mark: number; ap: boolean; evo?: 0 | 1;
+  execute: number; bossDmg: number;
   aura: { rate: number; range: number; dmg: number } | null;
 }
 /** Upgrades bought on a soldier, in path order. */
@@ -20,7 +21,7 @@ export function mods(cls: ClassId, tiers: Tiers): Mods[] {
 /** A soldier's own stats (before auras from its neighbours). */
 export function baseStats(cls: ClassId, tiers: Tiers): Stats {
   const d = soldierDef(cls);
-  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: 0, stun: 0, burn: 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, aura: null };
+  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: 0, stun: 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, aura: null };
   let dmgMul = 1;
   // the gun art follows the path that's furthest along (tier 3+)
   const evoPath = tiers[0] >= 3 || tiers[1] >= 3 ? (tiers[0] >= tiers[1] ? 0 : 1) : -1;
@@ -29,6 +30,7 @@ export function baseStats(cls: ClassId, tiers: Tiers): Stats {
     s.crit += m.crit ?? 0; s.critx += m.critx ?? 0; s.splash += m.splash ?? 0;
     s.slow = Math.max(s.slow, m.slow ?? 0); s.stun = Math.max(s.stun, m.stun ?? 0); s.burn = Math.max(s.burn, m.burn ?? 0);
     s.knock = Math.max(s.knock, m.knock ?? 0); s.mark = Math.max(s.mark, m.mark ?? 0); if (m.ap) s.ap = true;
+    s.execute = Math.max(s.execute, m.execute ?? 0); s.bossDmg = Math.max(s.bossDmg, m.bossDmg ?? 1);
     if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0) };
   }
   if (evoPath >= 0) s.evo = soldierDef(cls).paths?.[evoPath as 0 | 1]?.tiers.find((x) => x.mods.evo !== undefined)?.mods.evo;
@@ -90,7 +92,8 @@ export const SPAWN_SECONDS = (n: number) => Math.min(32, 8 + 0.4 * n);
 /** Wave n: zombie types that are out by then, weighted toward the newest; set by n alone. */
 export function waveDef(n: number, diff: DiffDef): WaveDef {
   const r = rng(n * 7919 + 13);
-  const climb = hpClimb(n) * diff.hp;
+  // a difficulty's extra (or reduced) zombie health phases in over the first 40 waves; its prices apply from the start
+  const climb = hpClimb(n) * (1 + (diff.hp - 1) * Math.min(1, n / 40));
   const boss = n % 10 === 0;
   let budget = waveBudget(n) * (boss ? 0.6 : 1);
   const open = ZTYPES.filter((z) => z.from <= n);

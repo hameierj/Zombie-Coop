@@ -88,6 +88,11 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **UI:** `src/ui/td.ts`: the HUD (cash, lives, wave), the dock (Start wave, 1×/2× speed, soldier shop, selected
   soldier's three paths, target, sell), the difficulty menu, and the lost/won cards. The idle tabs, rail and AUTO
   menu are hidden by `body.td` CSS.
+- **Step 2 (built):**
+  - All 12 soldiers have full three-path tables. New effects: `execute` (instant kill, not bosses) and `bossDmg`.
+  - All six difficulties are open. A difficulty's extra zombie health phases in over waves 1–40.
+  - Mutants arrive at wave 90.
+  - The greedy sim wins Easy/Medium/Hard and falls at 82/100 on Harder and 76/120 on Hardest.
 - **Built so far (step 1):**
   - Pistoleer, Hunter, Shotgunner and Rifleman with full paths; the other 8 show "Soon".
   - Easy and Medium only.
