@@ -15,9 +15,17 @@ import type { ClassId, Gun, SpecialId, VarietyId, ZombieId } from '../core/model
 import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
-import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, type Placed } from '../core/td/run.ts';
+import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed } from '../core/td/run.ts';
 import { ZTYPES, ztype } from '../core/td/data.ts';
 import { spawnStats, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
+
+/** Every zombie gets an id, so co-op guests can match the host's snapshots to the zombies they draw. */
+let zidSeq = 0;
+const BOSS_KINDS = Object.keys(M.BOSSES) as M.BossKind[];
+/** One zombie in a co-op snapshot: id, look, road position (×1000), lane (×100), health left (×1000), flags
+ * (1 boss, 2 armoured, 4/8 Feral/Alpha, 16 fog), full health, boss kind (index) or -1. */
+export type SnapZ = [number, string, number, number, number, number, number, number];
+export interface Snap { ph: string; sp: number; w: { n: number; i: number; t: number; bo: boolean; bd: boolean }; z: SnapZ[] }
 import { fmtInt, fmtLn } from '../core/format.ts';
 import * as sfx from '../audio/sfx.ts';
 import { drawCity } from './city.ts';
@@ -76,6 +84,7 @@ interface Zombie {
   wave?: boolean;      // part of the current wave: it pays `pay`× a stream kill, and does `leak` damage if it reaches the base
   pay?: number; leak?: number;
   // tower defense: set health (hpMax; `hp` stays a 0–1 fraction), cash and lives, armour, who hit it last, status effects
+  zid?: number;
   hpMax?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
@@ -262,7 +271,7 @@ export class BattleScene extends Phaser.Scene {
   private makeZombie(strain: ZombieId, tier: number, spawnLv: number, horde: boolean, boss = false, special: SpecialId | null = null, variety: VarietyId = 0): Zombie {
     const sp = special ? M.specialById(special) : null;
     return {
-      strain, variety, special, announced: false, tier, horde, boss, atWall: false, lnHp: M.lnZombieHp(strain, tier, spawnLv) + (boss ? Math.log(C.bossHpMult) : 0) + (sp ? Math.log(sp.hp) : 0) + Math.log(M.VARIETIES[variety].hp), hp: 1, slow: 0, burn: 0,
+      zid: ++zidSeq, strain, variety, special, announced: false, tier, horde, boss, atWall: false, lnHp: M.lnZombieHp(strain, tier, spawnLv) + (boss ? Math.log(C.bossHpMult) : 0) + (sp ? Math.log(sp.hp) : 0) + Math.log(M.VARIETIES[variety].hp), hp: 1, slow: 0, burn: 0,
       p: -0.02 - Math.random() * 0.05, l: boss ? 0 : Math.random() * 2 - 1,
       speed: (boss ? C.bossSpeed : M.strainById(strain).speed * (sp?.speed ?? 1) * (0.85 + Math.random() * 0.3) * (horde ? 1.3 : 1)) * M.live.speedMult / C.walkSec,   // every boss walks at the same pace
       flash: -1, phase: Math.random() * 4, alive: true,
@@ -417,7 +426,7 @@ export class BattleScene extends Phaser.Scene {
     this.floatText(TD ? `-${z.lives ?? 1} ♥` : `-${dmg} BASE`, x - 4 * this.px, y - 24 * this.px, true);
     this.shake(z.boss ? 400 : 90, z.boss ? 0.012 : 0.003);
     if (z.boss) { this.cameras.main.flash(300, 255, 0, 0); sfx.boom(); }
-    if (TD) { if (run.loseLives(z.lives ?? 1)) this.tdLost(); }
+    if (TD) { if (!run.mirror && run.loseLives(z.lives ?? 1)) this.tdLost(); }
     else if (game.baseHit(dmg) && this.phase === 'wave') this.gameOver();
   }
   /** The base fell: the run is over. */
@@ -476,9 +485,12 @@ export class BattleScene extends Phaser.Scene {
     if (!run.s) return;
     const px = this.px, brk = this.phase === 'break';
     const pulse = 0.5 + 0.5 * Math.sin(this.time.now / 220);
+    const coop = run.coop;
     for (let i = 0; i < SLOTS; i++) {
-      const b = this.slotBox(i), used = !!run.soldierAt(i), sel = i === this.tdSel;
+      const b = this.slotBox(i), used = run.soldierAt(i), sel = i === this.tdSel;
+      if (coop && used) { const o = run.player(used.owner); g.fillStyle(Phaser.Display.Color.HexStringToColor(PLAYER_COLORS[o?.section ?? 0] ?? '#ffffff').color, 0.35).fillEllipse(b.x + b.w / 2, b.y + b.h * 0.86, b.w * 0.8, b.h * 0.22); }
       if (used && !sel) continue;
+      if (coop && !run.canBuildAt(i) && !sel) continue;   // other players' sections stay clear
       const a = sel ? 0.95 : this.tdPlacing ? 0.35 + 0.4 * pulse : brk ? 0.22 : 0.1;
       g.fillStyle(sel ? 0xffd34d : 0xffffff, sel ? 0.16 : a * 0.18).fillRoundedRect(b.x, b.y, b.w, b.h, 3 * px);
       g.lineStyle(px * (sel ? 1 : 0.6), sel ? 0xffd34d : 0xffffff, a).strokeRoundedRect(b.x, b.y, b.w, b.h, 3 * px);
@@ -500,12 +512,19 @@ export class BattleScene extends Phaser.Scene {
   /** Send in the next wave (Start button). */
   tdStartWave() {
     if (!run.active || this.phase !== 'break') return;
-    const n = run.s!.wave, def = waveDef(n, run.diff);
+    if (run.mirror) { run.forward?.('go', {}); return; }
+    const n = run.s!.wave, def = this.tdDef(n);
     this.tdw = { n, def, t: 0, i: 0, bossOut: !def.boss, bossDown: false };
     if (def.boss) { const bd = M.BOSSES[M.hordeDef(def.boss.kind).boss]; this.showBanner(`WAVE ${n}`, `BOSS WAVE · ${bd.name.toUpperCase()}`, 'warn', 1500); this.cameras.main.flash(250, 255, 40, 40); sfx.hordeStart(); }
     else { this.showBanner(`WAVE ${n}`, '', 'info', 900); sfx.nextCard(); }
     log('event', `td wave ${n} start (${def.spawns.length} zombies${def.boss ? ', boss' : ''})`);
     this.setPhase('wave');
+  }
+  /** Wave n, with zombie health scaled for the party size. */
+  private tdDef(n: number) {
+    const def = waveDef(n, run.diff), m = run.hpMult;
+    if (m !== 1) { def.hpMult *= m; if (def.boss) def.boss.hp *= m; }
+    return def;
   }
   /** Live info for the UI. */
   tdInfo() {
@@ -514,6 +533,7 @@ export class BattleScene extends Phaser.Scene {
   }
   private tdTick(dt: number) {
     // auto waves: the next one starts by itself after a short beat
+    if (run.mirror) return;   // a co-op guest draws the host's game; it doesn't run its own
     if (this.phase === 'break' && run.active && run.autoWave && this.phaseT >= AUTO_DELAY) this.tdStartWave();
     if (this.phase !== 'wave' || !run.s) return;
     const w = this.tdw, def = w.def!;
@@ -552,13 +572,14 @@ export class BattleScene extends Phaser.Scene {
   }
   /** Damage `dmg` to a zombie: armour cuts non-piercing hits to a third; marks add to everything. */
   private tdHit(z: Zombie, dmg: number, st: Stats | null, crit: boolean, by?: number, label = false) {
-    if (!z.alive || !z.hpMax) return;
+    if (!z.alive || !z.hpMax || run.mirror) return;   // guests: health comes from the host
     const eff = dmg * (z.armoured && !st?.ap ? 1 / 3 : 1) * (1 + (z.mark ?? 0)) * (z.boss && st ? st.bossDmg : 1);
     if (by !== undefined) z.by = by;
     this.damage(z, eff / z.hpMax, label ? (eff >= 100 ? fmtInt(eff) : eff >= 10 ? eff.toFixed(0) : eff.toFixed(1).replace(/\.0$/, '')) : '', crit);
   }
   private tdKilled(z: Zombie, x: number, y: number) {
     if (z.shredded) return;
+    if (run.mirror) { if ((z.cash ?? 0) >= 15 || z.boss) this.floatText('+$', x, y - 22 * this.px, false); return; }
     run.gain(z.cash ?? 0);
     run.killed(z.by);
     if (z.boss) this.tdw.bossDown = true;
@@ -636,6 +657,7 @@ export class BattleScene extends Phaser.Scene {
       this.shoot(s, u.cls, hits, st.evo);
       const splashed = st.splash > 0 ? this.zombies.filter((z) => z.alive && !hits.includes(z) && this.dist(z, target!) < st.splash) : [];
       if (st.splash > 0) { const [tx, ty] = this.zombieCenter(target); this.explode(tx, ty + 6 * this.px, Math.min(1.4, 0.4 + st.splash * 6)); }
+      if (run.mirror) continue;   // guests only draw the shots
       for (const z of [...hits, ...splashed]) {
         if (!z.alive) continue;
         if (st.knock && !z.boss) z.p = Math.max(0, z.p - st.knock);
@@ -654,8 +676,68 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  // ---------- co-op ----------
+  /** Host: banners are passed on to the guests (set by the co-op module). */
+  onBanner: ((text: string, sub: string, mood: string, hold: number) => void) | null = null;
+  /** Host: the battle in a few hundred bytes, for the guests. */
+  coopSnap(): Snap {
+    const w = this.tdw;
+    const z: SnapZ[] = [];
+    for (const q of this.zombies) {
+      if (!q.alive || !q.wave) continue;
+      const flags = (q.boss ? 1 : 0) | (q.armoured ? 2 : 0) | (q.variety << 2) | (q.fog ? 16 : 0);
+      z.push([q.zid ?? 0, q.look ?? q.strain, Math.round(q.p * 1000), Math.round(q.l * 100), Math.round(q.hp * 1000), flags, Math.round(q.hpMax ?? 1), q.bossKind ? BOSS_KINDS.indexOf(q.bossKind) : -1]);
+    }
+    return { ph: this.phase, sp: run.speed, w: { n: w.n, i: w.i, t: Math.round(w.t * 10) / 10, bo: w.bossOut, bd: w.bossDown }, z };
+  }
+  /** Guest: bring the drawn battle in line with the host's snapshot. Zombies move on their own between snapshots and are
+   * nudged back to where the host has them; ones that are gone died (or got through) on the host. */
+  coopApply(sn: Snap) {
+    if (sn.ph !== this.phase) this.setPhase(sn.ph as Phase);
+    run.speed = sn.sp;
+    this.tdw = { ...this.tdw, n: sn.w.n, i: sn.w.i, t: sn.w.t, bossOut: sn.w.bo, bossDown: sn.w.bd };
+    const have = new Map<number, Zombie>();
+    for (const q of this.zombies) if (q.alive && q.zid !== undefined) have.set(q.zid, q);
+    const seen = new Set<number>();
+    for (const [id, look, p, l, hp, flags, hpMax, bk] of sn.z) {
+      seen.add(id);
+      let q = have.get(id);
+      if (!q) {
+        const boss = !!(flags & 1), kind = bk >= 0 ? BOSS_KINDS[bk] : undefined;
+        q = this.makeZombie(look as ZombieId, 1, 0, boss, boss, flags & 2 ? 'armored' : null, ((flags >> 2) & 3) as VarietyId);
+        q.zid = id; q.look = look as ZombieId; q.announced = true; q.wave = true; q.horde = true; q.armoured = !!(flags & 2); q.fog = !!(flags & 16);
+        const zt = ZTYPES.find((t) => t.look === look);
+        q.hpMax = hpMax; q.lnHp = Math.log(Math.max(1, hpMax)); q.cash = zt?.cash ?? 0; q.lives = boss ? Math.ceil(run.diff.lives * 0.8) : zt?.lives ?? 1;
+        q.speed = boss ? q.speed : ((zt?.speed ?? 1) / C.walkSec);
+        if (kind) { const bd = M.BOSSES[kind]; q.bossKind = kind; q.scale = bd.scale; q.tint = bd.tint; q.speed *= bd.speed; if (kind === 'leaper') { q.hopT = 1.2; q.air = 0; } }
+        else if (zt?.scale) q.scale = zt.scale;
+        q.p = p / 1000;
+        this.zombies.push(q);
+      }
+      const tp = p / 1000;
+      q.p = Math.abs(tp - q.p) > 0.05 ? tp : q.p + (tp - q.p) * 0.5;
+      q.l = l / 100; q.hp = hp / 1000; q.hpMax = hpMax;
+    }
+    for (const [id, q] of have) {
+      if (seen.has(id) || !q.wave) continue;
+      if (q.p >= 0.97) this.leak(q); else { q.hp = 0; this.kill(q); }
+    }
+  }
+  /** Guest → host (the host left): pick up the battle from the last snapshot and run it from here. */
+  coopPromote() {
+    run.mirror = false;
+    const w = this.tdw;
+    if (this.phase === 'wave' && run.s) {
+      const def = this.tdDef(w.n || run.s.wave);
+      this.tdw = { ...w, n: w.n || run.s.wave, def };
+      for (const q of this.zombies) if (q.alive && q.wave && q.boss) q.cash = Math.round((def.boss?.hp ?? 1000) / 40);
+    }
+    log('event', `co-op: took over as host (wave ${run.s?.wave}, ${this.zombies.filter((q) => q.alive).length} zombies)`);
+  }
+
   /** Big arcade-style banner: pops in (scale 1.7 → 1), coloured by mood, then fades. */
-  private showBanner(text: string, sub = '', mood: 'info' | 'warn' | 'win' | 'lose' = 'info', hold = 1300) {
+  showBanner(text: string, sub = '', mood: 'info' | 'warn' | 'win' | 'lose' = 'info', hold = 1300) {
+    if (TD && !run.mirror) this.onBanner?.(text, sub, mood, hold);
     const y = Math.round(this.lay.roadTop * this.px + 26 * this.px);
     const col = mood === 'warn' || mood === 'lose' ? '#ff5a5a' : mood === 'win' ? '#ffd34d' : '#ffffff';
     // big but always fits: ~1/8 of the field wide per line, shrunk for long names

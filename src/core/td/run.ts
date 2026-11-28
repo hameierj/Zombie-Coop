@@ -1,8 +1,11 @@
-// The tower defense run: cash, lives, the wave, and the soldiers on the rooftop. No rendering here: the battle scene
-// reads it and reports kills and leaks; the UI calls place / upgrade / sell. Saved between waves so a reload resumes.
+// The tower defense run: lives, the wave, the players (each with a wallet and a section of the rooftop) and the soldiers
+// on it. No rendering here: the battle scene reads it and reports kills and leaks; the UI calls place / upgrade / sell.
+// Solo is a one-player run. In co-op the host's copy is the real one: it applies everyone's actions and the others
+// mirror it (see net.ts and ui/coop.ts). Saved between waves so a reload resumes.
 import type { ClassId } from '../model.ts';
 import { DIFFS, START_CASH, diffDef, soldierDef, waveBonus, type DiffId, type MapId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
+import { myId, REJOIN_MS } from './net.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
 export const TD = true;
@@ -17,55 +20,93 @@ export const AUTO_DELAY = 1.2, AUTO_BONUS = 0.1;
 export const SPEEDS = [1, 2, 3, 4];
 /** The front column of the rooftop reaches a little further up the road. */
 export const FRONT_RANGE = 0.04;
+/** Zombie health +this per extra player (everyone starts with their own cash, so the roof fills up faster). */
+export const COOP_HP = 0.35;
 export type Targeting = 'first' | 'last' | 'strong' | 'close';
 export const TARGETING: Targeting[] = ['first', 'last', 'strong', 'close'];
+/** Player colours, by section. */
+export const PLAYER_COLORS = ['#4fd27a', '#5ab4ff', '#ffb43c', '#ff6bd5'];
 
-export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; spent: number; target: Targeting; kills: number }
+export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; spent: number; target: Targeting; kills: number; owner: string }
+export interface Player {
+  id: string; name: string; cash: number; section: number; kills: number;
+  /** When they dropped out (ms); they have REJOIN_MS to come back. */
+  dcAt?: number;
+  /** Removed: their cash and soldiers went to the others, and they can't come back. Their section is open to everyone. */
+  out?: boolean;
+}
 export interface RunSave {
-  v: 1; diff: DiffId; map?: MapId; wave: number; cash: number; lives: number; soldiers: Placed[]; nextId: number; kills: number;
+  v: 2; diff: DiffId; map?: MapId; wave: number; lives: number; soldiers: Placed[]; players: Player[]; nextId: number; kills: number;
   /** Set once the final wave is cleared; play can go on (Endless). */
   won?: boolean; over?: boolean; startedAt: number;
+  /** Co-op: the room code. */
+  room?: string;
 }
+interface RunSaveV1 { v: 1; cash: number; kills: number; soldiers: Omit<Placed, 'owner'>[] }
 export interface Profile { best: Partial<Record<DiffId, number>>; medals: DiffId[]; runs: number; kills: number; autoWave?: boolean; map?: MapId }
 
 const RUN_KEY = 'zombie-coop-td-run', PROFILE_KEY = 'zombie-coop-td-profile';
 type Listener = (evt: string, data?: unknown) => void;
 const slotRC = (slot: number) => [Math.floor(slot / COLS), slot % COLS] as const;
 export const slotDist = (a: number, b: number) => { const [r1, c1] = slotRC(a), [r2, c2] = slotRC(b); return Math.hypot(r1 - r2, c1 - c2); };
+const shuffle = <T>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export class Run {
   s: RunSave | null = null;
   profile: Profile = { best: {}, medals: [], runs: 0, kills: 0 };
+  /** This device's player. */
+  readonly me = myId();
   /** Game speed (1–4×), not saved. */
   speed = 1;
-  /** Auto waves (remembered): the next wave starts by itself, and cash earned is worth 10% more. */
-  get autoWave() { return !!this.profile.autoWave; }
-  set autoWave(on: boolean) { this.profile.autoWave = on; this.save(); this.emit('change'); }
-  /** Cash multiplier right now. */
-  get cashMult() { return this.autoWave ? 1 + AUTO_BONUS : 1; }
+  /** Co-op guest: this copy mirrors the host's and doesn't simulate; actions go to the host instead. */
+  mirror = false;
+  /** Set by co-op: sends an action to the host (while this copy is a mirror). */
+  forward: ((kind: string, data: Record<string, unknown>) => void) | null = null;
   private listeners: Listener[] = [];
   private statsCache = new Map<number, Stats>();
   on(fn: Listener) { this.listeners.push(fn); }
   emit(evt: string, data?: unknown) { for (const l of this.listeners) l(evt, data); }
 
+  /** Auto waves (remembered): the next wave starts by itself, and cash earned is worth 10% more. */
+  get autoWave() { return !!this.profile.autoWave; }
+  set autoWave(on: boolean) { this.profile.autoWave = on; this.save(); this.emit('change'); }
+  /** Cash multiplier right now. */
+  get cashMult() { return this.autoWave ? 1 + AUTO_BONUS : 1; }
   get diff() { return diffDef(this.s?.diff ?? 'medium'); }
   get active() { return !!this.s && !this.s.over; }
-  start(diff: DiffId, map: MapId = this.profile.map ?? 'tour') {
+  get coop() { return !!this.s?.room; }
+  /** Players still in the game (connected, or within their rejoin time). */
+  get inGame() { return this.s?.players.filter((p) => !p.out) ?? []; }
+  player(id = this.me) { return this.s?.players.find((p) => p.id === id); }
+  get myCash() { return this.player()?.cash ?? 0; }
+  /** Zombie health multiplier for the party size. */
+  get hpMult() { return 1 + COOP_HP * Math.max(0, (this.s?.players.length ?? 1) - 1); }
+
+  start(diff: DiffId, map: MapId = this.profile.map ?? 'tour', players: { id: string; name: string }[] = [{ id: this.me, name: 'You' }], room?: string) {
     const d = diffDef(diff);
     this.profile.map = map;
-    this.s = { v: 1, diff, map, wave: 1, cash: START_CASH, lives: d.lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now() };
+    this.mirror = false;
+    this.s = { v: 2, diff, map, wave: 1, lives: d.lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room,
+      players: players.map((p, i) => ({ id: p.id, name: p.name, cash: START_CASH, section: i, kills: 0 })) };
     this.profile.runs++;
     this.statsCache.clear();
     this.save();
     this.emit('start'); this.emit('change');
   }
-  quit() { this.s = null; this.save(); this.emit('quit'); this.emit('change'); }
+  quit() { this.s = null; this.mirror = false; this.save(); this.emit('quit'); this.emit('change'); }
 
   // ---------- cash and lives ----------
-  canAfford(c: number) { return !!this.s && this.s.cash >= c; }
-  private pay(c: number) { if (!this.canAfford(c)) return false; this.s!.cash -= c; return true; }
-  /** Earn cash (kills, wave bonus): auto waves add 10%. Cash is kept with fractions and shown rounded down. */
-  gain(c: number) { if (this.s) { this.s.cash += c * this.cashMult; this.emit('cash'); } }
+  canAfford(c: number, by = this.me) { return (this.player(by)?.cash ?? 0) >= c; }
+  private pay(c: number, by: string) { const p = this.player(by); if (!p || p.cash < c) return false; p.cash -= c; return true; }
+  /** Earn cash (kills, wave bonus): split equally among everyone still in the game; auto waves add 10%. Cash keeps
+   * its fractions and is shown rounded down. */
+  gain(c: number) {
+    const ps = this.inGame;
+    if (!ps.length) return;
+    const each = (c * this.cashMult) / ps.length;
+    for (const p of ps) p.cash += each;
+    this.emit('cash');
+  }
   /** A zombie reached the barricade. Returns true if that ended the run. */
   loseLives(n: number) {
     const s = this.s;
@@ -82,13 +123,14 @@ export class Run {
   killed(soldierId?: number) {
     if (!this.s) return;
     this.s.kills++; this.profile.kills++;
-    const u = this.s.soldiers.find((x) => x.id === soldierId); if (u) u.kills++;
+    const u = this.s.soldiers.find((x) => x.id === soldierId);
+    if (u) { u.kills++; const p = this.player(u.owner); if (p) p.kills++; }
   }
   /** Wave n is over (everything in it dead or through): the clear bonus, then the next wave is up. */
   waveCleared(n: number) {
     const s = this.s;
     if (!s || s.over || n !== s.wave) return;
-    s.cash += waveBonus(n) * this.cashMult;
+    this.gain(waveBonus(n));
     s.wave = n + 1;
     this.record();
     const final = n === this.diff.waves && !s.won;
@@ -100,16 +142,22 @@ export class Run {
   }
   private record() { const s = this.s!; const done = s.wave - 1; if (done > (this.profile.best[s.diff] ?? 0)) this.profile.best[s.diff] = done; }
 
-  // ---------- soldiers ----------
+  // ---------- the rooftop ----------
+  /** Whose section a slot is in (undefined for a leftover slot). */
+  slotOwner(slot: number) { const s = this.s; if (!s) return undefined; const k = sectionOf(slot, s.players.length); return k < 0 ? undefined : s.players.find((p) => p.section === k); }
+  /** Can this player build in this slot: their own section, or one whose player has left for good. */
+  canBuildAt(slot: number, by = this.me) { const o = this.slotOwner(slot); return !!o && (o.id === by || !!o.out); }
   soldierAt(slot: number) { return this.s?.soldiers.find((u) => u.slot === slot); }
   soldier(id: number) { return this.s?.soldiers.find((u) => u.id === id); }
   placeCost(cls: ClassId) { return price(soldierDef(cls).cost, this.diff); }
-  place(cls: ClassId, slot: number) {
+  /** Actions. On a co-op guest they go to the host; on the host (and in solo) they're applied for player `by`. */
+  place(cls: ClassId, slot: number, by = this.me) {
+    if (this.mirror) { this.forward?.('place', { cls, slot }); return null; }
     const s = this.s;
-    if (!s || s.over || soldierDef(cls).soon || slot < 0 || slot >= SLOTS || this.soldierAt(slot)) return null;
+    if (!s || s.over || soldierDef(cls).soon || slot < 0 || slot >= SLOTS || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
     const c = this.placeCost(cls);
-    if (!this.pay(c)) return null;
-    const u: Placed = { id: s.nextId++, cls, slot, tiers: [0, 0, 0], spent: c, target: 'first', kills: 0 };
+    if (!this.pay(c, by)) return null;
+    const u: Placed = { id: s.nextId++, cls, slot, tiers: [0, 0, 0], spent: c, target: 'first', kills: 0, owner: by };
     s.soldiers.push(u);
     this.statsCache.clear();
     this.save();
@@ -118,11 +166,12 @@ export class Run {
   }
   upgradeCost(u: Placed, p: number) { return upgradeCost(u.cls, p, u.tiers[p], this.diff); }
   canUpgrade(u: Placed, p: number) { const r = canUpgrade(u.tiers, p); return r.ok ? { ok: this.canAfford(this.upgradeCost(u, p)), why: '' } : { ok: false, why: r.why ?? '' }; }
-  upgrade(id: number, p: number) {
+  upgrade(id: number, p: number, by = this.me) {
+    if (this.mirror) { this.forward?.('upgrade', { id, p }); return true; }
     const u = this.soldier(id);
-    if (!u || !this.s || this.s.over || !canUpgrade(u.tiers, p).ok) return false;
+    if (!u || !this.s || this.s.over || u.owner !== by || !canUpgrade(u.tiers, p).ok) return false;
     const c = this.upgradeCost(u, p);
-    if (!this.pay(c)) return false;
+    if (!this.pay(c, by)) return false;
     u.tiers = [...u.tiers] as Tiers; u.tiers[p]++; u.spent += c;
     this.statsCache.clear();
     this.save();
@@ -130,16 +179,20 @@ export class Run {
     return true;
   }
   sellValue(u: Placed) { return sellValue(u.spent); }
-  sell(id: number) {
-    const s = this.s, u = this.soldier(id);
-    if (!s || !u) return;
-    s.cash += this.sellValue(u);
+  sell(id: number, by = this.me) {
+    if (this.mirror) { this.forward?.('sell', { id }); return; }
+    const s = this.s, u = this.soldier(id), p = this.player(by);
+    if (!s || !u || !p || u.owner !== by) return;
+    p.cash += this.sellValue(u);
     s.soldiers = s.soldiers.filter((x) => x.id !== id);
     this.statsCache.clear();
     this.save();
     this.emit('sell', u); this.emit('change');
   }
-  setTarget(id: number, t: Targeting) { const u = this.soldier(id); if (u) { u.target = t; this.save(); this.emit('change'); } }
+  setTarget(id: number, t: Targeting, by = this.me) {
+    if (this.mirror) { this.forward?.('target', { id, t }); return; }
+    const u = this.soldier(id); if (u && u.owner === by) { u.target = t; this.save(); this.emit('change'); }
+  }
   /** A soldier's stats with its neighbours' auras and the front column's reach. */
   stats(u: Placed): Stats {
     let st = this.statsCache.get(u.id);
@@ -152,8 +205,38 @@ export class Run {
     return st;
   }
 
+  // ---------- co-op: players leaving and coming back ----------
+  /** A player's connection dropped: their rejoin clock starts. */
+  disconnected(id: string) { const p = this.player(id); if (p && !p.out && !p.dcAt) { p.dcAt = Date.now(); this.emit('players'); this.emit('change'); } }
+  /** They're back in time. Returns false if they were already removed. */
+  reconnected(id: string) { const p = this.player(id); if (!p || p.out) return false; if (p.dcAt) { delete p.dcAt; this.emit('players'); this.emit('change'); } return true; }
+  /** Remove a player for good: their cash is split equally among the others, and their soldiers are dealt out at
+   * random (as evenly as possible). Their section opens to everyone. */
+  removePlayer(id: string, reason: 'timeout' | 'vote-split' | 'vote-kick') {
+    const s = this.s, p = this.player(id);
+    if (!s || !p || p.out) return;
+    const heirs = s.players.filter((x) => !x.out && x.id !== id);
+    p.out = true; delete p.dcAt;
+    if (heirs.length) {
+      const each = p.cash / heirs.length;
+      for (const h of heirs) h.cash += each;
+      const theirs = shuffle(s.soldiers.filter((u) => u.owner === id));
+      const order = shuffle([...heirs]);
+      theirs.forEach((u, i) => { u.owner = order[i % order.length].id; });
+    }
+    p.cash = 0;
+    this.statsCache.clear();
+    this.save();
+    this.emit('removed', { id, reason }); this.emit('players'); this.emit('change');
+  }
+  /** Host: anyone whose rejoin time ran out is removed. */
+  checkTimeouts(now = Date.now()) { for (const p of this.s?.players ?? []) if (p.dcAt && !p.out && now - p.dcAt >= REJOIN_MS) this.removePlayer(p.id, 'timeout'); }
+
   // ---------- saving ----------
+  /** Co-op guest: take the host's state as ours. */
+  adopt(state: RunSave) { this.s = state; this.statsCache.clear(); this.emit('change'); }
   save() {
+    if (this.mirror) return;
     try {
       if (this.s) localStorage.setItem(RUN_KEY, JSON.stringify(this.s)); else localStorage.removeItem(RUN_KEY);
       localStorage.setItem(PROFILE_KEY, JSON.stringify(this.profile));
@@ -163,8 +246,15 @@ export class Run {
     try {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
       if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: !!p.autoWave, map: p.map };
-      const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as RunSave | null;
-      if (r && r.v === 1 && !r.over && DIFFS.some((d) => d.id === r.diff)) { this.s = r; r.soldiers = r.soldiers.filter((u) => u.slot < SLOTS); }
+      const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as (RunSave | RunSaveV1) & { over?: boolean } | null;
+      if (!r || r.over) return;
+      let s = r as RunSave;
+      if (r.v === 1) {   // solo runs from before co-op: one player owns everything
+        const o = r as RunSaveV1;
+        s = { ...(r as unknown as RunSave), v: 2, players: [{ id: this.me, name: 'You', cash: o.cash, section: 0, kills: o.kills ?? 0 }], soldiers: o.soldiers.map((u) => ({ ...u, owner: this.me })) };
+      }
+      // a co-op run isn't resumed from this device's copy (the room's host has the real one); solo runs are
+      if (!s.room && DIFFS.some((d) => d.id === s.diff)) { s.soldiers = s.soldiers.filter((u) => u.slot < SLOTS); this.s = s; }
     } catch { /* a damaged save starts fresh */ }
   }
 }

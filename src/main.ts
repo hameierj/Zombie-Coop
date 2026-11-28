@@ -16,6 +16,7 @@ import { overlayUp } from './ui/unlocks.ts';
 import { coachUp, initTutorial } from './ui/tutorial.ts';
 import { initTD } from './ui/td.ts';
 import { run, TD } from './core/td/run.ts';
+import { Room } from './core/td/net.ts';
 
 const app = document.getElementById('app')!;
 const field = document.getElementById('field')!;
@@ -202,6 +203,7 @@ document.addEventListener('touchend', (e) => {
 (window as unknown as { zgame: typeof game }).zgame = game;
 (window as unknown as { zscene: BattleScene }).zscene = scene;
 (window as unknown as { ztd: typeof run }).ztd = run;
+(window as unknown as { zRoom: typeof Room }).zRoom = Room;
 (window as unknown as { zsound: () => string }).zsound = currentSoundtrack;
 (window as unknown as { __TREE: string[] }).__TREE = TREE.map((n) => n.id);
 
