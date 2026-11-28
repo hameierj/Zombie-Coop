@@ -197,11 +197,11 @@ function showPlay() {
 function showInfo(cls: ClassId) {
   const d = soldierDef(cls), diff = run.s ? run.diff : diffDef('medium'), st = baseStats(cls, [0, 0, 0]);
   const stat = (k: string, v: string) => `<div><b>${v}</b><span>${k}</span></div>`;
-  const unlock = d.level <= 1 ? 'Unlocked from the start' : `Unlocks at account level ${d.level} (XP and levels arrive with progression)`;
+  const unlock = d.level <= 1 ? 'Unlocked from the start' : `Will unlock at account level ${d.level} once XP arrives (open to everyone until then)`;
   const paths = d.paths ? d.paths.map((p, i) => `<div class="ti-path"><h5>Path ${i + 1}: ${esc(p.name)}</h5>${p.tiers.map((t, k) => `<div class="ti-tier ${k === 4 ? 'ult' : ''}"><i>${k + 1}</i><div><b>${esc(t.name)}${k === 4 ? ' <em>ULTIMATE</em>' : ''}</b><span>${esc(t.desc)}</span></div><s>${money(price(t.cost, diff))}</s></div>`).join('')}</div>`).join('')
     : '<p class="sub">Its three upgrade paths arrive in the next update.</p>';
   openMenu(`<div class="ti-head"><img class="px" src="${classIcon(cls)}" alt=""><div><h2>${esc(name(cls))}</h2><p class="sub">${esc(d.desc)} · ${money(price(d.cost, diff))}</p></div></div>
-    <p class="ti-unlock">${d.level <= 1 ? '✅' : '🔒'} ${unlock}</p>
+    <p class="ti-unlock">${d.level <= 1 ? '✅' : '⭐'} ${unlock}</p>
     <div class="kills ti-stats">${stat('damage', String(st.dmg))}${stat('shots / s', st.rate.toFixed(1))}${stat('range', `${Math.round(st.range * 100)}%`)}${stat('hits', String(st.targets))}</div>
     <p class="sub small">Upgrade one path all the way to its ultimate (tier 5) and a second path up to tier 2. The third stays closed.${run.s ? ` Prices on ${diff.name}.` : ' Prices on Medium.'}</p>
     ${paths}<div class="td-mbtns"><button class="btn" data-td="info-close">Back</button></div>`);

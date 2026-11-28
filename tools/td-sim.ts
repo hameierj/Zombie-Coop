@@ -12,7 +12,7 @@ function score(s: Stats) {
   const up = 0.55 + 0.45 * s.range;
   const ctrl = 1 + s.slow * 0.6 + s.stun * 0.8 + s.knock * 8;
   const aura = s.aura ? ((s.aura.rate - 1) + s.aura.dmg / 4 + s.aura.range) * 2.5 : 0;
-  return (dps(s) * (1 + s.mark * 0.5) * crowd * up + s.burn * Math.min(s.targets, 4) * 0.6) * ctrl * (1 + aura);
+  return (dps(s) * (1 + s.mark * 0.5) * (1 + s.execute * 3) * crowd * up + s.burn * Math.min(s.targets, 4) * 0.6) * ctrl * (1 + aura);
 }
 
 export function run(diffId: DiffId, verbose = false, maxWave = 200) {
@@ -48,7 +48,7 @@ export function run(diffId: DiffId, verbose = false, maxWave = 200) {
     shop();
     const w = waveDef(n, diff);
     let work = 0, livesAt = 0, pay = 0;
-    for (const s of w.spawns) { const st = spawnStats(s, w.hpMult * diff.hp); work += st.hp; livesAt += st.lives; pay += st.cash * Number(process.env.CX ?? 1); const z = ztype(s.type); if (z.burst) { work += 4 * ztype('crawler').hp * w.hpMult; pay += 4; } }
+    for (const s of w.spawns) { const st = spawnStats(s, w.hpMult); work += st.hp; livesAt += st.lives; pay += st.cash * Number(process.env.CX ?? 1); const z = ztype(s.type); if (z.burst) { work += 4 * ztype('crawler').hp * w.hpMult; pay += 4; } }
     const power = units.reduce((a, u) => a + score(baseStats(u.cls, u.tiers)), 0);
     const time = w.duration + Number(process.env.TB ?? 4);   // soldiers must keep up with the arrivals: only a few seconds of slack
     const leak = Math.max(0, Math.min(1, 1 - (power * time) / work));

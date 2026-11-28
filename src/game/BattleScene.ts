@@ -76,7 +76,7 @@ interface Zombie {
   wave?: boolean;      // part of the current wave: it pays `pay`× a stream kill, and does `leak` damage if it reaches the base
   pay?: number; leak?: number;
   // tower defense: set health (hpMax; `hp` stays a 0–1 fraction), cash and lives, armour, who hit it last, status effects
-  hpMax?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; stun?: number; mark?: number;
+  hpMax?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
@@ -553,7 +553,7 @@ export class BattleScene extends Phaser.Scene {
   /** Damage `dmg` to a zombie: armour cuts non-piercing hits to a third; marks add to everything. */
   private tdHit(z: Zombie, dmg: number, st: Stats | null, crit: boolean, by?: number, label = false) {
     if (!z.alive || !z.hpMax) return;
-    const eff = dmg * (z.armoured && !st?.ap ? 1 / 3 : 1) * (1 + (z.mark ?? 0));
+    const eff = dmg * (z.armoured && !st?.ap ? 1 / 3 : 1) * (1 + (z.mark ?? 0)) * (z.boss && st ? st.bossDmg : 1);
     if (by !== undefined) z.by = by;
     this.damage(z, eff / z.hpMax, label ? (eff >= 100 ? fmtInt(eff) : eff >= 10 ? eff.toFixed(0) : eff.toFixed(1).replace(/\.0$/, '')) : '', crit);
   }
@@ -641,8 +641,14 @@ export class BattleScene extends Phaser.Scene {
         if (st.knock && !z.boss) z.p = Math.max(0, z.p - st.knock);
         if (st.slow) z.slow = Math.max(z.slow, z.boss ? st.slow * 0.5 : st.slow);
         if (st.stun && Math.random() < st.stun * (z.boss ? 0.25 : 1)) z.stun = Math.max(z.stun ?? 0, z.boss ? 0.25 : 0.7);
-        if (st.burn) { z.burn = Math.max(z.burn, 3); z.burnDps = Math.max(z.burnDps ?? 0, st.burn); }
+        if (st.burn) { z.burn = Math.max(z.burn, 3); if (st.burn >= (z.burnDps ?? 0)) { z.burnDps = st.burn; z.burnBy = u.id; } }
         if (st.mark) z.mark = Math.max(z.mark ?? 0, st.mark);
+        if (st.execute && !z.boss && Math.random() < st.execute) {   // headshot: dead, whatever its health
+          const [hx, hy] = this.zombieCenter(z);
+          this.floatText('HEADSHOT', hx, hy - 30 * this.px, true); this.skullPop(hx, hy - 4 * this.px); game.headshot();
+          z.by = u.id; this.damage(z, z.hp + 1, '', false);
+          continue;
+        }
         this.tdHit(z, splashed.includes(z) ? dmg * 0.7 : dmg, st, crit, u.id, z === target);
       }
     }
@@ -783,7 +789,7 @@ export class BattleScene extends Phaser.Scene {
         else { z.p = Math.min(1, z.p + sp * dt); z.phase += dt * 6 * sp * C.walkSec; }
         if (z.bossKind === 'titan' && z.p > 0 && (z.stepT = (z.stepT ?? 0.9) - dt) <= 0) { z.stepT = 0.9; this.shake(140, 0.004); const [tx, ty] = this.zScreen(z); this.burst(tx, ty, 0x8a7a60, 5); }
         if (z.bossKind === 'brood' && z.p > 0.02 && (z.spawnT = (z.spawnT ?? 2.5) - dt) <= 0) { z.spawnT = 2.5; this.broodSpawn(z, 2, 0.3, 1.2); }
-        if (z.burn > 0 && z.burnDps) this.tdHit(z, z.burnDps * dt, null, false);
+        if (z.burn > 0 && z.burnDps) this.tdHit(z, z.burnDps * dt, null, false, z.burnBy);
         if (z.burn > 0) { z.burn -= dt; if (z.burn <= 0) z.vuln = 0; if (Math.random() < dt * 14) { const [bx, by] = this.zombieCenter(z); this.part('fire', bx + (Math.random() - 0.5) * 6 * this.px, by + (Math.random() - 0.3) * 10 * this.px, { vy: -24 * this.px, life: 0.3 + Math.random() * 0.2, s0: (3 * this.px) / 48, s1: (6 * this.px) / 48, rise: -8 * this.px }); } }
         if (z.p > 0.6 && Math.random() < dt * 0.15) sfx.groan();
       }
