@@ -17,3 +17,9 @@ let skip: boolean = (() => { try { return localStorage.getItem(SKIP_PREF) === '1
  * name scene and choosing a unit's ultimate weapon still happen. */
 export const skipAnims = () => skip;
 export function setSkipAnims(on: boolean) { skip = on; try { localStorage.setItem(SKIP_PREF, on ? '1' : '0'); } catch { /* storage blocked */ } }
+
+const STABLE_PREF = 'zombie-idle-fps-stable';
+let stable: boolean = (() => { try { return localStorage.getItem(STABLE_PREF) === '1'; } catch { return false; } })();
+/** FPS Stability: trim battlefield effects (and resolution) step by step to hold the screen's full frame rate. Off by default. */
+export const fpsStable = () => stable;
+export function setFpsStable(on: boolean) { stable = on; try { localStorage.setItem(STABLE_PREF, on ? '1' : '0'); } catch { /* storage blocked */ } }

@@ -34,6 +34,15 @@ const MAX_FIRE = 420;
 /** Soft additive effects (lights, fire, flames) are drawn into a buffer at 1/LO_DIV resolution, then added over the scene in one
  * pass: they're blurry glows anyway, so they look the same at a quarter of the drawing cost. */
 const LO_DIV = 2;
+/** FPS Stability (Settings): 0 = every effect, 1–3 = progressively fewer particles, lights, gore, floating numbers and
+ * tracers, and no screen shake from 2. Purely cosmetic: damage, kills and DNA are unaffected. Set from main.ts. */
+let fxLevel = 0;
+export const setFxLevel = (l: number) => { fxLevel = Math.max(0, Math.min(3, l)); };
+export const getFxLevel = () => fxLevel;
+const FX_KEEP = [1, 0.6, 0.35, 0.15];      // share of cosmetic puffs (smoke, gas, debris, blood, sparks) still drawn
+const FX_CAP = [1, 0.5, 0.28, 0.14];       // particle / tracer / text caps
+const FX_GLOW = [1, 0.6, 0.3, 0];          // soft lights
+const FX_STAMP = [1, 1, 0.5, 0.2];         // gore decals left on the street
 const isLo = (k: string) => k === 'glow' || k === 'fire' || k === 'flame';
 /** The dusk grade per battleground (multiplied over the scene; lights are added on top). */
 const GRADE: Record<GroundTheme, number> = { street: 0x8f96b4, chem: 0x8fae9c, swamp: 0x8fa088, badlands: 0xb4a088, hive: 0xa090b8, neon: 0x948cc4, scrapyard: 0xa89888 };
@@ -356,20 +365,20 @@ export class BattleScene extends Phaser.Scene {
         h.spawned++;
         // Waves: a breather after each wave
         if (kd.waves && !z.boss && h.spawned % Math.ceil(kd.count / kd.waves) === 0 && h.spawned < kd.count) { h.spawnT += kd.gap ?? 0; this.showBanner(`WAVE ${Math.round(h.spawned / Math.ceil(kd.count / kd.waves)) + 1} INCOMING`, ''); }
-        if (z.boss) { const bd = M.BOSSES[z.bossKind!]; this.showBanner(bd.name.toUpperCase(), bd.desc.toUpperCase(), 'warn', 1800); this.cameras.main.flash(200, 255, 60, 60); sfx.hordeStart(); if (z.bossKind === 'titan') this.cameras.main.shake(400, 0.006); }
+        if (z.boss) { const bd = M.BOSSES[z.bossKind!]; this.showBanner(bd.name.toUpperCase(), bd.desc.toUpperCase(), 'warn', 1800); this.cameras.main.flash(200, 255, 60, 60); sfx.hordeStart(); if (z.bossKind === 'titan') this.shake(400, 0.006); }
         this.zombies.push(z);
       }
       // you lose if the boss reaches the shredder, or if 10 horde zombies get to it
       const lost = h.bossThrough ? 'THE BOSS REACHED THE SHREDDER' : h.breaches >= C.breachLimit ? `${C.breachLimit} ZOMBIES REACHED THE SHREDDER` : '';
       if (!lost && !h.queue.length && !this.zombies.some((z) => z.alive && z.horde)) {
         this.showBanner('VICTORY!', M.hordeDef(h.k).unlocks.toUpperCase(), 'win', 1600);
-        this.cameras.main.flash(350, 255, 220, 90); this.cameras.main.shake(250, 0.006);
+        this.cameras.main.flash(350, 255, 220, 90); this.shake(250, 0.006);
         sfx.hordeWon();
         game.hordeWon(h.k);
         this.setPhase('end');
       } else if (lost) {
         this.showBanner('HORDE LOST', lost, 'lose', 1600);
-        this.cameras.main.shake(300, 0.008);
+        this.shake(300, 0.008);
         sfx.hordeLost();
         this.clearZombies(true);
         h.queue = [];
@@ -408,7 +417,7 @@ export class BattleScene extends Phaser.Scene {
         const sp = z.speed * (1 - z.slow) * boost;
         if (z.bossKind === 'leaper') this.leap(z, sp, dt);
         else { z.p = Math.min(1, z.p + sp * dt); z.phase += dt * 6 * sp * C.walkSec; }
-        if (z.bossKind === 'titan' && z.p > 0 && (z.stepT = (z.stepT ?? 0.9) - dt) <= 0) { z.stepT = 0.9; this.cameras.main.shake(140, 0.004); const [tx, ty] = this.zScreen(z); this.burst(tx, ty, 0x8a7a60, 5); }
+        if (z.bossKind === 'titan' && z.p > 0 && (z.stepT = (z.stepT ?? 0.9) - dt) <= 0) { z.stepT = 0.9; this.shake(140, 0.004); const [tx, ty] = this.zScreen(z); this.burst(tx, ty, 0x8a7a60, 5); }
         if (z.bossKind === 'brood' && z.p > 0.02 && (z.spawnT = (z.spawnT ?? 2.5) - dt) <= 0) { z.spawnT = 2.5; this.broodSpawn(z, 2, 0.3, 1.2); }
         if (z.burn > 0) { z.burn -= dt; if (z.burn <= 0) z.vuln = 0; if (Math.random() < dt * 14) { const [bx, by] = this.zombieCenter(z); this.part('fire', bx + (Math.random() - 0.5) * 6 * this.px, by + (Math.random() - 0.3) * 10 * this.px, { vy: -24 * this.px, life: 0.3 + Math.random() * 0.2, s0: (3 * this.px) / 48, s1: (6 * this.px) / 48, rise: -8 * this.px }); } }
         if (z.p > 0.6 && Math.random() < dt * 0.15) sfx.groan();
@@ -614,7 +623,7 @@ export class BattleScene extends Phaser.Scene {
     if (z.air && z.air > 0) {
       z.air -= dt;
       z.p = Math.min(1, z.p + (sp * (CROUCH + AIR) / AIR) * dt);
-      if (z.air <= 0) { z.air = 0; z.hopT = CROUCH; const [lx, ly] = this.zScreen(z); this.burst(lx, ly, 0x8a7a60, 12); this.cameras.main.shake(160, 0.006); sfx.boom(); }
+      if (z.air <= 0) { z.air = 0; z.hopT = CROUCH; const [lx, ly] = this.zScreen(z); this.burst(lx, ly, 0x8a7a60, 12); this.shake(160, 0.006); sfx.boom(); }
     } else {
       z.hopT = (z.hopT ?? CROUCH) - dt;
       if (z.p <= 0) z.p = Math.min(1, z.p + sp * dt);   // walk onto the road first
@@ -651,7 +660,7 @@ export class BattleScene extends Phaser.Scene {
       else {
         frac = -z.armour * 2; z.armour = 0;
         const [ax, ay] = this.zombieCenter(z);
-        this.floatText('ARMOUR BROKEN!', ax, ay - 30 * this.px, true); this.burst(ax, ay, 0xa8b4c8, 18); sfx.boom(); this.cameras.main.shake(200, 0.005);
+        this.floatText('ARMOUR BROKEN!', ax, ay - 30 * this.px, true); this.burst(ax, ay, 0xa8b4c8, 18); sfx.boom(); this.shake(200, 0.005);
       }
     }
     z.hp -= frac;
@@ -694,7 +703,7 @@ export class BattleScene extends Phaser.Scene {
     if (z.boss && z.bossKind !== 'exploder') this.explode(x, y + 12 * this.px, 1.6);   // every boss goes out with a bang
     if (z.bossKind === 'exploder') {
       this.explode(x, y + 14 * this.px, 2.2);
-      sfx.boom(); this.cameras.main.shake(350, 0.01);
+      sfx.boom(); this.shake(350, 0.01);
       this.floatText('IT BURST!', x, y - 30 * this.px, true);
       this.broodSpawn(z, 10, 0.3, 1.7);
     }
@@ -883,16 +892,20 @@ export class BattleScene extends Phaser.Scene {
     this.stamps = 0; this.stampQ.length = 0;
   }
   private part(kind: Part['kind'], x: number, y: number, o: Partial<Part> = {}) {
-    if (kind === 'glow' && this.glows >= MAX_GLOWS) return;
-    if ((kind === 'fire' || kind === 'flame') && this.fires >= MAX_FIRE) return;
+    if (kind === 'glow' && this.glows >= MAX_GLOWS * FX_GLOW[fxLevel]) return;
+    if ((kind === 'fire' || kind === 'flame') && this.fires >= MAX_FIRE * FX_CAP[fxLevel]) return;
+    if (fxLevel && kind !== 'glow' && kind !== 'fire' && kind !== 'flame' && Math.random() > FX_KEEP[fxLevel]) return;
     // full: background puffs (smoke, gas, debris, lights) are skipped; anything else replaces the oldest particle
-    if (this.parts.length >= MAX_PARTS) { if (kind === 'smoke' || kind === 'gas' || kind === 'debris' || kind === 'glow') return; const old = this.parts.shift(); if (old) this.dropPart(old); }
+    if (this.parts.length >= MAX_PARTS * FX_CAP[fxLevel]) { if (kind === 'smoke' || kind === 'gas' || kind === 'debris' || kind === 'glow') return; const old = this.parts.shift(); if (old) this.dropPart(old); }
     if (kind === 'glow') this.glows++; else if (kind === 'fire' || kind === 'flame') this.fires++;
     this.parts.push({ kind, x, y, vx: 0, vy: 0, z: 0, vz: 0, t: 0, life: 0.5, s0: 1, s1: 1, a: 1, damp: 0, rise: 0, v: 0, tint: 0xffffff, ...o });
   }
   /** A soft light that brightens everything around it for a moment (drawn over the dusk grade). */
+  /** Screen shake, skipped at FPS Stability level 2 and above. */
+  private shake(ms: number, amt: number) { if (fxLevel < 2) this.cameras.main.shake(ms, amt); }
   private light(x: number, y: number, r: number, tint: number, a = 0.8, life = 0.12) { const s = (r * this.px) / 64; this.part('glow', x, y, { s0: s, s1: s * 1.15, a, life, tint }); }
   private stampAt(key: string, x: number, y: number, scale: number, alpha = 1, angle = 0, tint = 0xffffff) {
+    if (fxLevel >= 2 && Math.random() > FX_STAMP[fxLevel]) return;
     if (this.stampQ.length < 120) this.stampQ.push([key, x, y, scale, alpha, angle, tint]);
     if (++this.stamps > 2600) {   // keep the street readable: old gore fades out and the slate is wiped
       this.stamps = 0;
@@ -915,7 +928,7 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < 6 * s; i++) { const a = R() * 6.283, v = (50 + R() * 110) * px; this.part('debris', x, y, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.55, z: 2 * px, vz: (60 + R() * 150) * px, life: 0.6 + R() * 0.5, s0: px * (0.15 + R() * 0.15) }); }
     this.rings.push({ x, y, t: 0, life: 0.42, r: 46 * s * px });
     this.stampAt('fx-scorch', x, y, (0.9 * s * px) / 2, 0.85);
-    this.cameras.main.shake(160 + 120 * s, 0.003 * s);
+    this.shake(160 + 120 * s, 0.003 * s);
   }
   /** One burst of a flamethrower stream from the muzzle toward a point. */
   private flame(mx: number, my: number, tx: number, ty: number, n = 6) {
@@ -923,7 +936,7 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < n; i++) { const aa = a + (Math.random() - 0.5) * 0.2, vv = v * (0.85 + Math.random() * 0.3); this.part('flame', mx, my, { vx: Math.cos(aa) * vv, vy: Math.sin(aa) * vv, life: 0.42 + Math.random() * 0.16, s0: (2.5 * px) / 48, s1: (17 * px) / 48, damp: 1.4, rise: -24 * px }); }
     this.light((mx + tx) / 2, (my + ty) / 2, 70, 0xff9a40, 0.45, 0.08);
   }
-  private tracer(x1: number, y1: number, x2: number, y2: number, w = 1, col = 0xffd69a, life = 0.07) { if (this.tracers.length < 160) this.tracers.push({ x1, y1, x2, y2, t: 0, life, w, col }); }
+  private tracer(x1: number, y1: number, x2: number, y2: number, w = 1, col = 0xffd69a, life = 0.07) { if (this.tracers.length < 160 * FX_CAP[fxLevel]) this.tracers.push({ x1, y1, x2, y2, t: 0, life, w, col }); }
   /** A bullet hit: a spark, a puff of blood (not every hit, so a machine gun doesn't flood the screen). */
   private hitFx(x: number, y: number, big = false) {
     this.spark(x, y);
@@ -1035,7 +1048,7 @@ export class BattleScene extends Phaser.Scene {
     const want = `${crit ? 1 : 0}@${this.px}`;
     let ft = this.texts.find((t) => t.t <= 0 && t.style === want) ?? this.texts.find((t) => t.t <= 0);
     if (!ft) {
-      if (this.texts.length >= MAX_TEXTS) return;
+      if (this.texts.length >= MAX_TEXTS * Math.max(0.2, FX_CAP[fxLevel])) return;
       const obj = this.add.text(0, 0, '', { fontFamily: NUM_FONT, fontStyle: '800', stroke: '#000000' }).setOrigin(0.5).setDepth(9400);
       ft = { obj, t: 0, vy: 0 };
       this.texts.push(ft);

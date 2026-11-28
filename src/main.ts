@@ -5,7 +5,8 @@ import '@fontsource/saira-condensed/800.css';
 // canvas text doesn't trigger web-font loading, so ask for the damage-number font up front
 document.fonts?.load?.('800 20px "Saira Condensed"').catch(() => {});
 import './styles.css';
-import { BattleScene } from './game/BattleScene.ts';
+import { BattleScene, setFxLevel } from './game/BattleScene.ts';
+import { fpsStable } from './core/prefs.ts';
 import { game } from './core/state.ts';
 import { TREE } from './core/tree.ts';
 import { initUI } from './ui/ui.ts';
@@ -19,7 +20,7 @@ const field = document.getElementById('field')!;
 const AUTOSAVE_MS = 10_000;
 /** Battlefield render resolution: at most 2 device pixels per CSS pixel (a 3× iPhone draws 2.25× fewer pixels, and the
  * art is soft-shaded so it looks the same), lowered automatically to 1.75 and then 1.5 if frames stay slow. */
-const DPR_STEPS = [2, 1.75, 1.5];
+const DPR_STEPS = [2, 1.75, 1.5, 1.25, 1];   // the last two only with FPS Stability on
 let dprStep = 0;
 
 // ---------- layout: wide vs tall, re-evaluated on every resize, rotation or fold ----------
@@ -126,23 +127,48 @@ game.on((evt, data) => {
   if (evt === 'horde-won' || evt === 'horde-lost') { game.save(); return; }
   if (evt === 'change' && !saveSoon) saveSoon = window.setTimeout(() => { saveSoon = 0; game.save(); }, 400);
 });
-// Adaptive quality: watch the frame rate while the battlefield is showing; if it stays under 45 FPS for 4 s, draw it at a
-// lower resolution (one step at a time, at most every 8 s). If it then runs at 55+ FPS for 15 s, try one step back up.
+// Adaptive quality. Always: if the battlefield stays under 45 FPS for 4 s, draw it at a lower resolution (one step at a
+// time, at most every 8 s); at 55+ FPS for 15 s, try a step back up.
+// With FPS Stability on (Settings), the aim is the screen's own full rate (60, or 120 on ProMotion screens): effects and
+// resolution step down together along LADDER whenever frames dip below ~92% of it for 3 s, and step back up after ~15 s
+// of running at full rate, so it settles on the most detail the phone can hold at full speed.
+const LADDER: [fx: number, dpr: number][] = [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [3, 2], [3, 3], [3, 4]];
+let rung = 0;
+
+function applyRung(r: number) {
+  rung = Math.max(0, Math.min(LADDER.length - 1, r));
+  setFxLevel(LADDER[rung][0]);
+  const want = LADDER[rung][1];
+  if (want !== dprStep) { dprStep = want; fitCanvas(); }
+}
 {
-  let last = performance.now(), acc = 0, frames = 0, slowFor = 0, fastFor = 0, changed = 0, lowLogged = 0;
+  let last = performance.now(), acc = 0, frames = 0, slowFor = 0, fastFor = 0, changed = 0, lowLogged = 0, wasStable = fpsStable();
+  let peak = 60;   // the screen's refresh rate, learned from the best seconds seen
   const loop = (now: number) => {
     const dt = now - last; last = now;
     if (dt < 250 && !document.hidden) { acc += dt; frames++; }
     if (acc >= 1000) {
       const fps = (frames * 1000) / acc; acc = 0; frames = 0;
+      if (fps > peak * 1.15) peak = fps > 100 ? 120 : fps > 75 ? 90 : 60;
+      const stable = fpsStable();
+      if (stable !== wasStable) {   // switched in Settings: start from full detail (on) or hand back to the plain rule (off)
+        wasStable = stable; slowFor = fastFor = 0; changed = now;
+        if (stable) applyRung(0); else { rung = 0; setFxLevel(0); dprStep = 0; fitCanvas(); }
+      }
       const live = field.getBoundingClientRect().width > 2 && !document.querySelector('#app.menu-open');
-      if (live) {
+      if (live && stable) {
+        const target = peak * 0.92;
+        slowFor = fps < target ? slowFor + 1 : 0;
+        fastFor = fps >= peak * 0.95 ? fastFor + 1 : Math.max(0, fastFor - 3);   // a stray slow second only sets it back a little
+        if (slowFor >= 3 && rung < LADDER.length - 1 && now - changed > 3000) { applyRung(rung + 1); changed = now; slowFor = 0; log('perf', `stability: ${fps.toFixed(0)}/${peak} fps → effects ${LADDER[rung][0]}, resolution ${DPR_STEPS[dprStep]}×`); }
+        else if (fastFor >= 15 && rung > 0 && now - changed > 15000) { applyRung(rung - 1); changed = now; fastFor = 0; log('perf', `stability: back up to effects ${LADDER[rung][0]}, resolution ${DPR_STEPS[dprStep]}×`); }
+      } else if (live) {
         slowFor = fps < 45 ? slowFor + 1 : 0;
         fastFor = fps >= 55 ? fastFor + 1 : 0;
-        if (slowFor >= 4 && dprStep < DPR_STEPS.length - 1 && now - changed > 8000) { dprStep++; changed = now; slowFor = 0; fitCanvas(); log('perf', `slow (${fps.toFixed(0)} fps): resolution down to ${DPR_STEPS[dprStep]}×`); }
+        if (slowFor >= 4 && dprStep < 2 && now - changed > 8000) { dprStep++; changed = now; slowFor = 0; fitCanvas(); log('perf', `slow (${fps.toFixed(0)} fps): resolution down to ${DPR_STEPS[dprStep]}×`); }
         else if (fastFor >= 15 && dprStep > 0 && now - changed > 15000) { dprStep--; changed = now; fastFor = 0; fitCanvas(); log('perf', `resolution back up to ${DPR_STEPS[dprStep]}×`); }
-        if (fps < 25 && now - lowLogged > 20000) { lowLogged = now; log('perf', `low frame rate: ${fps.toFixed(0)} fps`); }
       }
+      if (live && fps < 25 && now - lowLogged > 20000) { lowLogged = now; log('perf', `low frame rate: ${fps.toFixed(0)} fps`); }
     }
     requestAnimationFrame(loop);
   };
