@@ -73,6 +73,27 @@ safety changes (below). `docs/game-spec.md` describes everything the idle game d
   player count. Keep the idle game's art, units, zombies and bosses where they fit.
 - Ask the owner before big design calls.
 
+## Wave survival (step 1, single player, built)
+`WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
+and prestige code is still there but unreachable. Model and balance numbers: `src/core/waves.ts`.
+- Numbered waves with a break between them: the player presses **Start wave** (wave bar at the bottom of the map, or
+  the button in a menu's header); with **War Drums** (Basic Training passive) the next wave starts by itself after 8 s.
+- The wave sets every zombie's tier (`waveTier`: boss wave 10k sits at Horde k's tier up to wave 50, then +2.4 a wave).
+  Each wave's zombies are the colours earned so far; every 5th wave has a twist (stampede, armoured, swarm, fog, …).
+- Every 10th wave ends with the boss of the next unbeaten horde (its battleground too). Beating it unlocks what that
+  horde did (recruit, colour, tree region, reward item) and repairs the base fully; a boss that gets away returns on
+  the next boss wave.
+- Shared base: 100 HP; leaks do 2/4/8 (normal/Feral/Alpha, ×1.5 specials), a boss 35. +6 HP per wave cleared. At 0 the
+  run ends (game-over card → **Play again**, a fresh run; lifetime stats, best wave, commander, tracks stay).
+- Every run starts with 60 Green. Kills pay `WAVE_DNA` (0.4) × a stream kill × the number of colours in the wave.
+- Auto-buy switches open by most bosses beaten in one run: Tree 2, Globals 3, Troops 4, Ultimates 5 (HQ radio scenes
+  have wave-mode lines). The Zombies tab is hidden; the Hordes tab is now **Waves**.
+- Record parties are off (they compared against the idle board). The Ranks tab still shows the idle board (read only).
+- Balance: `npx tsx tools/wave-sim.ts` (greedy bot; ends around wave 80 after ~53 min; `DNAX=0.5` scales income).
+  In the browser, a bot run (auto-buy every break) cleared 24 waves without the base taking damage.
+- Test handles: `zscene.waveInfo()`, `zgame.emit('wave-go')`, `zgame.s.wave` (`n`, `hp`), `zgame.waveOdds()`.
+  Speed a test up with `zscene.sys.sceneUpdate` wrapped to multiply the frame delta.
+
 ## Co-op decisions (owner, 2026-11-28)
 - **Party size:** 2–4 players per room.
 - **Economy:** every kill by anyone earns DNA for the whole squad, split **equally** among members; each player

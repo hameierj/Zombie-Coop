@@ -10,6 +10,7 @@ import { cutsceneUp } from './leader.ts';
 import { evoUp } from './evolve.ts';
 import { partyUp } from './party.ts';
 import { skipAnims } from '../core/prefs.ts';
+import { WAVES } from '../core/state.ts';
 
 export interface Card { eyebrow: string; title: string; body: string; icon: string; color: string; extra?: string; bio?: boolean }
 /** An animated biohazard symbol (inline SVG, coloured by currentColor). */
@@ -36,7 +37,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 /** Cards for everything a horde win unlocks. `reward` is a short HTML line for the reward item (or ''). */
 export function hordeCards(k: number, reward: { title: string; sub: string; icon: string; color: string } | null): Card[] {
   const h = M.hordeDef(k), cards: Card[] = [];
-  cards.push({ eyebrow: h.elite ? 'Elite horde beaten' : `Horde ${k} beaten`, title: 'Victory!', color: '#ffd34d', icon: reward?.icon ?? crateIcon('rare'),
+  cards.push({ eyebrow: WAVES ? `Boss ${k} beaten` : h.elite ? 'Elite horde beaten' : `Horde ${k} beaten`, title: 'Victory!', color: '#ffd34d', icon: reward?.icon ?? crateIcon('rare'),
     body: reward ? `Reward: <b style="color:${reward.color}">${esc(reward.title)}</b><br><span class="uk-sub">${esc(reward.sub)}</span>` : 'The street is yours. For now.' });
   if (h.cls) {
     const c = M.classById(h.cls as ClassId);
@@ -49,7 +50,7 @@ export function hordeCards(k: number, reward: { title: string; sub: string; icon
     if (hk !== k) continue;
     const st = M.strainById(id);
     cards.push({ eyebrow: 'New zombie colour', title: st.plural, color: st.color, icon: zombieIcon(id),
-      body: `They join the horde and drop <b style="color:${st.color}">${esc(st.dna)} DNA</b>, a whole new currency.<br><span class="uk-sub">Raise their tier to earn more of it; units and passives priced in ${esc(st.dna.toLowerCase())} use it.</span>`,
+      body: `They join the horde and drop <b style="color:${st.color}">${esc(st.dna)} DNA</b>, a whole new currency.<br><span class="uk-sub">${WAVES ? 'From now on they march in every wave.' : 'Raise their tier to earn more of it;'} Units and passives priced in ${esc(st.dna.toLowerCase())} use it.</span>`,
       extra: `<img class="uk-vial px" src="${vialIcon(id as M.StrainId)}" alt="">` });
   }
   // Horde 10's auto-buy unlock is announced by HQ on the radio (leader.ts), not a card

@@ -2,9 +2,9 @@
 // grid: 1 art pixel = `px` device pixels, chosen from the field size, so sprites stay crisp on a laptop, an iPhone,
 // or an iPhone Duo folded or unfolded. Resizing (rotate/fold) re-maps every unit mid-fight.
 //
-// Zombies walk in endlessly at the current DNA Count tier and Spawn Rate. A horde is an optional challenge: the
-// stream pauses, 60 zombies of the horde's tier rush in and a boss follows. Kill them all before the timer runs out;
-// if the boss reaches the shredder, or 10 horde zombies break through, the horde is lost.
+// Wave survival (WAVES, see waves.ts): zombies come in numbered waves with a break between them, at the wave's tier.
+// Every 10th wave ends with a boss. Zombies that reach the barricade damage the base; when it falls the run is over.
+// (The idle game's endless stream and optional hordes are still here, unused while WAVES is on.)
 import { showRanges, skipAnims } from '../core/prefs';
 import { titleUp } from '../ui/title.ts';
 import { overlayUp } from '../ui/unlocks.ts';
@@ -12,7 +12,9 @@ import { coachUp } from '../ui/tutorial.ts';
 import Phaser from 'phaser';
 import * as M from '../core/model.ts';
 import type { ClassId, Gun, SpecialId, VarietyId, ZombieId } from '../core/model.ts';
-import { game } from '../core/state.ts';
+import { game, WAVES } from '../core/state.ts';
+import * as W from '../core/waves.ts';
+import { log } from '../core/log.ts';
 import { fmtLn } from '../core/format.ts';
 import * as sfx from '../audio/sfx.ts';
 import { drawCity } from './city.ts';
@@ -51,9 +53,13 @@ const isLo = (k: string) => k === 'glow' || k === 'fire' || k === 'flame';
 /** The dusk grade per battleground (multiplied over the scene; lights are added on top). */
 const GRADE: Record<GroundTheme, number> = { street: 0x8f96b4, chem: 0x8fae9c, swamp: 0x8fa088, badlands: 0xb4a088, hive: 0xa090b8, neon: 0x948cc4, scrapyard: 0xa89888 };
 const INTRO_SEC = 1.4;
-const STUCK_SEC = 20;          // seconds of a swamped shredder before offering a roll-back
+const STUCK_SEC = 20;
+/** Wave kills drop items this many times as often as stream kills did (waves are short; the stream never stopped). */
+const WAVE_LOOT = 3;
+/** A boss pays like this many of its wave's zombies. */
+const BOSS_PAY = 10;          // seconds of a swamped shredder before offering a roll-back
 
-type Phase = 'stream' | 'intro' | 'horde' | 'end';
+type Phase = 'stream' | 'intro' | 'horde' | 'end' | 'break' | 'wave' | 'over';
 interface Zombie {
   strain: ZombieId; variety: VarietyId; special: SpecialId | null; announced: boolean; tier: number; lnHp: number; hp: number; p: number; l: number; speed: number; horde: boolean; boss: boolean; atWall: boolean; slow: number; burn: number; vuln?: number; ult?: boolean;
   shredded?: boolean;  // killed by the shredder: no DNA (only the squad's kills pay)
@@ -64,6 +70,8 @@ interface Zombie {
   fog?: boolean;       // Fog March: hidden (and can't be shot) until halfway down the road
   air?: number;        // Leaper: >0 while in the air (can't be hit); hop timer and lift
   hopT?: number; spawnT?: number; stepT?: number;
+  wave?: boolean;      // part of the current wave: it pays `pay`× a stream kill, and does `leak` damage if it reaches the base
+  pay?: number; leak?: number;
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
@@ -142,6 +150,9 @@ export class BattleScene extends Phaser.Scene {
   private horde = { k: 0, queue: [] as Zombie[], t: 0, spawnT: 0, breaches: 0, bossThrough: false, kind: 'classic' as M.HordeKind, spawned: 0 };
   private hordeText!: Phaser.GameObjects.Text;
   private ready = false;
+  /** The wave being fought: zombies still to come, the spawn clock, and whether its boss was killed. */
+  private wave = { n: 0, queue: [] as Zombie[], spawnT: 0, spawned: 0, spec: null as W.WaveSpec | null, bossDown: false };
+  private overSent = false;
 
   constructor() { super('battle'); }
 
@@ -169,11 +180,13 @@ export class BattleScene extends Phaser.Scene {
     this.hordeText = this.add.text(0, 0, '', { fontFamily: FONT, color: '#ffd34d', stroke: '#140c1c' }).setOrigin(0, 0).setDepth(9500).setVisible(false);
     game.on((evt, data) => {
       if (evt === 'horde-start' && this.phase === 'stream') this.startHorde();
-      if (evt === 'reset') { this.clearZombies(); this.setPhase('stream'); this.relayout(); }
+      if (evt === 'reset') { this.clearZombies(); this.wave.queue = []; this.setPhase(WAVES ? 'break' : 'stream'); if (WAVES) game.setWaveTier(); this.relayout(); }
+      if (evt === 'wave-go') this.startWave();
       if (evt === 'horde-won') this.newGround = true;
       if (evt === 'unit-evolve') this.evolveFx(data as ClassId);   // the map changes to the next boss's battleground once the dust settles
     });
     this.ready = true;
+    if (WAVES) { this.phase = 'break'; game.setWaveTier(); game.emit('phase', 'break'); }
     this.relayout();
   }
 
@@ -276,6 +289,139 @@ export class BattleScene extends Phaser.Scene {
     this.setPhase('intro');
   }
 
+  /** Scene change after a boss: push in and fade to black, swap the battleground, then settle back out of the dark. */
+  private changeGround() {
+    this.newGround = false;
+    const cam = this.cameras.main, bd = M.BOSSES[M.hordeDef(game.nextHorde).boss];
+    if (skipAnims()) { this.relayout(); this.showBanner(bd.place.toUpperCase(), `NEXT BOSS: ${bd.name.toUpperCase()}`, 'info', 1600); return; }   // no fade: swap straight away
+    cam.zoomTo(1.12, 520, 'Quad.easeIn');
+    cam.fadeOut(520, 0, 0, 0);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      this.relayout();
+      cam.setZoom(1.08); cam.zoomTo(1, 900, 'Quad.easeOut');
+      cam.fadeIn(700, 0, 0, 0);
+      this.time.delayedCall(250, () => this.showBanner(bd.place.toUpperCase(), `NEW BATTLEGROUND · NEXT BOSS: ${bd.name.toUpperCase()}`, 'info', 2200));
+    });
+  }
+
+  // ---------- wave survival ----------
+  /** Live wave info for the DOM wave bar (zombies left, break clock). */
+  waveInfo() {
+    const left = this.wave.queue.length + this.zombies.filter((z) => z.alive && z.wave).length;
+    return { phase: this.phase, n: game.waveN, left, total: this.wave.spec?.count ?? 0, t: this.phaseT };
+  }
+  /** Send in the next wave (the Start button, or War Drums after a short break). */
+  startWave() {
+    if (!WAVES || this.phase !== 'break') return;
+    const n = game.waveN;
+    game.setWaveTier(n);
+    const spec = game.waveSpec(n), kd = M.HORDE_KINDS[spec.kind], pay = W.killDna(spec);
+    const queue = Array.from({ length: spec.count }, (_, i) => {
+      const sid = spec.mix[Math.floor(Math.random() * spec.mix.length)];
+      const medic = spec.kind === 'hospital' && i % 10 === 4;   // medics spread through a Field Hospital wave
+      const forced: SpecialId | null = spec.kind === 'armoured' ? 'armored' : medic ? 'medic' : null;
+      const variety = M.rollVariety(spec.tier, Math.random);
+      const z = this.makeZombie(sid, M.hordeDial(sid, spec.tier), 0, false, false, forced ?? M.rollSpecial(Math.random), variety);
+      if (forced) { z.lnHp -= Math.log(M.specialById(forced).hp); z.announced = true; }   // the twist sets their HP, not the special
+      z.lnHp += Math.log(kd.hp);
+      z.speed *= kd.speed;
+      if (spec.kind === 'fog') z.fog = true;
+      z.horde = true; z.wave = true; z.pay = pay;
+      z.leak = W.LEAK_DMG[variety] * Math.max(0.5, kd.hp) * (z.special && !forced ? 1.5 : 1);
+      return z;
+    });
+    if (spec.horde) {
+      // the boss comes last
+      const h = M.hordeDef(spec.horde), bd = M.BOSSES[h.boss], bs = W.waveBoss(spec);
+      const boss = this.makeZombie(bs, M.hordeDial(bs, spec.tier), 0, true, true);
+      boss.bossKind = h.boss; boss.look = bd.look; boss.scale = bd.scale; boss.tint = bd.tint;
+      boss.lnHp += Math.log(bd.hp); boss.speed *= bd.speed;
+      if (h.boss === 'juggernaut') boss.armour = 0.6 / bd.hp;
+      if (h.boss === 'leaper') { boss.hopT = 1.2; boss.air = 0; }
+      if (h.boss === 'brood') boss.spawnT = 2.5;
+      boss.wave = true; boss.pay = pay * BOSS_PAY; boss.leak = W.BOSS_LEAK;
+      queue.push(boss);
+    }
+    this.wave = { n, queue, spawnT: 0, spawned: 0, spec, bossDown: false };
+    if (spec.horde) {
+      this.showBanner(`WAVE ${n}`, `BOSS WAVE · ${M.BOSSES[M.hordeDef(spec.horde).boss].name.toUpperCase()}`, 'warn', 1500);
+      this.cameras.main.flash(250, 255, 40, 40);
+      sfx.hordeStart();
+    } else {
+      this.showBanner(`WAVE ${n}`, spec.kind === 'classic' ? '' : W.KIND_TEXT[spec.kind].name.toUpperCase(), spec.kind === 'classic' ? 'info' : 'warn', 1100);
+      sfx.nextCard();
+    }
+    log('event', `wave ${n} start (tier ${spec.tier}, ${spec.kind}, ${spec.count}${spec.horde ? `, boss ${spec.horde}` : ''})`);
+    this.setPhase('wave');
+  }
+  private tickWaves(dt: number) {
+    if (this.phase === 'break') {
+      if (game.autoWave && this.phaseT >= W.DRUMS_BREAK_SEC) this.startWave();
+    } else if (this.phase === 'wave') {
+      const w = this.wave, spec = w.spec!, kd = M.HORDE_KINDS[spec.kind];
+      w.spawnT -= dt;
+      while (w.queue.length && w.spawnT <= 0) {
+        w.spawnT += 1 / spec.perSec;
+        const z = w.queue.shift()!;
+        w.spawned++;
+        // Waves twist: a breather after each third
+        if (kd.waves && !z.boss && w.spawned % Math.ceil(spec.count / kd.waves) === 0 && w.spawned < spec.count) w.spawnT += kd.gap ?? 0;
+        if (z.boss) { const bd = M.BOSSES[z.bossKind!]; this.showBanner(bd.name.toUpperCase(), bd.desc.toUpperCase(), 'warn', 1800); this.cameras.main.flash(200, 255, 60, 60); sfx.hordeStart(); if (z.bossKind === 'titan') this.shake(400, 0.006); }
+        this.zombies.push(z);
+      }
+      if (!w.queue.length && !this.zombies.some((z) => z.alive && z.wave)) this.waveDone();
+    } else if (this.phase === 'over' && !this.overSent && this.phaseT > 2.4) {
+      this.overSent = true;
+      game.emit('game-over', game.runSummary());
+    }
+  }
+  /** Everything in the wave is dead (or got through): bank it, maybe celebrate a boss, and take a break. */
+  private waveDone() {
+    const { n, spec, bossDown } = this.wave;
+    const won = !!spec?.horde && bossDown;
+    if (spec?.horde) {
+      if (won) {
+        this.showBanner('VICTORY!', M.hordeDef(spec.horde).unlocks.toUpperCase(), 'win', 1800);
+        this.cameras.main.flash(350, 255, 220, 90); this.shake(250, 0.006);
+        sfx.hordeWon();
+        game.hordeWon(spec.horde);   // unlock cards, a reward item; the battleground changes to the next boss's
+      } else {
+        this.showBanner('IT GOT AWAY', `THE BOSS RETURNS ON WAVE ${n + W.BOSS_EVERY}`, 'lose', 1800);
+        sfx.hordeLost();
+      }
+    } else this.showBanner(`WAVE ${n} CLEARED`, game.baseHp < W.BASE_HP ? `BASE REPAIRED +${Math.min(W.REPAIR_PER_WAVE, W.BASE_HP - game.baseHp)}` : '', 'win', 1000);
+    game.waveCleared(n, won);
+    log('event', `wave ${n} cleared (base ${Math.round(game.baseHp)})`);
+    this.setPhase('break');
+    if (this.newGround) this.changeGround();
+  }
+  /** A wave zombie reached the barricade: it's pulled into the blades and the base takes its damage. */
+  private leak(z: Zombie) {
+    z.alive = false;
+    const [x, y] = this.toScreen(1, z.l);
+    this.bloodSpray(x - 6 * this.px, y - 10 * this.px, z.boss ? 30 : 10, -1);
+    const s = z.sprite; z.sprite = undefined;
+    if (s && fxLevel >= 2) s.destroy(); else if (s) this.tweens.add({ targets: s, x: this.lay.shredX * this.px + 8 * this.px, scaleX: 0.2, alpha: 0, duration: 260, ease: 'Quad.easeIn', onComplete: () => s.destroy() });
+    game.comboBreak(z.strain);
+    sfx.grind();
+    const dmg = Math.max(1, Math.round(z.leak ?? W.LEAK_DMG[0]));
+    this.floatText(`-${dmg} BASE`, x - 4 * this.px, y - 24 * this.px, true);
+    this.shake(z.boss ? 400 : 90, z.boss ? 0.012 : 0.003);
+    if (z.boss) { this.cameras.main.flash(300, 255, 0, 0); sfx.boom(); }
+    if (game.baseHit(dmg) && this.phase === 'wave') this.gameOver();
+  }
+  /** The base fell: the run is over. */
+  private gameOver() {
+    this.showBanner('BASE OVERRUN', `YOU HELD OUT TO WAVE ${game.waveN}`, 'lose', 2200);
+    this.cameras.main.flash(500, 255, 0, 0); this.shake(500, 0.012);
+    sfx.hordeLost();
+    this.clearZombies(true);
+    this.wave.queue = [];
+    this.overSent = false;
+    log('event', `game over at wave ${game.waveN}`);
+    this.setPhase('over');
+  }
+
   /** Big arcade-style banner: pops in (scale 1.7 → 1), coloured by mood, then fades. */
   private showBanner(text: string, sub = '', mood: 'info' | 'warn' | 'win' | 'lose' = 'info', hold = 1300) {
     const y = Math.round(this.lay.roadTop * this.px + 26 * this.px);
@@ -315,9 +461,10 @@ export class BattleScene extends Phaser.Scene {
     } else { this.teeth.clearTint(); this.housing.clearTint(); }
     this.autoT += dt;
     // War Drums: start the next horde automatically when the squad should win (never spends DNA)
-    if (this.autoT >= 3) { this.autoT = 0; if (this.phase === 'stream' && game.autoHorde && game.hordeOdds() >= game.autoHordeNeeds) game.startHorde(); }
+    if (this.autoT >= 3) { this.autoT = 0; if (!WAVES && this.phase === 'stream' && game.autoHorde && game.hordeOdds() >= game.autoHordeNeeds) game.startHorde(); }
 
-    if (this.phase === 'stream' || this.phase === 'end') {
+    if (WAVES) this.tickWaves(dt);
+    else if (this.phase === 'stream' || this.phase === 'end') {
       // the endless stream: every released zombie type spawns at its own rate, tier and spawn level
       const ambient = this.zombies.filter((z) => z.alive && !z.horde).length;
       for (const sid of M.activeStrains(game.s.strains)) {
@@ -335,22 +482,7 @@ export class BattleScene extends Phaser.Scene {
       }
       if (this.phase === 'end' && this.phaseT > 1.5) {
         this.setPhase('stream');
-        if (this.newGround) {
-          // scene change: push in and fade to black, swap the battleground, then settle back out of the dark
-          this.newGround = false;
-          const cam = this.cameras.main, bd = M.BOSSES[M.hordeDef(game.nextHorde).boss];
-          if (skipAnims()) { this.relayout(); this.showBanner(bd.place.toUpperCase(), `NEXT BOSS: ${bd.name.toUpperCase()}`, 'info', 1600); }   // no fade: swap straight away
-          else {
-          cam.zoomTo(1.12, 520, 'Quad.easeIn');
-          cam.fadeOut(520, 0, 0, 0);
-          cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-            this.relayout();
-            cam.setZoom(1.08); cam.zoomTo(1, 900, 'Quad.easeOut');
-            cam.fadeIn(700, 0, 0, 0);
-            this.time.delayedCall(250, () => this.showBanner(bd.place.toUpperCase(), `NEW BATTLEGROUND · NEXT BOSS: ${bd.name.toUpperCase()}`, 'info', 2200));
-          });
-          }
-        }
+        if (this.newGround) this.changeGround();
       }
     } else if (this.phase === 'intro') {
       if (this.phaseT >= INTRO_SEC) {
@@ -392,8 +524,8 @@ export class BattleScene extends Phaser.Scene {
     }
     game.comboTick(dt);
     // steady income through the horde and until the restarted stream lands its first kill (no lump, no gap)
-    if (this.phase !== 'stream' && !this.awaitStream) { this.awaitStream = true; game.steadyCombo = game.comboMultAvg; }
-    if (this.awaitStream) game.earnSteady(dt);
+    if (!WAVES && this.phase !== 'stream' && !this.awaitStream) { this.awaitStream = true; game.steadyCombo = game.comboMultAvg; }
+    if (this.awaitStream && !WAVES) game.earnSteady(dt);
     this.tickZombies(dt);
     this.tickShooters(dt);
     this.tickEffects(dt);
@@ -426,6 +558,7 @@ export class BattleScene extends Phaser.Scene {
         if (z.burn > 0) { z.burn -= dt; if (z.burn <= 0) z.vuln = 0; if (Math.random() < dt * 14) { const [bx, by] = this.zombieCenter(z); this.part('fire', bx + (Math.random() - 0.5) * 6 * this.px, by + (Math.random() - 0.3) * 10 * this.px, { vy: -24 * this.px, life: 0.3 + Math.random() * 0.2, s0: (3 * this.px) / 48, s1: (6 * this.px) / 48, rise: -8 * this.px }); } }
         if (z.p > 0.6 && Math.random() < dt * 0.15) sfx.groan();
       }
+      else if (z.wave) this.leak(z);
       else if (z.horde) {
         // a horde zombie reached the shredder: a breach (10 lose the horde; the boss getting there loses it at once)
         if (z.boss) this.horde.bossThrough = true;
@@ -641,6 +774,7 @@ export class BattleScene extends Phaser.Scene {
       c.lnHp = boss.lnHp - Math.log(C.bossHpMult) - Math.log(M.BOSSES[boss.bossKind!].hp) + Math.log(hpFrac);
       c.p = Math.max(0, boss.p - 0.02 + (Math.random() - 0.5) * 0.06); c.l = Math.max(-1, Math.min(1, boss.l + (Math.random() - 0.5) * 1.4));
       c.speed = (M.strainById('crawler').speed * speed) / C.walkSec;
+      if (boss.wave) { c.horde = true; c.wave = true; c.pay = ((boss.pay ?? 1) / BOSS_PAY) * hpFrac; c.leak = W.LEAK_DMG[0]; }
       this.zombies.push(c);
     }
   }
@@ -679,7 +813,7 @@ export class BattleScene extends Phaser.Scene {
 
   private kill(z: Zombie) {
     z.alive = false;
-    if (z.boss && !z.shredded) game.bossKilled();
+    if (z.boss && !z.shredded) { game.bossKilled(); if (z.wave) this.wave.bossDown = true; }
     const [x, y] = this.zombieCenter(z);
     const [fx0, fy0] = this.zScreen(z);
     this.bloodSpray(x, y, z.boss ? 18 : 8);
@@ -717,7 +851,8 @@ export class BattleScene extends Phaser.Scene {
     // horde zombies pay DNA at YOUR tier, not the horde's (a tier-30 horde shouldn't hand a tier-10 player a fortune)
     // only the squad's stream kills pay: horde kills pay nothing (you earn steady income instead, game.earnSteady) and
     // the shredder pays nothing
-    const loot = game.zombieKilled(z.strain, z.tier, { shredded: !!z.shredded, mult: z.horde || z.shredded ? 0 : (sp?.dna ?? 1) * vm, lootMult: (sp?.loot ?? 1) * (z.variety ? 1.5 * z.variety : 1) });
+    const mult = z.wave ? (z.pay ?? 1) * (sp?.dna ?? 1) * vm : z.horde || z.shredded ? 0 : (sp?.dna ?? 1) * vm;
+    const loot = game.zombieKilled(z.strain, z.tier, { shredded: !!z.shredded, mult, lootMult: (sp?.loot ?? 1) * (z.variety ? 1.5 * z.variety : 1) * (z.wave ? WAVE_LOOT : 1) });
     if (loot) this.dropCrate(loot.type === 'gun' ? loot.gun.rarity : loot.gear.rarity, x, y);
   }
 
@@ -1155,7 +1290,7 @@ export class BattleScene extends Phaser.Scene {
       else if (z.special) z.sprite.setTint(M.specialById(z.special).tint);
       else if (z.variety === 1) z.sprite.setTint(0xffb4a4);
       else if (z.variety === 2) z.sprite.setTint(0xc8b8ff);
-      else if (z.horde) z.sprite.setTint(0xffc0c0);
+      else if (z.horde && !z.wave) z.sprite.setTint(0xffc0c0);
       else z.sprite.clearTint();
     }
   }

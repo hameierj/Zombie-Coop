@@ -1,10 +1,13 @@
 // Game state and every action that changes it. The Phaser scene and the DOM UI both talk to the single
 // `game` instance exported here; it never touches rendering.
 import * as M from './model.ts';
+import * as W from './waves.ts';
 import type { Attachment, Charm, ClassId, DnaMap, Gear, Gun, Recruit, StrainId, Strains, Unit, UnitNodeId, UnitV5, ZombieId } from './model.ts';
 import { REGIONS, TREE, treeFx, treeNode, type Fx } from './tree.ts';
 
 const C = M.CONFIG;
+/** This copy plays wave survival (see waves.ts): the wave sets zombie tiers, there's no prestige and no zombie dials. */
+export const WAVES = true;
 const SAVE_KEY = 'zombie-coop-save-v4';   // unchanged so existing saves are always found and upgraded
 const STASH_CAP = 60;
 
@@ -60,6 +63,11 @@ export interface SaveData {
   /** Tutorial steps already shown. */
   tut?: string[];
   globals?: Partial<Record<M.ColourId | 'all', number>>;   // global upgrade levels per DNA colour
+  /** Wave survival: the wave being played (or next up) and the base's HP. A reload restarts the current wave. */
+  wave?: { n: number; hp: number; kills?: number; best0?: number };
+  /** Best wave ever cleared, and runs started (kept when a run ends). */
+  bestWave?: number;
+  waveRuns?: number;
 }
 /** A dropped item; `sold` is set when auto-sell turned it straight into DNA. */
 export type Loot = ({ type: 'gun'; gun: Gun } | { type: 'gear'; gear: Gear }) & { sold?: Sale; alsoSold?: number };
@@ -75,10 +83,13 @@ const emptyUnits = (): Record<ClassId, Unit> =>
 function freshSave(): SaveData {
   const units = emptyUnits();
   units.pistol = { cls: 'pistol', count: 1, nodes: {}, gun: 2, attach: null, charm: null };
+  const dna = emptyDna();
+  if (WAVES) dna.shambler = Math.log(W.START_DNA);
   return {
-    version: 6, dna: emptyDna(), strains: emptyStrains(), units,
+    version: 6, dna, strains: emptyStrains(), units,
     guns: [{ uid: 2, cls: 'pistol', rarity: 'common', ilvl: 1 }], gear: [],
     alloc: [], hordes: 0, autoHordeOn: true, autoSell: 'best', nextUid: 3, kills: 0, newItems: [], lastSeen: Date.now(), playSec: 0, runStart: 0, runSec: 0, hordeTimes: {}, prestige: M.emptyPrestige(), econ: 2,
+    wave: { n: 1, hp: W.BASE_HP },
   };
 }
 
@@ -132,6 +143,7 @@ function migrate(data: { version: number }): SaveData {
   out.runStart = s.runStart ?? (out.prestige?.runs ? -1 : 0);
   out.runSec = s.runSec ?? (out.runStart >= 0 ? Math.max(0, (out.playSec ?? 0) - out.runStart) : 0);
   out.hordeTimes = s.hordeTimes ?? {};
+  out.wave = s.wave ?? { n: 1, hp: W.BASE_HP };
   out.ultPicks = { ...(s.ultPicks ?? {}) };
   for (const u of Object.values(out.units)) if (u.evo !== undefined && out.ultPicks[u.cls] === undefined) out.ultPicks[u.cls] = u.evo;   // weapons already chosen count as remembered   // every horde won so far killed its boss
   if (!out.tut && out.kills > 300) out.tut = ['welcome', 'shredder', 'range', 'tier', 'squad', 'combo', ...(out.hordes > 0 ? ['horde', 'colour', 'tree'] : [])];
@@ -226,6 +238,7 @@ export class Game {
   get totalSpawnRate() { return M.totalSpawnRate(this.s.strains); }
   tierCost(s: ZombieId) { return M.lnTierCost(s, this.s.strains[s].maxTier); }
   raiseTier(s: ZombieId) {
+    if (WAVES) return;   // the wave sets every zombie's tier
     const x = this.s.strains[s];
     if (x.tier < x.maxTier) x.tier++;
     else if (x.maxTier >= M.tierCapOf(s)) return;   // at the cap: evolve to the next form instead
@@ -241,6 +254,7 @@ export class Game {
   lowerTier(s: ZombieId) { const x = this.s.strains[s]; if (x.tier > 1) { x.tier--; this.emit('change'); } }
   spawnCost(s: ZombieId) { const x = this.s.strains[s]; return M.lnSpawnCost(s, x.spawn, x.maxTier); }
   buySpawn(s: ZombieId) {
+    if (WAVES) return;
     const x = this.s.strains[s];
     if (x.spawn < C.spawnMax && this.pay(M.familyOf(s), this.spawnCost(s))) { x.spawn++; this.emit('change'); }
   }
@@ -252,6 +266,7 @@ export class Game {
   }
   /** Is the type this one comes from released and at tier 15+? */
   releaseReady(s: ZombieId) {
+    if (WAVES) return false;   // waves bring each colour's first form only (no zombie evolutions)
     const u = M.strainById(s).unlock;
     return !!u && !M.COLOUR_HORDE[s] && this.s.strains[u.from].unlocked && this.s.strains[u.from].maxTier >= M.TIER_CAP;
   }
@@ -293,14 +308,22 @@ export class Game {
   static readonly AUTO_KEEP = 1;
   /** Auto-buy only saves up for a zombie upgrade that's at most this many seconds of income away. */
   static readonly AUTO_SAVE_SEC = 30;
-  get autoUnlocked() { return !!(this.s.autoEarned ||= Math.max(this.s.hordes, this.s.bestHorde ?? 0) >= Game.AUTO_HORDE || (this.s.prestige?.earned ?? 0) >= Game.AUTO_HORDE); }
+  get autoUnlocked(): boolean { return WAVES ? this.autoOpen('tree') : !!(this.s.autoEarned ||= Math.max(this.s.hordes, this.s.bestHorde ?? 0) >= Game.AUTO_HORDE || (this.s.prestige?.earned ?? 0) >= Game.AUTO_HORDE); }
+  /** Wave survival: auto-buy switches open by the most bosses ever beaten in one run (Zombies never: waves set the tiers). */
+  static readonly WAVE_AUTO_AT = { zombies: Infinity, tree: 2, globals: 3, units: 4, ults: 5, drums: Infinity } as const;
   /** Auto-buy opens a switch at a time, by the furthest horde ever beaten: Zombies (Horde 10), Tree (13), Globals (16),
    * Troops (20), Ultimates (25: evolve into the remembered weapon). Kept through prestige. */
   static readonly AUTO_AT = { zombies: 10, tree: 13, globals: 16, units: 20, ults: 25, drums: 30 } as const;
   /** From Horde 30 on (any run), War Drums comes pre-bought on the tree, free, at the start of every run. */
   static readonly DRUMS = 'r0.na';
   grantDrums() { if (!this.autoOpen('drums') || this.s.alloc.includes(Game.DRUMS)) return false; this.s.alloc.push(Game.DRUMS); (this.s.freeAlloc ??= []).push(Game.DRUMS); this.emit('allocate', Game.DRUMS); this.emit('change'); return true; }
-  autoOpen(k: keyof typeof Game.AUTO_AT) { return k === 'zombies' ? this.autoUnlocked : Math.max(this.s.hordes, this.s.bestHorde ?? 0) >= Game.AUTO_AT[k]; }
+  autoOpen(k: keyof typeof Game.AUTO_AT): boolean {
+    const best = Math.max(this.s.hordes, this.s.bestHorde ?? 0);
+    if (WAVES) return best >= Game.WAVE_AUTO_AT[k];
+    return k === 'zombies' ? this.autoUnlocked : best >= Game.AUTO_AT[k];
+  }
+  /** The horde number an auto-buy switch opens at (shown on locked switches). */
+  autoAt(k: keyof typeof Game.AUTO_AT) { return WAVES ? Game.WAVE_AUTO_AT[k] : Game.AUTO_AT[k]; }
   get autoCfg() {
     const a = (this.s.auto ??= { zombies: false, units: false, globals: false, tree: false });
     a.tree ??= false; a.ults ??= false;
@@ -388,7 +411,7 @@ export class Game {
 
   // ---------- zombie ultimate forms ----------
   zombieUltCost(s: ZombieId) { return M.lnZombieUltCost(s, this.s.strains[s]); }
-  canZombieUlt(s: ZombieId) { return M.zombieUltReady(this.s.strains[s]) && this.canAfford(M.familyOf(s), this.zombieUltCost(s)); }
+  canZombieUlt(s: ZombieId) { return !WAVES && M.zombieUltReady(this.s.strains[s]) && this.canAfford(M.familyOf(s), this.zombieUltCost(s)); }
   zombieUlt(s: ZombieId) {
     if (!this.canZombieUlt(s) || !this.pay(M.familyOf(s), this.zombieUltCost(s))) return false;
     this.s.strains[s].ult = true;
@@ -652,6 +675,7 @@ export class Game {
     const col = this.payColour(strain);
     if (paid) this.gain(col, M.lnDnaPerKill(strain, tier, this.fx) + (this.s.strains[strain]?.ult ? Math.log(M.CONFIG.zUltDna) : 0) + Math.log((opts.silent ? 1 : this.comboMultOf(strain)) * (opts.mult ?? 1)));
     this.s.kills++;
+    if (this.s.wave && !opts.silent) this.s.wave.kills = (this.s.wave.kills ?? 0) + 1;
     if (Math.random() >= Math.min(0.5, M.dropChance(this.s.strains, this.fx) * (opts.lootMult ?? 1))) return null;
     const loot = this.rollLoot();
     if (!opts.silent) this.emit('loot', loot);
@@ -665,7 +689,60 @@ export class Game {
     const rate = this.lnDnaPerSec(), lm = Math.log(dt * this.steadyCombo);
     for (const c of M.STRAIN_IDS) if (Number.isFinite(rate[c])) this.gain(c, rate[c] + lm);
   }
-  get autoHorde() { return this.fx.autoHorde && this.s.autoHordeOn; }
+  get autoHorde() { return !WAVES && this.fx.autoHorde && this.s.autoHordeOn; }
+
+  // ---------- wave survival ----------
+  /** The wave being fought, or next up. */
+  get waveN() { return (this.s.wave ??= { n: 1, hp: W.BASE_HP }).n; }
+  get baseHp() { return (this.s.wave ??= { n: 1, hp: W.BASE_HP }).hp; }
+  waveSpec(n = this.waveN) { return W.waveSpec(n, this.s.hordes); }
+  /** War Drums: the next wave starts by itself after a short break. */
+  get autoWave() { return this.fx.autoHorde && this.s.autoHordeOn; }
+  /** Every released colour's zombies stand at the wave's tier (guns are refitted to it, barracks grow with it). */
+  setWaveTier(n = this.waveN) {
+    const T = W.waveTier(n);
+    for (const c of M.COLOURS) {
+      const x = this.s.strains[c];
+      if (!x.unlocked) continue;
+      x.tier = x.maxTier = Math.max(x.maxTier, M.hordeDial(c, T));
+    }
+    this.s.bestTier = Math.max(this.s.bestTier ?? 0, M.bestTier(this.s.strains));
+    this.refitGuns();
+    this.emit('change');
+  }
+  /** Odds the squad clears the next wave cleanly (≥1), like horde odds. */
+  waveOdds(n = this.waveN) { return W.waveOdds(this.squad(), this.fx, this.waveSpec(n)); }
+  /** A wave was cleared (the base still stands): the next one is up, and the base is patched up. */
+  waveCleared(n: number, bossBeaten = false) {
+    const w = this.s.wave ??= { n: 1, hp: W.BASE_HP };
+    if (n !== w.n) return;
+    w.n = n + 1;
+    w.hp = bossBeaten ? W.BASE_HP : Math.min(W.BASE_HP, w.hp + W.REPAIR_PER_WAVE);   // beating a boss repairs the base fully
+    this.s.bestWave = Math.max(this.s.bestWave ?? 0, n);
+    this.setWaveTier(w.n);
+    this.save();
+    this.emit('wave-cleared', n);
+    this.emit('change');
+  }
+  /** A zombie reached the barricade. Returns true when that brought the base down. */
+  baseHit(dmg: number) {
+    const w = this.s.wave ??= { n: 1, hp: W.BASE_HP };
+    if (w.hp <= 0) return false;
+    w.hp = Math.max(0, w.hp - dmg);
+    this.emit('base-hit', dmg);
+    return w.hp <= 0;
+  }
+  /** The base fell: what this run achieved, for the game-over card. */
+  runSummary() { return { wave: this.waveN, best: this.s.bestWave ?? 0, before: this.s.wave?.best0 ?? 0, bosses: this.s.hordes, kills: this.s.wave?.kills ?? 0, sec: this.s.runSec ?? 0 }; }
+  /** Start a new run after the base fell: everything from the run resets; lifetime stats, records, the commander,
+   * collected soundtracks, tutorial and settings stay. */
+  newRun() {
+    this.resetRun();
+    this.s.waveRuns = (this.s.waveRuns ?? 0) + 1;
+    this.s.wave = { n: 1, hp: W.BASE_HP, best0: this.s.bestWave ?? 0 };   // the best wave before this run (for "New best!")
+    this.save();
+    this.emit('reset'); this.emit('change');
+  }
 
   // ---------- hordes ----------
   get nextHorde() { return this.s.hordes + 1; }
@@ -780,7 +857,7 @@ export class Game {
   get prestigeGain() { return M.prestigeGain(this.s.hordes, this.s.prestige); }
   /** Prestige opens once a run has beaten this many hordes. */
   static readonly PRESTIGE_HORDES = 5;
-  get canPrestige() { return this.s.hordes >= Game.PRESTIGE_HORDES && this.prestigeGain >= 1; }
+  get canPrestige() { return !WAVES && this.s.hordes >= Game.PRESTIGE_HORDES && this.prestigeGain >= 1; }
   /** Reset the run for points. Keeps perks, points, play time. Head Start gives DNA of every colour. */
   /** Prestige with the perks picked on the way out (levels to add per perk); unspent points are kept. */
   prestige(picks: Partial<Record<M.PerkId, number>> = {}) {
@@ -792,14 +869,21 @@ export class Game {
       const d = M.perkById(id);
       for (let i = 0; i < n; i++) { const lv = M.plv(p, id), c = M.perkCost(d, lv); if (M.perkMaxed(d, lv) || p.points < c) break; p.points -= c; p.perks[id] = lv + 1; }
     }
-    const autoEarned = this.autoUnlocked, auto = this.s.auto, playSec = this.s.playSec, tut = this.s.tut, kills = this.s.kills, bossKills = this.s.bossKills, bestHorde = Math.max(this.s.bestHorde ?? 0, this.s.hordes), bestTier = Math.max(this.s.bestTier ?? 0, M.bestTier(this.s.strains)), hordeTimes = this.s.hordeTimes, tracks = this.s.tracks, radio = this.s.radio, ultPicks = this.s.ultPicks, player = this.s.player, earnedDna = this.s.earnedDna, bestCombo = this.s.bestCombo, headshots = this.s.headshots;
-    this.s = freshSave();
-    this.s.prestige = p; this.s.autoEarned = autoEarned; this.s.auto = auto; this.s.playSec = playSec; this.s.tut = tut; this.s.kills = kills; this.s.bossKills = bossKills; this.s.bestHorde = bestHorde; this.s.bestTier = bestTier; this.s.hordeTimes = hordeTimes; this.s.tracks = tracks; this.s.radio = radio; this.s.runSec = 0; this.s.ultPicks = ultPicks; this.s.runStart = playSec; this.s.player = player; this.s.earnedDna = earnedDna; this.s.bestCombo = bestCombo; this.s.headshots = headshots;
+    this.resetRun(p);
     this.applyHeadStart();
     if (this.autoOpen('drums')) { this.s.alloc = [Game.DRUMS]; this.s.freeAlloc = [Game.DRUMS]; }   // War Drums, pre-installed
     this.fxCache = null; this.syncLive();
     this.save();
     this.emit('reset'); this.emit('prestige', gain); this.emit('change');
+  }
+  /** A fresh run that keeps everything meant to last: perks, lifetime stats and records, the commander, soundtracks,
+   * HQ talks, remembered weapons, the tutorial and auto-buy settings. */
+  private resetRun(p: M.Prestige = this.s.prestige) {
+    const autoEarned = this.autoUnlocked, auto = this.s.auto, playSec = this.s.playSec, tut = this.s.tut, kills = this.s.kills, bossKills = this.s.bossKills, bestHorde = Math.max(this.s.bestHorde ?? 0, this.s.hordes), bestTier = Math.max(this.s.bestTier ?? 0, M.bestTier(this.s.strains)), hordeTimes = this.s.hordeTimes, tracks = this.s.tracks, radio = this.s.radio, ultPicks = this.s.ultPicks, player = this.s.player, earnedDna = this.s.earnedDna, bestCombo = this.s.bestCombo, headshots = this.s.headshots, bestWave = this.s.bestWave, waveRuns = this.s.waveRuns;
+    this.s = freshSave();
+    this.s.prestige = p; this.s.autoEarned = autoEarned; this.s.auto = auto; this.s.playSec = playSec; this.s.tut = tut; this.s.kills = kills; this.s.bossKills = bossKills; this.s.bestHorde = bestHorde; this.s.bestTier = bestTier; this.s.hordeTimes = hordeTimes; this.s.tracks = tracks; this.s.radio = radio; this.s.runSec = 0; this.s.ultPicks = ultPicks; this.s.runStart = playSec; this.s.player = player; this.s.earnedDna = earnedDna; this.s.bestCombo = bestCombo; this.s.headshots = headshots;
+    this.s.bestWave = bestWave; this.s.waveRuns = waveRuns;
+    this.fxCache = null; this.syncLive();
   }
   private applyHeadStart() {
     const hs = M.plv(this.s.prestige, 'headstart');
@@ -821,7 +905,7 @@ export class Game {
   /** A short summary of a save, for the save-slot list. */
   static summary(d: SaveData) {
     return { best: M.bestTier(d.strains), hordes: d.hordes, kills: d.kills, types: M.activeStrains(d.strains).length,
-      soldiers: Object.values(d.units).reduce((a, u) => a + u.count, 0), playSec: d.playSec ?? 0 };
+      soldiers: Object.values(d.units).reduce((a, u) => a + u.count, 0), playSec: d.playSec ?? 0, wave: d.wave?.n ?? 1, bestWave: d.bestWave ?? 0 };
   }
   importSave(code: string) {
     this.s = Game.decode(code);
