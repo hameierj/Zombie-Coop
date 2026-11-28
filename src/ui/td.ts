@@ -12,6 +12,7 @@ import { titleUp } from './title.ts';
 import * as sfx from '../audio/sfx.ts';
 import { log } from '../core/log.ts';
 import { coop, myName, setMyName } from './coop.ts';
+import { xpForLevel } from '../core/td/run.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
 
@@ -46,6 +47,9 @@ export function initTD() {
   const dock = document.createElement('div');
   dock.id = 'tddock';
   $('#app').appendChild(dock);
+  const hub = document.createElement('div');
+  hub.id = 'tdhub'; hub.hidden = true;
+  document.body.appendChild(hub);
   const modal = document.createElement('div');
   modal.id = 'tdmodal'; modal.hidden = true;
   document.body.appendChild(modal);
@@ -53,7 +57,7 @@ export function initTD() {
   game.on((evt, data) => { if (evt === 'td-slot') tapSlot(data as number); });
   coop.init();
   coop.onChange(() => {
-    if (!coop.inRoom && !run.s && menuKind !== 'busy' && menuKind !== 'join' && menuKind !== 'solo' && menuKind !== 'info') { showMain(); return; }   // left, kicked or turned away: back to the menu (with the reason)
+    if (!coop.inRoom && !run.s) { if (menuKind === 'lobby' || menuKind === 'players') closeMenu(); renderHub(); return; }   // left, kicked or turned away: back to the hub (with the reason)
     if (menuUp && menuKind === 'lobby') showLobby(); else if (menuUp && menuKind === 'players') showPlayers(); else if (menuUp && menuKind === 'main') showMain();
   });
   document.addEventListener('change', (e) => { const el = e.target as HTMLInputElement; if (el.id === 'td-name') setMyName(el.value.trim() || 'Player'); });
@@ -107,7 +111,16 @@ function onClick(e: Event) {
     case 'diff': closeMenu(); run.start(arg as DiffId, pickedMap); sfx.startSting(); break;
     case 'map': pickedMap = arg as MapId; sfx.click(); showSolo(); break;
     case 'solo': showSolo(); break;
-    case 'main': showMain(); break;
+    case 'main': closeMenu(); renderHub(); break;
+    case 'coop-menu': showCoopMenu(); break;
+    case 'roster': showRoster(); break;
+    case 'heroes': showSoonCard('Heroes', HEROES, 'Coming soon: one hero per player, levelling up during the run.'); break;
+    case 'gadgets': showSoonCard('Gadgets', GADGETS, 'Coming soon: gadgets go on the street.'); break;
+    case 'records': showRecords(); break;
+    case 'jukebox': showJukebox(); break;
+    case 'help': showHelp(); break;
+    case 'name': showName(); break;
+    case 'maps': showMaps(); break;
     case 'host': menuKind = 'busy'; openMenu('<h2>Opening a room…</h2>'); coop.host().then(showLobby).catch((e: Error) => { coop.notice = e.message; showMain(); }); break;
     case 'join-open': showJoin(); break;
     case 'join': { const code = ($('#td-code') as HTMLInputElement | null)?.value.trim().toUpperCase() ?? ''; if (!/^[A-Z]{4}$/.test(code)) { coop.notice = 'Room codes are 4 letters.'; showJoin(); break; }
@@ -122,7 +135,7 @@ function onClick(e: Event) {
     case 'vote': { const [kind, target] = arg.split(':'); coop.vote(kind as 'kick' | 'split', target); sfx.click(); break; }
     case 'song': sfx.setSoundtrack(arg as sfx.SoundtrackId); if (!sfx.soundPrefs().music) sfx.setMusic(true); sfx.click(); if (menuReopen) menuReopen(); break;
     case 'info': showInfo(arg as ClassId); break;
-    case 'info-close': if (run.s && !run.s.over) closeMenu(); else showMain(); break;
+    case 'info-close': if (run.s && !run.s.over) closeMenu(); else showRoster(); break;
     case 'resume': closeMenu(); break;
     case 'restart': { const d = run.s?.diff ?? 'medium'; closeMenu(); if (run.coop) coop.begin(); else run.start(d); break; }
     case 'quit': case 'to-menu': closeMenu(); if (run.coop || coop.inRoom) coop.leave(); else run.quit(); showMain(); break;
@@ -134,7 +147,8 @@ function onClick(e: Event) {
 
 // ---------- HUD and dock, refreshed in place ----------
 function tick() {
-  if (!titleUp() && !run.s && !menuUp) { if (coop.inRoom) showLobby(); else showMain(); }   // (a run that just ended keeps its end card up)
+  // between games the hub shows (with the lobby on top while in a co-op room); a run that just ended keeps its end card up
+  if (!titleUp() && !run.s) { renderHub(); if (!menuUp && coop.inRoom) showLobby(); } else hideHub();
   const sc = scene();
   if (sc) { sc.tdSel = sel; sc.tdPlacing = !!pending || (sel >= 0 && !run.soldierAt(sel)); }
   const s = run.s;
@@ -217,20 +231,90 @@ function jukebox() {
 const clock = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const nameBox = () => `<label class="td-namebox">Your name <input id="td-name" maxlength="16" value="${esc(myName())}" autocomplete="off"></label>`;
 /** The main menu: solo, host or join co-op (or rejoin the last room), the roster and the jukebox. */
+/** The hub: the screen between games. Profile and level up top, round buttons down the sides, PLAY in the middle of
+ * the bottom row; the live street shows through behind it. Menus (solo setup, co-op, lobby, info…) open as cards on top. */
 function showMain() {
-  menuKind = 'main'; menuReopen = showMain;
-  const rejoin = coop.rejoinCode();
-  openMenu(`<h2 class="td-title">ZOMBIE <span>CO-OP</span></h2>
-    ${coop.notice ? `<p class="td-notice">${esc(coop.notice)}</p>` : ''}
-    <div class="td-mbtns">
-      <button class="btn td-big-btn" data-td="solo">▶ Play solo</button>
-      <button class="btn td-big-btn co" data-td="host">👥 Host a co-op game</button>
-      <button class="btn ghost td-big-btn" data-td="join-open">🔑 Join with a code</button>
-      ${rejoin ? `<button class="btn ghost td-big-btn re" data-td="rejoin" data-arg="${rejoin}">↩ Rejoin room ${rejoin}</button>` : ''}
+  closeMenu();
+  menuKind = 'main'; menuReopen = null;
+  renderHub();
+}
+let hubSig = '';
+function renderHub() {
+  const el = $('#tdhub');
+  if (!el) return;
+  const p = run.profile, lv = run.level, xp = run.xp, lo = xpForLevel(lv), hi = xpForLevel(lv + 1);
+  const best = Math.max(0, ...Object.values(p.best).map((x) => x ?? 0));
+  const nm = myName(), rejoin = coop.rejoinCode();
+  const initials = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'P';
+  const rb = (td: string, icon: string, label: string, cls = '', arg = '', action = '') => `<button class="hub-rb ${cls}" ${action ? `data-action="${action}"` : `data-td="${td}"`} ${arg ? `data-arg="${arg}"` : ''}><span class="hub-ic">${icon}</span><b>${label}</b></button>`;
+  const stage = ['rifle', 'pistol', 'sniper', 'shotgun', 'flamer'] as ClassId[];
+  const html = `<div class="hub-sky"></div>
+    <div class="hub-top">
+      <button class="hub-prof" data-td="name" aria-label="Your profile"><span class="hub-av">${esc(initials)}</span>
+        <span class="hub-lv"><span class="hub-star"><b>${lv}</b></span><span class="hub-xp"><i style="width:${Math.min(100, ((xp - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%"></i><em>${(xp - lo).toLocaleString('en-US')}/${(hi - lo).toLocaleString('en-US')}</em></span></span>
+        <b class="hub-name">${esc(nm)}</b></button>
+      <div class="hub-cur"><span>🏅 <b>${p.medals.length}</b></span><span>🌊 <b>${best}</b></span></div>
     </div>
-    ${nameBox()}
-    <h4>Soldiers</h4><div class="td-roster">${SOLDIERS.map((d) => `<button data-td="info" data-arg="${d.cls}"><img class="px" src="${classIcon(d.cls)}" alt=""><span>${esc(name(d.cls))}</span></button>`).join('')}</div>
-    ${jukebox()}`);
+    ${coop.notice ? `<p class="hub-notice">${esc(coop.notice)}</p>` : ''}
+    <div class="hub-side l">${rb('', '⚙️', 'Settings', 'sm', '', 'settings')}${rb('records', '🏅', 'Records', 'sm')}${rb('jukebox', '🎵', 'Jukebox', 'sm')}${rb('help', '❓', 'How to play', 'sm')}</div>
+    <div class="hub-side r">${rejoin ? rb('rejoin', '↩️', `Rejoin ${rejoin}`, 'sm glow', rejoin) : ''}${rb('join-open', '🔑', 'Join code', 'sm')}${rb('maps', '🗺️', 'Maps', 'sm')}</div>
+    <div class="hub-stage"><h1 class="hub-logo">ZOMBIE <span>CO-OP</span></h1>
+      <div class="hub-squad">${stage.map((c, i) => `<img class="px" src="${classIcon(c)}" alt="" style="--d:${i * 0.23}s">`).join('')}</div><div class="hub-roof"></div></div>
+    <div class="hub-bottom">
+      ${rb('roster', `<img class="px" src="${classIcon('pistol')}" alt="">`, 'Soldiers', 'big')}
+      ${rb('heroes', '🦸', 'Heroes', 'big new')}
+      <button class="hub-play" data-td="solo"><span>▶</span><b>PLAY</b></button>
+      ${rb('coop-menu', '👥', 'Co-op', 'big co')}
+      ${rb('gadgets', '🧰', 'Gadgets', 'big new')}
+    </div>`;
+  el.hidden = false;
+  if (html !== hubSig) { hubSig = html; el.innerHTML = html; }
+}
+function hideHub() { const el = $('#tdhub'); if (el && !el.hidden) { el.hidden = true; hubSig = ''; } }
+/** Hub cards. */
+function showCoopMenu() {
+  menuKind = 'coop';
+  const rejoin = coop.rejoinCode();
+  openMenu(`<h2>Co-op</h2><p class="sub">Up to 4 players. Each gets a section of the rooftop and their own cash; kill cash is split equally.</p>
+    ${coop.notice ? `<p class="td-notice">${esc(coop.notice)}</p>` : ''}
+    <div class="td-mbtns"><button class="btn td-big-btn co" data-td="host">👥 Host a game</button><button class="btn ghost td-big-btn" data-td="join-open">🔑 Join with a code</button>
+    ${rejoin ? `<button class="btn ghost td-big-btn re" data-td="rejoin" data-arg="${rejoin}">↩ Rejoin room ${rejoin}</button>` : ''}</div>
+    ${nameBox()}<div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
+}
+function showRoster() {
+  menuKind = 'roster';
+  openMenu(`<h2>Soldiers</h2><p class="sub">Tap a soldier for its stats and all three upgrade paths.</p>
+    <div class="td-roster big">${SOLDIERS.map((d) => `<button data-td="info" data-arg="${d.cls}"><img class="px" src="${classIcon(d.cls)}" alt=""><span>${esc(name(d.cls))}</span><em>${money(price(d.cost, diffDef('medium')))}</em></button>`).join('')}</div>
+    <div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
+}
+function showSoonCard(title: string, items: [string, string, string][], foot: string) {
+  menuKind = 'soon';
+  openMenu(`<h2>${title}</h2>${soonList(items, foot)}<div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
+}
+function showRecords() {
+  menuKind = 'records';
+  const p = run.profile;
+  openMenu(`<h2>Records</h2><p class="sub">Level ${run.level} · ${run.xp.toLocaleString('en-US')} XP · ${p.runs} games · ${p.kills.toLocaleString('en-US')} kills</p>
+    <div class="td-diffs">${DIFFS.map((d) => `<div class="td-diff"><b>${d.name}${p.medals.includes(d.id) ? ' 🏅' : ''}</b><span>${p.best[d.id] ? `Best: ${p.best[d.id]} of ${d.waves} waves` : 'Not played yet'}</span></div>`).join('')}</div>
+    <div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
+}
+function showJukebox() { menuKind = 'jukebox'; menuReopen = showJukebox; openMenu(`<h2>Jukebox</h2>${jukebox()}<div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`); }
+function showName() { menuKind = 'name'; openMenu(`<h2>Commander</h2><p class="sub">Level ${run.level} · ${run.xp.toLocaleString('en-US')} XP. Your name is what your squadmates see in co-op.</p>${nameBox()}<div class="td-mbtns"><button class="btn" data-td="main">Done</button></div>`); }
+function showMaps() {
+  menuKind = 'maps';
+  openMenu(`<h2>Maps</h2><p class="sub">Pick a map when you start a game. City Tour moves to a new battleground after every boss.</p>
+    <div class="td-maps col">${MAPS.map((m) => `<div class="td-mapi" style="--mc:${m.color}"><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></div>`).join('')}</div>
+    <div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
+}
+function showHelp() {
+  menuKind = 'help';
+  openMenu(`<h2>How to play</h2><div class="td-help">
+    <p><b>Build.</b> Tap an empty rooftop slot, then a soldier (or a soldier, then a slot). Front-column slots reach a little further.</p>
+    <p><b>Upgrade.</b> Tap a soldier: three paths of 5 tiers. Take one path to its ultimate and a second to tier 2.</p>
+    <p><b>Survive.</b> Zombies that reach the barricade cost lives. Every 10th wave brings a boss. Reach the final wave for a medal, then keep going.</p>
+    <p><b>Go faster.</b> AUTO starts waves by itself (+10% cash) and the speed button goes up to 4×.</p>
+    <p><b>Co-op.</b> Host a room and share the code. Everyone builds in their own section; cash from kills is split equally. If you drop, you have 5 minutes to rejoin.</p>
+  </div><div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
 }
 function showJoin() {
   menuKind = 'join';

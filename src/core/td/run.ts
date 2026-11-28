@@ -43,7 +43,13 @@ export interface RunSave {
   room?: string;
 }
 interface RunSaveV1 { v: 1; cash: number; kills: number; soldiers: Omit<Placed, 'owner'>[] }
-export interface Profile { best: Partial<Record<DiffId, number>>; medals: DiffId[]; runs: number; kills: number; autoWave?: boolean; map?: MapId }
+export interface Profile { best: Partial<Record<DiffId, number>>; medals: DiffId[]; runs: number; kills: number; autoWave?: boolean; map?: MapId; xp?: number }
+/** XP for clearing wave n on a difficulty: harder difficulties pay more. Account levels come from total XP. */
+const XP_MULT: Record<DiffId, number> = { easy: 1, medium: 1.25, hard: 1.5, harder: 1.75, hardest: 2, insane: 2.5 };
+export const waveXp = (n: number, d: DiffId) => Math.round((10 + n) * XP_MULT[d]);
+/** Total XP needed to reach a level (level 1 at 0 XP; each level asks for 250 more than the last). */
+export const xpForLevel = (lv: number) => 125 * (lv - 1) * lv;
+export function levelOf(xp: number) { let lv = 1; while (xpForLevel(lv + 1) <= xp) lv++; return lv; }
 
 const RUN_KEY = 'zombie-coop-td-run', PROFILE_KEY = 'zombie-coop-td-profile';
 type Listener = (evt: string, data?: unknown) => void;
@@ -131,6 +137,7 @@ export class Run {
     const s = this.s;
     if (!s || s.over || n !== s.wave) return;
     this.gain(waveBonus(n));
+    this.earnXp(n);
     s.wave = n + 1;
     this.record();
     const final = n === this.diff.waves && !s.won;
@@ -140,6 +147,10 @@ export class Run {
     if (final) this.emit('won');
     this.emit('change');
   }
+  /** XP and the profile's level. */
+  get xp() { return this.profile.xp ?? 0; }
+  get level() { return levelOf(this.xp); }
+  private earnXp(n: number) { if (this.s) { this.profile.xp = this.xp + waveXp(n, this.s.diff); this.emit('xp'); } }
   private record() { const s = this.s!; const done = s.wave - 1; if (done > (this.profile.best[s.diff] ?? 0)) this.profile.best[s.diff] = done; }
 
   // ---------- the rooftop ----------
@@ -234,7 +245,14 @@ export class Run {
 
   // ---------- saving ----------
   /** Co-op guest: take the host's state as ours. */
-  adopt(state: RunSave) { this.s = state; this.statsCache.clear(); this.emit('change'); }
+  adopt(state: RunSave) {
+    const prev = this.s && this.s.room === state.room ? this.s.wave : state.wave;
+    this.s = state;
+    for (let n = prev; n < state.wave; n++) this.earnXp(n);   // guests earn XP for the waves the team clears
+    if (state.wave > prev) { this.record(); this.saveProfile(); }
+    this.statsCache.clear(); this.emit('change');
+  }
+  private saveProfile() { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(this.profile)); } catch { /* storage blocked */ } }
   save() {
     if (this.mirror) return;
     try {
@@ -245,7 +263,7 @@ export class Run {
   load() {
     try {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
-      if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: !!p.autoWave, map: p.map };
+      if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: !!p.autoWave, map: p.map, xp: p.xp ?? 0 };
       const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as (RunSave | RunSaveV1) & { over?: boolean } | null;
       if (!r || r.over) return;
       let s = r as RunSave;
