@@ -26,13 +26,13 @@ const SELF_ROASTS = ['Time paradox resolved. Violently.', 'You can\'t be beaten.
 // act lengths (ms of on-screen time)
 const INTRO = 4000, DUEL = 8500, DUEL_SELF = 10000, PARTY = 6500;
 
-const SEEN = 'zombie-idle-party-seen';
+const SEEN = 'zombie-coop-party-seen';
 /** Has this player already sat through the full cutscene once? */
 export const partySeen = () => {
   try {
     if (localStorage.getItem(SEEN) === '1') return true;
     // players from before this flag existed: a party was owed on this device and has played out, so they've had one
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (k.startsWith('zombie-idle-party-owed') && localStorage.getItem(k) === '[]') { localStorage.setItem(SEEN, '1'); return true; } }
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (k.startsWith('zombie-coop-party-owed') && localStorage.getItem(k) === '[]') { localStorage.setItem(SEEN, '1'); return true; } }
   } catch { /* ignore */ }
   return false;
 };

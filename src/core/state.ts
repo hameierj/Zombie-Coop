@@ -5,7 +5,7 @@ import type { Attachment, Charm, ClassId, DnaMap, Gear, Gun, Recruit, StrainId, 
 import { REGIONS, TREE, treeFx, treeNode, type Fx } from './tree.ts';
 
 const C = M.CONFIG;
-const SAVE_KEY = 'zombie-idle-save-v4';   // unchanged so existing saves are always found and upgraded
+const SAVE_KEY = 'zombie-coop-save-v4';   // unchanged so existing saves are always found and upgraded
 const STASH_CAP = 60;
 
 export interface SaveData {

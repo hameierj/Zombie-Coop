@@ -9,7 +9,7 @@ import { fmtInt } from '../core/format.ts';
 import * as sfx from '../audio/sfx.ts';
 
 export interface Player { id: string; name: string; secret?: string; renamed?: boolean }
-const KEY = 'zombie-idle-player';
+const KEY = 'zombie-coop-player';
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 const rnd = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -91,7 +91,9 @@ const SUPA_URL = 'https://yeigxhkozedgymktunkj.supabase.co';
 const SUPA_KEY = 'sb_publishable_LYuhi1OSn4qsiUNAQ_4znw_L1zKTwdp';
 const supa = (path: string, init: RequestInit = {}) => fetch(`${SUPA_URL}/rest/v1/${path}`, { ...init, headers: { apikey: SUPA_KEY, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
 /** Only the published game submits scores (never a local test or dev server). */
-const LIVE_SITE = typeof location !== 'undefined' && location.hostname.endsWith('github.io');
+// Zombie-Coop shares the live game's database: it must never write to the live leaderboard (or file reports there).
+// Give the co-op version its own tables / project before turning this back on.
+const LIVE_SITE = false;
 const LEGACY = ['hordes', 'tier', 'kills', 'bosses', 'runs'];
 let v2 = true;   // false if the database hasn't had the stats upgrade yet (then only the original columns exist)
 let v2Retry = 0;   // …and it's tried again every few minutes, so a game left open across the upgrade picks it up
@@ -170,9 +172,9 @@ function recordsHtml(me: Entry, list: Entry[] | undefined) {
   }).join('')}</div>`;
 }
 // ---------- records: #1 in any ranking, or the fastest time for a horde ----------
-const REC_KEY = 'zombie-idle-records';
+const REC_KEY = 'zombie-coop-records';
 export interface RecordWin { title: string; sub: string; from?: string }
-const OWED_KEY = 'zombie-idle-party-owed';
+const OWED_KEY = 'zombie-coop-party-owed';
 /** Records waiting for their party. Kept on the device until the party has played out, so a reload doesn't skip it. */
 // records held and parties owed are kept per commander (per save)
 const recKey = () => `${REC_KEY}:${game.s.player?.id ?? 'none'}`, owedKey = () => `${OWED_KEY}:${game.s.player?.id ?? 'none'}`;

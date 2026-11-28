@@ -30,13 +30,13 @@ const costAttr = (c: StrainId, ln: number) => `data-col="${c}" data-cost="${ln}"
 const keepWord = (k: number) => (k >= 1.1 ? '<span class="good">keeping up</span>' : k >= 0.9 ? '<span class="warn">barely keeping up</span>' : '<span class="bad">overrun</span>');
 
 /** Player option: show the keep-up meter and hints (off by default, so players read the battlefield instead). */
-const KEEP_PREF = 'zombie-idle-show-keepup';
+const KEEP_PREF = 'zombie-coop-show-keepup';
 function showKeep(): boolean { try { return localStorage.getItem(KEEP_PREF) === '1'; } catch { return false; } }
 function setShowKeep(on: boolean) { try { localStorage.setItem(KEEP_PREF, on ? '1' : '0'); } catch { /* storage blocked */ } }
 
 /** Buy amount for every repeatable purchase: 1, 10 or as many as you can afford. Remembered on the device. */
 type BuyAmt = 1 | 10 | 'max';
-let buyAmt: BuyAmt = (() => { try { const v = localStorage.getItem('zombie-idle-buy'); return v === '10' ? 10 : v === 'max' ? 'max' : 1; } catch { return 1; } })();
+let buyAmt: BuyAmt = (() => { try { const v = localStorage.getItem('zombie-coop-buy'); return v === '10' ? 10 : v === 'max' ? 'max' : 1; } catch { return 1; } })();
 /** The quick rail always buys one level at a time (its prices are drawn, and its taps run, with this on). */
 let railSingle = false;
 const amtN = () => (railSingle ? 1 : buyAmt === 'max' ? 1000 : buyAmt);
@@ -151,7 +151,7 @@ const hordeRunning = () => battlePhase === 'intro' || battlePhase === 'horde';
 let tab: Tab | null = null;
 const TITLES: Record<Tab, string> = { zombies: 'Zombies', squad: 'Squad', tree: 'Passive Tree', hordes: 'Hordes', ranks: 'Leaderboard' };
 /** The Leaderboard tab's current ranking. */
-let rankSort = (() => { try { const v = localStorage.getItem('zombie-idle-rank-sort') ?? 'best_horde'; return v.startsWith('t_h') ? 'speed' : v; } catch { return 'best_horde'; } })();
+let rankSort = (() => { try { const v = localStorage.getItem('zombie-coop-rank-sort') ?? 'best_horde'; return v.startsWith('t_h') ? 'speed' : v; } catch { return 'best_horde'; } })();
 
 let unitNode: UnitNodeId = 'dmg';
 /** Which tree the Tree tab shows: the global passive web or one unit type's own tree. */
@@ -348,18 +348,18 @@ function act(d: ActionData): boolean {
       render();
       break;
     case 'close': tab = null; render(); break;
-    case 'rail': railOpen = !railOpen; railPick = urailPick = null; try { localStorage.setItem('zombie-idle-rail', railOpen ? '1' : '0'); } catch { /* ignore */ } railRender(); break;
+    case 'rail': railOpen = !railOpen; railPick = urailPick = null; try { localStorage.setItem('zombie-coop-rail', railOpen ? '1' : '0'); } catch { /* ignore */ } railRender(); break;
     case 'rail-pick': railPick = railPick === arg ? null : (arg as M.ZombieId); railRender(); break;
-    case 'rail-mode': railMode = arg === 'u' ? 'u' : 'z'; railPick = urailPick = null; try { localStorage.setItem('zombie-idle-rail-mode', railMode); } catch { /* ignore */ } railRender(); break;
+    case 'rail-mode': railMode = arg === 'u' ? 'u' : 'z'; railPick = urailPick = null; try { localStorage.setItem('zombie-coop-rail-mode', railMode); } catch { /* ignore */ } railRender(); break;
     case 'urail-pick': urailPick = urailPick === arg ? null : (arg as ClassId); urailRender(); break;
-    case 'buy-amt': buyAmt = arg === 'max' ? 'max' : (Number(arg) as 1 | 10); try { localStorage.setItem('zombie-idle-buy', String(buyAmt)); } catch { /* ignore */ } render(); break;
+    case 'buy-amt': buyAmt = arg === 'max' ? 'max' : (Number(arg) as 1 | 10); try { localStorage.setItem('zombie-coop-buy', String(buyAmt)); } catch { /* ignore */ } render(); break;
     case 'tier-up': for (let i = 0, t = -1; i < amtN() && t !== game.s.strains[sid].tier; i++) { t = game.s.strains[sid].tier; game.raiseTier(sid); } break;
     case 'spawn': for (let i = 0, t = -1; i < amtN() && t !== game.s.strains[sid].spawn; i++) { t = game.s.strains[sid].spawn; game.buySpawn(sid); } break;
     case 'release': game.release(sid); break;
     case 'zombie-ult': game.zombieUlt(sid); break;
     case 'global': game.buyGlobal(arg as M.ColourId, 1); break;
     case 'scavenger': game.buyScavenger(); break;
-    case 'rank-sort': rankSort = arg; try { localStorage.setItem('zombie-idle-rank-sort', arg); } catch { /* ignore */ } render(); void syncBoard(false, arg).then(() => { if (tab === 'ranks' && rankSort === arg) soft(); }); break;
+    case 'rank-sort': rankSort = arg; try { localStorage.setItem('zombie-coop-rank-sort', arg); } catch { /* ignore */ } render(); void syncBoard(false, arg).then(() => { if (tab === 'ranks' && rankSort === arg) soft(); }); break;
     case 'rename': if (canRename()) { closeModal(); commanderScene(true); } break;
     case 'ult-pref': { const picks = (game.s.ultPicks ??= {}); if (arg === 'ask') delete picks[cls]; else picks[cls] = arg === '1' ? 1 : 0; game.save(); openSettingsKeep(); break; }
     case 'dna-view': dnaRate = !dnaRate; try { localStorage.setItem(DNA_VIEW, dnaRate ? 'rate' : 'total'); } catch { /* ignore */ } refresh(); break;
@@ -452,7 +452,7 @@ function act(d: ActionData): boolean {
 // ---------- HUD (refreshed in place) ----------
 // Tapping the DNA counters switches them between your balance and what you're earning per second (measured: lifetime DNA
 // earned over the last ~10 s, so combos, horde income and sales all count). Remembered on the device.
-const DNA_VIEW = 'zombie-idle-dna-view';
+const DNA_VIEW = 'zombie-coop-dna-view';
 let dnaRate = (() => { try { return localStorage.getItem(DNA_VIEW) === 'rate'; } catch { return false; } })();
 const dnaSamples: { t: number; e: Partial<Record<StrainId, number>> }[] = [];
 function lnRate(c: StrainId) {
@@ -546,8 +546,8 @@ function render() {
 }
 
 // ---------- quick rail (right edge of the map): zombie types OR unit types, swapped with a two-way switch ----------
-let railOpen = (() => { try { return localStorage.getItem('zombie-idle-rail') !== '0'; } catch { return true; } })();
-let railMode: 'z' | 'u' = (() => { try { return localStorage.getItem('zombie-idle-rail-mode') === 'u' ? 'u' : 'z'; } catch { return 'z'; } })();
+let railOpen = (() => { try { return localStorage.getItem('zombie-coop-rail') !== '0'; } catch { return true; } })();
+let railMode: 'z' | 'u' = (() => { try { return localStorage.getItem('zombie-coop-rail-mode') === 'u' ? 'u' : 'z'; } catch { return 'z'; } })();
 let railPick: M.ZombieId | null = null;
 let urailPick: ClassId | null = null;
 /** Can you afford either of this zombie type's upgrades right now (a free tier counts)? */
@@ -971,7 +971,7 @@ function openPrestige() {
  * Ultimates 25). Tapping the AUTO header folds the switches away (remembered on the device). */
 const AUTO_ORDER = ['zombies', 'tree', 'globals', 'units', 'ults'] as const;
 const AUTO_NAMES: Record<string, string> = { hordes: 'Hordes', zombies: 'Zombies', units: 'Troops', globals: 'Globals', tree: 'Tree', ults: 'Ultimates' };
-const AUTO_FOLD = 'zombie-idle-auto-folded';
+const AUTO_FOLD = 'zombie-coop-auto-folded';
 let autoFolded = (() => { try { return localStorage.getItem(AUTO_FOLD) !== '0'; } catch { return true; } })();   // folded unless opened
 function autoChip() {
   const el = document.getElementById('autobuy');
@@ -1084,7 +1084,7 @@ function openSettings() {
 }
 // ---------- save slots ----------
 const SLOTS = ['1', '2', '3'];
-const slotKey = (id: string) => `zombie-idle-slot-${id}`;
+const slotKey = (id: string) => `zombie-coop-slot-${id}`;
 const slotName = (id: string) => (id === 'backup' ? 'Backup' : `Slot ${id}`);
 interface Slot { code: string; savedAt: number }
 function slotRead(id: string): Slot | null { try { const r = localStorage.getItem(slotKey(id)); return r ? JSON.parse(r) as Slot : null; } catch { return null; } }
@@ -1116,7 +1116,7 @@ function slotHtml(id: string) {
 }
 /** The slot the current game lives in. Older devices that already had copies in every slot start "unslotted": the current
  * game then goes to Backup when you leave it, like before. */
-const ACTIVE_KEY = 'zombie-idle-active-slot';
+const ACTIVE_KEY = 'zombie-coop-active-slot';
 let active: string | null | undefined;
 function activeSlot(): string | null {
   if (active !== undefined) return active;
@@ -1169,13 +1169,13 @@ function startNewGame(id: string) {
 /** Best horde / highest tier records came after prestige did: fill them in once from every saved copy on this device
  * (slots and Backup, which holds the game from just before your last prestige). */
 function seedBests() {
-  try { if (localStorage.getItem('zombie-idle-bests-seeded')) return; } catch { return; }
+  try { if (localStorage.getItem('zombie-coop-bests-seeded')) return; } catch { return; }
   for (const id of [...SLOTS, 'backup']) {
     const sl = slotRead(id); if (!sl) continue;
     try { const d = Game.decode(sl.code); game.s.bestHorde = Math.max(game.s.bestHorde ?? 0, d.bestHorde ?? 0, d.hordes); game.s.bestTier = Math.max(game.s.bestTier ?? 0, d.bestTier ?? 0, M.bestTier(d.strains)); } catch { /* damaged copy */ }
   }
   game.save();
-  try { localStorage.setItem('zombie-idle-bests-seeded', '1'); } catch { /* storage blocked */ }
+  try { localStorage.setItem('zombie-coop-bests-seeded', '1'); } catch { /* storage blocked */ }
 }
 // ---------- problem reports ----------
 function reportText() {

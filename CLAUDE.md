@@ -1,0 +1,75 @@
+# Zombie Co-op
+
+An experimental fork of **Zombie Idle** (repo `hameierj/Zombie-Shooter`, live at
+https://hameierj.github.io/Zombie-Shooter/). The goal here is a **live co-op version, structured around surviving
+waves of zombies** instead of the idle stream. The original game must stay untouched; all experiments happen here.
+
+This repo started as an exact copy of Zombie Idle (full history kept), so today it *is* the idle game with a few
+safety changes (below). `docs/game-spec.md` describes everything the idle game does; read it before changing systems.
+
+## Who it's for
+- The owner plays on an **iPhone in Safari** (sometimes added to the home screen). Design phone-first, portrait,
+  touch; test at 390×844. It must also work on desktop.
+- They like: big humorous moments (the commander cutscenes, the DJ zombie record party), mandatory cutscenes whose
+  text must finish typing before Next works, leaderboards and competition, auto-play options that unlock over time.
+- They report bugs with the in-game **Settings → Help → Report a problem** text (device, build, game summary, log).
+
+## Stack
+- **Vite + TypeScript**, no framework. `npm run dev` / `npm run build` / `npx vite preview --port 4173`.
+- **Phaser 3.90** draws the battlefield (`src/game/BattleScene.ts`); everything else is plain DOM (`src/ui/`).
+- Economy in **log space** (DNA amounts are natural logs; `fmtLn` formats them). Model and balance numbers:
+  `src/core/model.ts`; game state, saves, auto-buy, prestige: `src/core/state.ts`.
+- Audio is WebAudio synth + a few music files (`src/audio/sfx.ts`, `src/assets/audio/`).
+- Balance sim: `npx tsx tools/sim.ts` (prestige perks via `PERKS='{"dmg":30}'`).
+
+## Map of the code
+- `src/main.ts`: boot, Phaser setup, layout, clocks, adaptive graphics (Auto/High/Medium/Low), frame-error safety
+  net, self-update check (reloads to a newer build when the tab comes back on screen).
+- `src/game/BattleScene.ts`: the battle (zombies, units, shots, hordes, bosses, effects; `setFxLevel` 0–3 trims effects).
+- `src/ui/ui.ts`: tabs, HUD, Settings, save slots, AUTO menu, clicks (delegated `data-action` attributes, `act()`).
+- `src/ui/leader.ts`: Supabase leaderboard, records, commander naming + HQ cutscenes, problem reports.
+- `src/ui/party.ts`: record celebration. `src/ui/evolve.ts`: evolution scenes. `src/ui/unlocks.ts`: reward cards and
+  `overlayUp()` (anything that pauses the battle). `src/ui/tutorial.ts`: coach tips.
+- `src/core/log.ts`: ring-buffer log + crash detection used by problem reports.
+
+## Safety rules (important)
+1. **Same website origin as the live game.** Both games live on `hameierj.github.io`, so they share browser storage.
+   Every storage key in this repo uses the prefix **`zombie-coop-`** (the live game uses `zombie-idle-`), and the
+   service-worker cache is `zombie-coop-v*` and only deletes its own caches. Keep it that way: never read or write
+   a `zombie-idle-*` key, or you will corrupt the owner's real saves.
+2. **Shared Supabase project.** `src/ui/leader.ts` still points at the live game's Supabase project (public
+   publishable key only, never a secret key). `LIVE_SITE` is hard-coded to `false`, so this copy **never writes**
+   scores or reports there; it only reads the live board. Do not turn writes back on against the live tables.
+   For co-op, create new tables (e.g. `coop_*`) or a new Supabase project, with row-level security, and give the
+   owner the SQL to run (they run SQL themselves in the Supabase SQL editor).
+3. **Never create test rows on any real leaderboard** (the owner asked for this explicitly). Test and dev copies
+   must not submit.
+4. Commits/PRs: no AI model names in commit messages, PR text or code comments.
+
+## Deploying
+- GitHub Actions (`.github/workflows/deploy.yml`) builds and publishes to GitHub Pages on every push to `main`.
+  Expected URL: https://hameierj.github.io/Zombie-Coop/ (needs Settings → Pages → Source: **GitHub Actions** once).
+- Check a deploy: `https://api.github.com/repos/hameierj/Zombie-Coop/actions/runs?per_page=1&head_sha=<sha>`.
+- `vite.config` uses `base: './'`, so it works under any sub-path.
+
+## Testing
+- Build, then `npx vite preview --port 4173` and drive it with Playwright (Chromium is preinstalled; just
+  `require('playwright')`).
+- Debug handles on `window`: `zgame` (state: `zgame.s`, `zgame.emit(...)`, `zgame.setDna(colour, ln)`, `zgame.hire(cls)`)
+  and `zscene` (the Phaser scene).
+- On a fresh game the title screen needs a tap, and tutorial tips pause the battle: click `#coach >> text=Skip tutorial`
+  whenever it appears, or the battle clock won't move.
+- `localStorage` / `sessionStorage` setup goes in `page.addInitScript`.
+
+## Co-op direction (starting point, not decided)
+- Realtime: **Supabase Realtime** (channels with broadcast + presence) fits what's already here: a room code to join,
+  presence for the player list, broadcast for actions.
+- Simplest robust model: **host-authoritative**. The host's client runs the wave simulation and broadcasts a compact
+  state snapshot (wave, zombies, HP, shared resources) a few times a second. Other players send their actions
+  (build/upgrade/deploy/ability) to the host, and the host applies them. Clients interpolate for smooth movement.
+  If the host leaves, migrate to the next player in presence order.
+- Wave survival instead of the idle stream: discrete waves with a build/upgrade break between them, a shared base
+  HP (game over when it falls), each player controlling their own unit types or a lane, and difficulty scaling with
+  player count. Keep the idle game's art, units, zombies and bosses where they fit.
+- Ask the owner before big design calls (how many players, shared or separate economy, run length, what the
+  leaderboard ranks).

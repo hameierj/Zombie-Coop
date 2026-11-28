@@ -2,8 +2,8 @@
 // graphics context being lost), kept in localStorage so it survives the page being killed. A heartbeat notices when the
 // last session ended without closing cleanly (iOS kills a tab that runs out of memory and reloads it), so the next
 // launch can offer to send a report. Nothing personal goes in: no save code, no player secret.
-const KEY = 'zombie-idle-log';
-const ALIVE = 'zombie-idle-alive';
+const KEY = 'zombie-coop-log';
+const ALIVE = 'zombie-coop-alive';
 const MAX = 300;
 type Line = [number, string, string];   // [epoch ms, level, message]
 

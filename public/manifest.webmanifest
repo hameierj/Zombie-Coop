@@ -1,6 +1,6 @@
 {
-  "name": "Zombie Idle",
-  "short_name": "Zombie Idle",
+  "name": "Zombie Co-op",
+  "short_name": "Zombie Co-op",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

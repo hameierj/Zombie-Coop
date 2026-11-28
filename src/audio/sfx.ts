@@ -16,7 +16,7 @@ export const SOUNDTRACKS: { id: SoundtrackId; name: string; by: string; url?: st
   { id: 'iron', name: 'Iron Mandible', by: 'Pulled from a dead DJ\'s van · Horde 3', url: ironUrl },
   { id: 'bell', name: 'No One Rings the Bell', by: 'From the church on 5th Street · Horde 5', url: bellUrl },
 ];
-const TRACK_KEY = 'zombie-idle-soundtrack';
+const TRACK_KEY = 'zombie-coop-soundtrack';
 let soundtrack: SoundtrackId = (() => { try { const v = localStorage.getItem(TRACK_KEY); return SOUNDTRACKS.some((t) => t.id === v) ? v as SoundtrackId : 'classic'; } catch { return 'classic'; } })();
 const extra = new Map<SoundtrackId, AudioBuffer>(), extraLoading = new Set<SoundtrackId>();
 export const currentSoundtrack = () => soundtrack;
@@ -40,7 +40,7 @@ export function setSoundtrack(id: SoundtrackId, save = true) {
   if (tracks && ctx) playTrack(wantTrack, true);
 }
 
-const PREFS_KEY = 'zombie-idle-sound';
+const PREFS_KEY = 'zombie-coop-sound';
 type Prefs = { sfx: boolean; music: boolean; musicVol: number; sfxVol: number };
 
 let ctx: AudioContext | null = null;
