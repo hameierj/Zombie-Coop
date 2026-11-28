@@ -236,7 +236,14 @@ textarea.code { width: 100%; height: 110px; background: #0e100d; color: var(--te
 .grid2 > * { margin-bottom: 0 !important; min-width: 0; }
 @media (min-width: 720px) { .grid2 { grid-template-columns: 1fr 1fr; } }
 .tree-view { min-height: 240px; }
-#toasts { top: calc(var(--hud-h) + var(--sat) + 8px); }
+/* toasts: bottom-right, just above the tab bar, compact, out of the way of the fight and the menus */
+#toasts { top: auto; left: auto; bottom: calc(var(--tabs-h) + 8px); right: calc(var(--sar) + 8px); max-width: min(280px, 72vw); align-items: flex-end; gap: 4px; }
+#toasts .toast { padding: 5px 9px; gap: 8px; font-size: 12.5px; border-width: 1.5px; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+#toasts .toast img { height: 22px; }
+#toasts .toast span { font-size: 11.5px; display: block; }
+#toasts .toast.out { transform: translateX(12px); }
+#toasts .toast { animation-name: tin-r; }
+@keyframes tin-r { from { opacity: 0; transform: translateX(12px); } }
 
 .h-main b { display: block; }
 #hud-sound { margin-left: 0; }
@@ -1585,3 +1592,5 @@ html, body, #app, #unlock, #coach, #title, #modal, #panel, #toasts { touch-actio
 @media (prefers-reduced-motion: reduce) { #rec-flash .pt-confetti i { animation: none; } }
 
 .perk .pk-main span.pk-inf { display: inline; margin: 0; font: inherit; color: #ffd34d; font-weight: 800; }
+/* the hint card (#nudge) sits at the bottom too: toasts go above it while it's showing */
+body:has(#nudge.in) #toasts { bottom: calc(var(--tabs-h) + 12px + var(--nudge-h, 64px) + 8px); }

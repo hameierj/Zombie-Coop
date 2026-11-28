@@ -179,7 +179,7 @@ export function initUI() {
   document.addEventListener('pointerup', release, { passive: true });
   document.addEventListener('pointercancel', release, { passive: true });
   game.on((evt, data) => {
-    if (evt === 'loot') toastLoot(data as Loot, 'Found:');
+    if (evt === 'loot' && !menuOpen()) toastLoot(data as Loot, 'Found:');
     if (evt === 'horde-won') {
       // pause and show a card for each unlock, after the VICTORY banner has had a moment
       const d = data as { k: number; loot: Loot }, l = d.loot;
@@ -188,7 +188,7 @@ export function initUI() {
       showCards(hordeCards(d.k, reward), 1500);
     }
     if (evt === 'stuck') offerRollBack();
-    if (evt === 'horde-lost') toast('<b>The horde was too strong</b><span>Upgrade your units and try again.</span>', '#ff6b6b');
+    if (evt === 'horde-lost') notify('<b>The horde was too strong</b><span>Upgrade your units and try again.</span>', '#ff6b6b');
     // every evolution gets its full-screen scene (new colours get their card with the horde's; a unit's scene is already up)
     if (evt === 'release' && !M.COLOUR_HORDE[data as M.ZombieId]) { closeModal(); playEvolution({ kind: 'release', id: data as M.ZombieId }); }
     if (evt === 'zombie-ult') { closeModal(); playEvolution({ kind: 'zult', id: data as M.ZombieId }); }
@@ -200,6 +200,8 @@ export function initUI() {
   refresh();
   setInterval(refresh, 300);
   setInterval(tickNudge, 500);
+  // toasts sit just above the hint card when it's showing (see #toasts in styles.css), so they need its real height
+  new ResizeObserver(() => document.body.style.setProperty('--nudge-h', `${$('#nudge').offsetHeight}px`)).observe($('#nudge'));
   setInterval(tickCombo, 100);
   setInterval(() => { const blocked = !!tab || overlayUp() || coachUp() || titleUp() || hordeRunning() || !$('#modal').hidden || evoUp(); maybeCommanderScene(blocked); maybeSoundtrackScene(blocked || overlayUp()); }, 1000);
   seedBests();
@@ -230,8 +232,8 @@ export function initUI() {
   offerCrashReport();
   // Skip animations: cards and evolution scenes become notices
   const strip = (h: string) => h.split('<br>')[0].replace(/<[^>]+>/g, '');
-  setCardNotice((cards) => toast(`<b>${esc(cards[0].eyebrow)}${cards[0].title === 'Victory!' ? '' : `: ${esc(cards[0].title)}`}</b><span>${[strip(cards[0].body), ...cards.slice(1).map((c) => `${c.eyebrow}: ${c.title}`)].map(esc).join(' · ')}</span>`, cards[0].color, cards[0].icon, 6000));
-  setEvoNotice((title, sub, color, icon) => toast(`<b>${esc(title)}</b><span>${esc(sub)}</span>`, color, icon, 5000));
+  setCardNotice((cards) => notify(`<b>${esc(cards[0].eyebrow)}${cards[0].title === 'Victory!' ? '' : `: ${esc(cards[0].title)}`}</b><span>${[strip(cards[0].body), ...cards.slice(1).map((c) => `${c.eyebrow}: ${c.title}`)].map(esc).join(' · ')}</span>`, cards[0].color, cards[0].icon, 6000));
+  setEvoNotice((title, sub, color, icon) => notify(`<b>${esc(title)}</b><span>${esc(sub)}</span>`, color, icon, 5000));
   window.setTimeout(() => void syncBoard(true), 4000);
   setInterval(() => { if (!titleUp() && !overlayUp() && !coachUp() && !document.hidden && game.autoBuyTick()) { soft(); } autoChip(); }, 1000);
   fpsMeter();
@@ -781,7 +783,7 @@ function forceEvolutions() {
   for (const c of M.CLASSES) if (game.canEvolveUnit(c.id)) {
     const pick = game.s.ultPicks?.[c.id];
     if (game.autoLive.ults && pick !== undefined) {   // Ultimates switch: straight into the remembered weapon
-      if (game.evolveUnit(c.id, pick)) { const d = M.ULTS[c.id][pick]; toast(`<b>${esc(c.plural)}: ${esc(d.name)}</b><span>Auto-evolved into the ${esc(d.gun)} · ×${C.ultDps} DPS</span>`, d.color, gunIcon(c.id, pick), 4000); }
+      if (game.evolveUnit(c.id, pick)) { const d = M.ULTS[c.id][pick]; notify(`<b>${esc(c.plural)}: ${esc(d.name)}</b><span>Auto-evolved into the ${esc(d.gun)} · ×${C.ultDps} DPS</span>`, d.color, gunIcon(c.id, pick), 4000); }
       return;
     }
     closeModal(); playEvolution({ kind: 'unit', cls: c.id }); return;
@@ -1011,7 +1013,7 @@ let overrunHintAt = 0;
 function offerRollBack() {
   if (performance.now() < overrunHintAt) return;
   overrunHintAt = performance.now() + 120000;
-  toast('<b>Overrun!</b><span>Zombies are piling up at the shredder, which pays only a little DNA. Upgrade your squad.</span>', '#ff6767');
+  notify('<b>Overrun!</b><span>Zombies are piling up at the shredder, which pays only a little DNA. Upgrade your squad.</span>', '#ff6767');
 }
 function openSettings() {
   const snd = sfx.soundPrefs();
@@ -1263,6 +1265,11 @@ function importSave() {
   ta.addEventListener('input', check);
   ta.focus();
 }
+/** Something the game did on its own (loot, auto-sells, zombies evolving or joining, overrun): not shown while a menu
+ * is open, so it never covers the leaderboard or the upgrade lists. Toasts confirming a tap always show. */
+const menuOpen = () => !!tab || !$('#modal').hidden;
+function notify(html: string, color: string, icon?: string, ms?: number) { if (!menuOpen()) toast(html, color, icon, ms); }
+// Toasts stack in the bottom-right corner, just above the tab bar (newest at the bottom), out of the way of the fight.
 function toast(html: string, color: string, icon?: string, ms = 3200) {
   const box = $('#toasts');
   const el = document.createElement('div');

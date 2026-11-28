@@ -467,3 +467,5 @@ Balance sim (`PERKS='{"dmg":3,"dna":3,"warchest":1}' node tools/sim.ts 3`): a fi
 "Erase progress" in Settings wipes prestige too, and returns you to the title screen (NEW GAME).
 
 **Staying healthy on phones.** An error during a battle frame is logged ("Battle frame error (recovered)") and the battle keeps drawing instead of freezing. Sound comes back after switching apps (iPhone Safari leaves audio "interrupted"; the game retries when it's back on screen and on the next tap). A tab left open updates itself: when the game comes back on screen it checks for a newer version (at most once a minute) and, if there is one, saves and reloads.
+
+**Notices (toasts)** sit in the bottom-right corner, just above the tab bar (and above the hint card when one is showing), small and stacked up to 3. Background notices (loot found, auto-sold, zombies evolving or joining, auto-evolves, overrun, horde lost) are not shown at all while a menu or tab is open, so they never cover the leaderboard or upgrade lists; confirmations of something you just tapped (tree points, saves, prestige, reports) always show.
