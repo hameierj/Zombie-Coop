@@ -15,7 +15,10 @@ import type { ClassId, Gun, SpecialId, VarietyId, ZombieId } from '../core/model
 import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
-import { fmtLn } from '../core/format.ts';
+import { run, TD, COLS, ROWS, SLOTS, type Placed } from '../core/td/run.ts';
+import { ZTYPES, ztype } from '../core/td/data.ts';
+import { spawnStats, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
+import { fmtInt, fmtLn } from '../core/format.ts';
 import * as sfx from '../audio/sfx.ts';
 import { drawCity } from './city.ts';
 import { fxTextures } from './fxtex.ts';
@@ -72,6 +75,8 @@ interface Zombie {
   hopT?: number; spawnT?: number; stepT?: number;
   wave?: boolean;      // part of the current wave: it pays `pay`× a stream kill, and does `leak` damage if it reaches the base
   pay?: number; leak?: number;
+  // tower defense: set health (hpMax; `hp` stays a 0–1 fraction), cash and lives, armour, who hit it last, status effects
+  hpMax?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; stun?: number; mark?: number;
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
@@ -186,7 +191,8 @@ export class BattleScene extends Phaser.Scene {
       if (evt === 'unit-evolve') this.evolveFx(data as ClassId);   // the map changes to the next boss's battleground once the dust settles
     });
     this.ready = true;
-    if (WAVES) { this.phase = 'break'; game.setWaveTier(); game.emit('phase', 'break'); }
+    if (TD) this.tdInit();
+    else if (WAVES) { this.phase = 'break'; game.setWaveTier(); game.emit('phase', 'break'); }
     this.relayout();
   }
 
@@ -201,13 +207,13 @@ export class BattleScene extends Phaser.Scene {
   // ---------- layout ----------
   private newGround = false;
   /** The battleground matches the boss of the next horde. */
-  private theme(): GroundTheme { return M.BOSSES[M.hordeDef(game.nextHorde).boss].ground as GroundTheme; }
+  private theme(): GroundTheme { return M.BOSSES[M.hordeDef(TD ? Math.max(1, Math.ceil((run.s?.wave ?? 1) / 10)) : game.nextHorde).boss].ground as GroundTheme; }
   private relayout() {
     this.px = Math.max(1, Math.min(8, Math.min(this.W, Math.max(this.H, this.W * 0.55)) / ART_SHORT_SIDE));
     const px = this.px;
     this.AW = Math.ceil(this.W / px);
     this.AH = Math.ceil(this.H / px);
-    const bunkerRight = Math.max(44, Math.round(this.AW * 0.16));
+    const bunkerRight = TD ? Math.max(90, Math.round(this.AW * 0.3)) : Math.max(44, Math.round(this.AW * 0.16));
     const roadTop = Math.round(this.AH * 0.1), roadBot = Math.round(this.AH * 0.96);
     this.lay = { bunkerRight, shredX: bunkerRight + 1, stopX: bunkerRight + 36, spawnX: this.AW + 16, laneTop: roadTop + 26, laneBot: roadBot - 2, roadTop, roadBot };
     const theme = this.theme();
@@ -405,10 +411,11 @@ export class BattleScene extends Phaser.Scene {
     game.comboBreak(z.strain);
     sfx.grind();
     const dmg = Math.max(1, Math.round(z.leak ?? W.LEAK_DMG[0]));
-    this.floatText(`-${dmg} BASE`, x - 4 * this.px, y - 24 * this.px, true);
+    this.floatText(TD ? `-${z.lives ?? 1} ♥` : `-${dmg} BASE`, x - 4 * this.px, y - 24 * this.px, true);
     this.shake(z.boss ? 400 : 90, z.boss ? 0.012 : 0.003);
     if (z.boss) { this.cameras.main.flash(300, 255, 0, 0); sfx.boom(); }
-    if (game.baseHit(dmg) && this.phase === 'wave') this.gameOver();
+    if (TD) { if (run.loseLives(z.lives ?? 1)) this.tdLost(); }
+    else if (game.baseHit(dmg) && this.phase === 'wave') this.gameOver();
   }
   /** The base fell: the run is over. */
   private gameOver() {
@@ -420,6 +427,212 @@ export class BattleScene extends Phaser.Scene {
     this.overSent = false;
     log('event', `game over at wave ${game.waveN}`);
     this.setPhase('over');
+  }
+
+  // ---------- tower defense ----------
+  /** The wave being fought: its list, the clock, the next spawn, whether its boss is out (and down). */
+  private tdw = { n: 0, def: null as WaveDef | null, t: 0, i: 0, bossOut: false, bossDown: false };
+  /** The rooftop slot the player has selected (-1: none); set by the UI. */
+  tdSel = -1;
+  /** The UI's "place this soldier" mode: empty slots pulse. */
+  tdPlacing = false;
+  private tdInit() {
+    this.phase = 'break';
+    game.emit('phase', 'break');
+    run.on((evt) => {
+      if (evt === 'start' || evt === 'quit') { this.clearZombies(); this.tdw = { n: 0, def: null, t: 0, i: 0, bossOut: false, bossDown: false }; this.setPhase('break'); this.relayout(); }
+      if (evt === 'start') this.cameras.main.flash(300, 0, 0, 0);
+      if (evt === 'place') { const u = run.s?.soldiers[run.s.soldiers.length - 1]; if (u) { const [x, y] = this.slotFeet(u.slot); this.light(x, y - 8 * this.px, 30, 0xfff0c0, 0.6, 0.25); } }
+    });
+    run.on((evt, data) => {
+      if (evt === 'upgrade') { const u = run.soldier((data as { id: number }).id); if (u) { const [x, y] = this.slotFeet(u.slot); this.light(x, y - 8 * this.px, 40, 0xffe080, 0.8, 0.3); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; this.part('spark', x, y - 8 * this.px, { vx: Math.cos(a) * 50 * this.px, vy: Math.sin(a) * 40 * this.px, life: 0.5, s0: 0.45, s1: 0.1, damp: 2 }); } } }
+    });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => game.emit('td-slot', this.slotAt(p.x, p.y)));
+  }
+  /** Feet of a soldier in a rooftop slot (device px). Columns run back to front; rows top to bottom. */
+  slotFeet(slot: number): [number, number] {
+    const r = Math.floor(slot / COLS), c = slot % COLS, { bunkerRight, laneTop, laneBot } = this.lay;
+    const ax = bunkerRight * (0.2 + 0.29 * c), ay = laneTop - 6 + (laneBot - laneTop + 8) * ((r + 0.72) / ROWS);
+    return [Math.round(ax) * this.px, Math.round(ay) * this.px];
+  }
+  private slotBox(slot: number) {
+    const [x, y] = this.slotFeet(slot), px = this.px, w = this.lay.bunkerRight * 0.27 * px, h = ((this.lay.laneBot - this.lay.laneTop + 8) / ROWS) * px * 0.92;
+    return { x: x - w / 2, y: y - h * 0.82, w, h };
+  }
+  /** The slot under a tap, or -1. */
+  private slotAt(x: number, y: number) {
+    for (let i = 0; i < SLOTS; i++) { const b = this.slotBox(i); if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return i; }
+    return -1;
+  }
+  private tdDrawSlots(g: Phaser.GameObjects.Graphics) {
+    if (!run.s) return;
+    const px = this.px, brk = this.phase === 'break';
+    const pulse = 0.5 + 0.5 * Math.sin(this.time.now / 220);
+    for (let i = 0; i < SLOTS; i++) {
+      const b = this.slotBox(i), used = !!run.soldierAt(i), sel = i === this.tdSel;
+      if (used && !sel) continue;
+      const a = sel ? 0.95 : this.tdPlacing ? 0.35 + 0.4 * pulse : brk ? 0.22 : 0.1;
+      g.fillStyle(sel ? 0xffd34d : 0xffffff, sel ? 0.16 : a * 0.18).fillRoundedRect(b.x, b.y, b.w, b.h, 3 * px);
+      g.lineStyle(px * (sel ? 1 : 0.6), sel ? 0xffd34d : 0xffffff, a).strokeRoundedRect(b.x, b.y, b.w, b.h, 3 * px);
+      if (!used && (brk || this.tdPlacing || sel)) { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; g.lineStyle(px * 0.8, sel ? 0xffd34d : 0xffffff, a).lineBetween(cx - 3 * px, cy, cx + 3 * px, cy).lineBetween(cx, cy - 3 * px, cx, cy + 3 * px); }
+    }
+    // the selected soldier's reach: a band up the road
+    const u = this.tdSel >= 0 ? run.soldierAt(this.tdSel) : undefined;
+    if (u) {
+      const st = run.stats(u), [rx] = this.toScreen(1 - st.range, 0), top = this.lay.roadTop * px, bot = this.lay.roadBot * px, x0 = this.lay.stopX * px;
+      g.fillStyle(0xffd34d, 0.07).fillRect(x0, top, rx - x0, bot - top);
+      g.fillStyle(0xffd34d, 0.55);
+      for (let y = top; y < bot; y += 6 * px) g.fillRect(Math.round(rx), y, px, 3 * px);
+    }
+  }
+  /** Set health, cash and lives on a zombie made by makeZombie. */
+  private tdStats(z: Zombie, hp: number, cash: number, lives: number) {
+    z.hpMax = hp; z.lnHp = Math.log(hp); z.hp = 1; z.cash = cash; z.lives = lives; z.wave = true; z.horde = true; z.pay = 0;
+  }
+  /** Send in the next wave (Start button). */
+  tdStartWave() {
+    if (!run.active || this.phase !== 'break') return;
+    const n = run.s!.wave, def = waveDef(n, run.diff);
+    this.tdw = { n, def, t: 0, i: 0, bossOut: !def.boss, bossDown: false };
+    if (def.boss) { const bd = M.BOSSES[M.hordeDef(def.boss.kind).boss]; this.showBanner(`WAVE ${n}`, `BOSS WAVE · ${bd.name.toUpperCase()}`, 'warn', 1500); this.cameras.main.flash(250, 255, 40, 40); sfx.hordeStart(); }
+    else { this.showBanner(`WAVE ${n}`, '', 'info', 900); sfx.nextCard(); }
+    log('event', `td wave ${n} start (${def.spawns.length} zombies${def.boss ? ', boss' : ''})`);
+    this.setPhase('wave');
+  }
+  /** Live info for the UI. */
+  tdInfo() {
+    const left = (this.tdw.def ? this.tdw.def.spawns.length - this.tdw.i + (this.tdw.bossOut ? 0 : 1) : 0) + this.zombies.filter((z) => z.alive && z.wave).length;
+    return { phase: this.phase, n: run.s?.wave ?? 0, left };
+  }
+  private tdTick(dt: number) {
+    if (this.phase !== 'wave' || !run.s) return;
+    const w = this.tdw, def = w.def!;
+    w.t += dt;
+    while (w.i < def.spawns.length && def.spawns[w.i].at <= w.t) {
+      const sp = def.spawns[w.i++], zt = ztype(sp.type), st = spawnStats(sp, def.hpMult);
+      const z = this.makeZombie(zt.look, 1, 0, false, false, sp.armour ? 'armored' : null, sp.variety ?? 0);
+      this.tdStats(z, st.hp, st.cash, st.lives);
+      z.armoured = !!sp.armour; z.announced = true;
+      z.speed = (zt.speed * (0.92 + Math.random() * 0.16)) / C.walkSec;
+      if (zt.scale) z.scale = zt.scale * (1 + 0.12 * (sp.variety ?? 0));
+      this.zombies.push(z);
+    }
+    if (!w.bossOut && w.i >= def.spawns.length && w.t >= def.duration + 1) {
+      w.bossOut = true;
+      const h = M.hordeDef(def.boss!.kind), bd = M.BOSSES[h.boss], look = bd.look;
+      const boss = this.makeZombie(look, 1, 0, true, true);
+      this.tdStats(boss, def.boss!.hp, Math.round(def.boss!.hp / 40), Math.ceil(run.diff.lives * 0.8));
+      boss.bossKind = h.boss; boss.look = bd.look; boss.scale = bd.scale; boss.tint = bd.tint; boss.speed *= bd.speed;
+      if (h.boss === 'juggernaut') boss.armour = 0.6 / bd.hp;
+      if (h.boss === 'leaper') { boss.hopT = 1.2; boss.air = 0; }
+      if (h.boss === 'brood') boss.spawnT = 2.5;
+      this.showBanner(bd.name.toUpperCase(), bd.desc.toUpperCase(), 'warn', 1800); this.cameras.main.flash(200, 255, 60, 60); sfx.hordeStart();
+      this.zombies.push(boss);
+    }
+    if (w.i >= def.spawns.length && w.bossOut && !this.zombies.some((z) => z.alive && z.wave)) {
+      const n = w.n, boss = !!def.boss;
+      if (boss && w.bossDown) { this.showBanner('BOSS DOWN!', `+$${(100 + n).toLocaleString()} · NEW BATTLEGROUND AHEAD`, 'win', 1600); sfx.hordeWon(); this.newGround = true; }
+      else this.showBanner(`WAVE ${n} CLEARED`, `+$${100 + n}`, 'win', 900);
+      this.tdw.def = null;
+      this.setPhase('break');
+      run.waveCleared(n);
+      if (this.newGround) this.changeGround();
+    }
+  }
+  /** Damage `dmg` to a zombie: armour cuts non-piercing hits to a third; marks add to everything. */
+  private tdHit(z: Zombie, dmg: number, st: Stats | null, crit: boolean, by?: number, label = false) {
+    if (!z.alive || !z.hpMax) return;
+    const eff = dmg * (z.armoured && !st?.ap ? 1 / 3 : 1) * (1 + (z.mark ?? 0));
+    if (by !== undefined) z.by = by;
+    this.damage(z, eff / z.hpMax, label ? (eff >= 100 ? fmtInt(eff) : eff >= 10 ? eff.toFixed(0) : eff.toFixed(1).replace(/\.0$/, '')) : '', crit);
+  }
+  private tdKilled(z: Zombie, x: number, y: number) {
+    if (z.shredded) return;
+    run.gain(z.cash ?? 0);
+    run.killed(z.by);
+    if (z.boss) this.tdw.bossDown = true;
+    if ((z.cash ?? 0) >= 15 || z.boss) this.floatText(`+$${z.cash}`, x, y - 22 * this.px, false);
+    const zt = z.boss ? undefined : ZTYPES.find((t) => t.id === z.strain);
+    if (zt?.burst) this.broodSpawn(z, zt.burst, 1, 1.4);   // a Bloater bursts into crawlers
+  }
+  private tdLost() {
+    this.showBanner('OVERRUN', `YOU HELD OUT TO WAVE ${run.s?.wave ?? 0}`, 'lose', 2200);
+    this.cameras.main.flash(500, 255, 0, 0); this.shake(500, 0.012);
+    sfx.hordeLost();
+    this.clearZombies(true);
+    this.tdw.def = null;
+    this.setPhase('over');
+    log('event', `td run lost on wave ${run.s?.wave}`);
+  }
+  /** Soldiers in their rooftop slots: sprites follow the run's list; each aims and fires with its own stats. */
+  private tdShooters(dt: number) {
+    const list = run.s?.soldiers ?? [];
+    const want = new Set(list.map((u) => `td-${u.id}`));
+    for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.gun.destroy(); s.flash.destroy(); this.shooters.delete(key); }
+    const px = this.px, sc = this.S * 0.95;
+    for (const u of list) {
+      const key = `td-${u.id}`;
+      let s = this.shooters.get(key);
+      if (!s) {
+        s = { body: this.add.sprite(0, 0, `hero-${u.cls}-0`).setOrigin(0.5, 1), gun: this.add.image(0, 0, `gun-${u.cls}`).setOrigin(3 / GUN_W, 6 / GUN_H),
+          flash: this.add.image(0, 0, 'muzzle').setVisible(false).setBlendMode(Phaser.BlendModes.ADD), cls: u.cls, cd: Math.random() * 0.3, recoil: 0, flashT: 0, aim: 0, hop: 0.24 };
+        this.shooters.set(key, s);
+      }
+      const st = run.stats(u);
+      let [fx, fy] = this.slotFeet(u.slot);
+      const bob = Math.floor(this.time.now / 450 + u.slot) % 2;
+      if (s.hop !== undefined) { fy -= Math.sin((1 - s.hop / 0.24) * Math.PI) * 4 * px; s.hop -= dt; if (s.hop <= 0) s.hop = undefined; }
+      s.body.setTexture(`hero-${u.cls}-${bob}`).setPosition(fx, fy).setDepth(fy).setScale(sc);
+      s.recoil = Math.max(0, s.recoil - dt * 30);
+      const gx = fx + ((HERO_GRIP.x - HERO_W / 2) * px - Math.cos(s.aim) * s.recoil * px) * 0.95;
+      const gy = fy - ((HERO_H - HERO_GRIP.y) * px + bob * px) * 0.95;
+      const gk = st.evo === undefined ? `gun-${u.cls}` : `gun-${u.cls}-u${st.evo}`;
+      if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
+      s.gun.setVisible(true).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim).setDepth(fy + 1).setScale(sc);
+      s.flash.setScale(sc);
+      s.flashT -= dt;
+      s.flash.setVisible(s.flashT > 0);
+      if (s.flashT > 0) { const [mx, my] = this.muzzle(s); s.flash.setPosition(mx, my).setDepth(fy + 2); }
+      if (dt > 0 && this.phase === 'wave') this.tdFire(u, st, s, dt);
+    }
+  }
+  private tdFire(u: Placed, st: Stats, s: Shooter, dt: number) {
+    // drawn shots per soldier are capped; each then carries the damage of several real shots
+    const drawn = Math.min(st.rate, 12), per = st.rate / drawn;
+    s.cd -= dt;
+    while (s.cd <= 0) {
+      s.cd += 1 / drawn;
+      const reach = Math.max(0.02, 1 - st.range);
+      const [sx, sy] = [s.body.x, s.body.y];
+      let target: Zombie | undefined, best = -Infinity;
+      for (const z of this.zombies) {
+        if (!z.alive || z.p < reach || !this.hittable(z)) continue;
+        let v: number;
+        if (u.target === 'last') v = -z.p;
+        else if (u.target === 'strong') v = z.hp * (z.hpMax ?? 1) + z.p * 0.01;
+        else if (u.target === 'close') { const [zx, zy] = this.zScreen(z); v = -Math.hypot(zx - sx, zy - sy); }
+        else v = z.p;
+        if (v > best) { best = v; target = z; }
+      }
+      if (!target) { s.cd = Math.max(s.cd, 0.05); return; }
+      const crit = Math.random() < st.crit;
+      const dmg = st.dmg * per * (crit ? st.critx : 1);
+      const hits = [target, ...this.zombies.filter((z) => z.alive && z !== target && z.p >= reach && this.hittable(z))
+        .sort((a, b) => this.dist(a, target!) - this.dist(b, target!)).slice(0, Math.max(0, Math.round(st.targets) - 1))
+        .filter((z) => this.dist(z, target!) < 0.25)];
+      this.shoot(s, u.cls, hits, st.evo);
+      const splashed = st.splash > 0 ? this.zombies.filter((z) => z.alive && !hits.includes(z) && this.dist(z, target!) < st.splash) : [];
+      if (st.splash > 0) { const [tx, ty] = this.zombieCenter(target); this.explode(tx, ty + 6 * this.px, Math.min(1.4, 0.4 + st.splash * 6)); }
+      for (const z of [...hits, ...splashed]) {
+        if (!z.alive) continue;
+        if (st.knock && !z.boss) z.p = Math.max(0, z.p - st.knock);
+        if (st.slow) z.slow = Math.max(z.slow, z.boss ? st.slow * 0.5 : st.slow);
+        if (st.stun && Math.random() < st.stun * (z.boss ? 0.25 : 1)) z.stun = Math.max(z.stun ?? 0, z.boss ? 0.25 : 0.7);
+        if (st.burn) { z.burn = Math.max(z.burn, 3); z.burnDps = Math.max(z.burnDps ?? 0, st.burn); }
+        if (st.mark) z.mark = Math.max(z.mark ?? 0, st.mark);
+        this.tdHit(z, splashed.includes(z) ? dmg * 0.7 : dmg, st, crit, u.id, z === target);
+      }
+    }
   }
 
   /** Big arcade-style banner: pops in (scale 1.7 → 1), coloured by mood, then fades. */
@@ -442,7 +655,7 @@ export class BattleScene extends Phaser.Scene {
 
   update(_t: number, deltaMs: number) {
     if (titleUp() || overlayUp() || coachUp()) { this.tickShooters(0); this.drawFx(); return; }   // paused behind the start screen, unlock cards or a tutorial step   // paused behind the start screen (soldiers placed, nothing moves)
-    const dt = Math.min(0.1, deltaMs / 1000);
+    const dt = Math.min(0.1, deltaMs / 1000) * (TD ? run.speed : 1);
     this.phaseT += dt;
     this.teeth.tilePositionY -= dt * 30 * RES;
     // overrun cue: the shredder glows red while zombies are grinding at it
@@ -463,7 +676,8 @@ export class BattleScene extends Phaser.Scene {
     // War Drums: start the next horde automatically when the squad should win (never spends DNA)
     if (this.autoT >= 3) { this.autoT = 0; if (!WAVES && this.phase === 'stream' && game.autoHorde && game.hordeOdds() >= game.autoHordeNeeds) game.startHorde(); }
 
-    if (WAVES) this.tickWaves(dt);
+    if (TD) this.tdTick(dt);
+    else if (WAVES) this.tickWaves(dt);
     else if (this.phase === 'stream' || this.phase === 'end') {
       // the endless stream: every released zombie type spawns at its own rate, tier and spawn level
       const ambient = this.zombies.filter((z) => z.alive && !z.horde).length;
@@ -550,11 +764,13 @@ export class BattleScene extends Phaser.Scene {
       if (z.p < 1) {
         z.slow = z.bossKind === 'titan' ? 0 : Math.max(0, z.slow - dt * 0.5);   // the Titan ignores slows
         const boost = (screamers.some((s) => s !== z && this.dist(z, s) < 0.16) ? 1.4 : 1) * (king && z.horde && !z.boss ? 1.35 : 1);
-        const sp = z.speed * (1 - z.slow) * boost;
+        let sp = z.speed * (1 - z.slow) * boost;
+        if (z.stun && z.stun > 0) { z.stun -= dt; sp = 0; }
         if (z.bossKind === 'leaper') this.leap(z, sp, dt);
         else { z.p = Math.min(1, z.p + sp * dt); z.phase += dt * 6 * sp * C.walkSec; }
         if (z.bossKind === 'titan' && z.p > 0 && (z.stepT = (z.stepT ?? 0.9) - dt) <= 0) { z.stepT = 0.9; this.shake(140, 0.004); const [tx, ty] = this.zScreen(z); this.burst(tx, ty, 0x8a7a60, 5); }
         if (z.bossKind === 'brood' && z.p > 0.02 && (z.spawnT = (z.spawnT ?? 2.5) - dt) <= 0) { z.spawnT = 2.5; this.broodSpawn(z, 2, 0.3, 1.2); }
+        if (z.burn > 0 && z.burnDps) this.tdHit(z, z.burnDps * dt, null, false);
         if (z.burn > 0) { z.burn -= dt; if (z.burn <= 0) z.vuln = 0; if (Math.random() < dt * 14) { const [bx, by] = this.zombieCenter(z); this.part('fire', bx + (Math.random() - 0.5) * 6 * this.px, by + (Math.random() - 0.3) * 10 * this.px, { vy: -24 * this.px, life: 0.3 + Math.random() * 0.2, s0: (3 * this.px) / 48, s1: (6 * this.px) / 48, rise: -8 * this.px }); } }
         if (z.p > 0.6 && Math.random() < dt * 0.15) sfx.groan();
       }
@@ -627,6 +843,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private tickShooters(dt: number) {
+    if (TD) { this.tdShooters(dt); return; }
     this.syncShooters();
     this.squadSynced = true;
     const px = this.px;
@@ -771,10 +988,11 @@ export class BattleScene extends Phaser.Scene {
   private broodSpawn(boss: Zombie, n: number, hpFrac: number, speed: number) {
     for (let i = 0; i < n; i++) {
       const c = this.makeZombie('crawler', boss.tier, 0, true);
-      c.lnHp = boss.lnHp - Math.log(C.bossHpMult) - Math.log(M.BOSSES[boss.bossKind!].hp) + Math.log(hpFrac);
+      if (boss.bossKind) c.lnHp = boss.lnHp - Math.log(C.bossHpMult) - Math.log(M.BOSSES[boss.bossKind].hp) + Math.log(hpFrac);
       c.p = Math.max(0, boss.p - 0.02 + (Math.random() - 0.5) * 0.06); c.l = Math.max(-1, Math.min(1, boss.l + (Math.random() - 0.5) * 1.4));
       c.speed = (M.strainById('crawler').speed * speed) / C.walkSec;
       if (boss.wave) { c.horde = true; c.wave = true; c.pay = ((boss.pay ?? 1) / BOSS_PAY) * hpFrac; c.leak = W.LEAK_DMG[0]; }
+      if (TD) { const hp = ztype('crawler').hp * (this.tdw.def?.hpMult ?? 1) * (boss.boss ? 3 : 1); this.tdStats(c, hp, ztype('crawler').cash, 1); c.speed = (ztype('crawler').speed * speed) / C.walkSec; }
       this.zombies.push(c);
     }
   }
@@ -831,7 +1049,7 @@ export class BattleScene extends Phaser.Scene {
     const sp = z.special ? M.specialById(z.special) : null;
     if (sp) {
       this.burst(x, y, sp.tint, 14);
-      this.floatText(`×${sp.dna} DNA`, x, y - 16 * this.px, true);
+      if (!TD) this.floatText(`×${sp.dna} DNA`, x, y - 16 * this.px, true);
       if (z.special === 'exploder') {
         // the blast hurts every zombie close by
         this.explode(x, y + 10 * this.px, 0.9);
@@ -846,6 +1064,7 @@ export class BattleScene extends Phaser.Scene {
       this.floatText('IT BURST!', x, y - 30 * this.px, true);
       this.broodSpawn(z, 10, 0.3, 1.7);
     }
+    if (TD) { this.tdKilled(z, x, y); return; }
     if (!z.horde && this.phase === 'stream' && !z.shredded) this.awaitStream = false;
     const vm = M.VARIETIES[z.variety].dna;
     // horde zombies pay DNA at YOUR tier, not the horde's (a tier-30 horde shouldn't hand a tier-10 player a fortune)
@@ -1336,7 +1555,7 @@ export class BattleScene extends Phaser.Scene {
   private drawFx() {
     const g = this.fx, px = this.px;
     g.clear();
-    this.drawRanges(g);
+    if (TD) this.tdDrawSlots(g); else this.drawRanges(g);
     if (this.phase === 'intro') {
       // horde warning: a pulsing red wash and scrolling hazard stripes at the top and bottom of the road
       const pulse = 0.5 + 0.5 * Math.sin(this.phaseT * Math.PI * 6);

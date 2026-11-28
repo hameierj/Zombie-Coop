@@ -1,0 +1,187 @@
+// Tower defense rules: zombie types with set health, difficulties, soldiers and their three upgrade paths.
+// Everything here is plain data (no rendering), so the co-op host can run the same rules later. See docs/td-design.md.
+import type { ClassId, ZombieId } from '../model.ts';
+
+// ---------- zombies ----------
+export interface ZType {
+  id: string; name: string; look: ZombieId;
+  hp: number; speed: number; cash: number; lives: number;
+  from: number;                    // first wave it can appear in
+  scale?: number;
+  /** When killed it bursts into this many crawlers. */
+  burst?: number;
+}
+export const ZTYPES: ZType[] = [
+  { id: 'shambler', name: 'Shambler', look: 'shambler', hp: 6, speed: 1, cash: 3, lives: 1, from: 1 },
+  { id: 'crawler', name: 'Crawler', look: 'crawler', hp: 4, speed: 0.75, cash: 3, lives: 1, from: 3, scale: 0.9 },
+  { id: 'runner', name: 'Runner', look: 'runner', hp: 5, speed: 1.8, cash: 6, lives: 1, from: 5 },
+  { id: 'office', name: 'Office Zombie', look: 'office', hp: 14, speed: 1, cash: 6, lives: 1, from: 8 },
+  { id: 'brute', name: 'Brute', look: 'brute', hp: 40, speed: 0.7, cash: 15, lives: 4, from: 12 },
+  { id: 'spitter', name: 'Spitter', look: 'spitter', hp: 20, speed: 1, cash: 12, lives: 2, from: 18 },
+  { id: 'farmer', name: 'Farmer', look: 'farmer', hp: 30, speed: 0.9, cash: 9, lives: 2, from: 22 },
+  { id: 'bloater', name: 'Bloater', look: 'bloater', hp: 90, speed: 0.55, cash: 24, lives: 8, from: 25, burst: 4 },
+  { id: 'courier', name: 'Courier', look: 'courier', hp: 18, speed: 2.1, cash: 9, lives: 2, from: 28 },
+  { id: 'bouncer', name: 'Bouncer', look: 'bouncer', hp: 120, speed: 0.8, cash: 30, lives: 6, from: 32 },
+  { id: 'labtech', name: 'Lab Tech', look: 'labtech', hp: 60, speed: 1, cash: 18, lives: 3, from: 36 },
+  { id: 'juggernaut', name: 'Juggernaut', look: 'juggernaut', hp: 400, speed: 0.5, cash: 75, lives: 15, from: 45 },
+  { id: 'athlete', name: 'Athlete', look: 'athlete', hp: 80, speed: 2.4, cash: 24, lives: 4, from: 50 },
+  { id: 'sumo', name: 'Sumo', look: 'sumo', hp: 700, speed: 0.5, cash: 120, lives: 20, from: 55 },
+  { id: 'plague', name: 'Plague Doctor', look: 'plague', hp: 250, speed: 0.9, cash: 54, lives: 10, from: 60 },
+  { id: 'abomination', name: 'Abomination', look: 'abomination', hp: 2000, speed: 0.4, cash: 270, lives: 40, from: 70 },
+];
+export const ztype = (id: string) => ZTYPES.find((z) => z.id === id)!;
+/** Armoured zombies (from wave 15): ×3 health; only armour-piercing hits do full damage, others a third. */
+export const ARMOUR = { from: 15, chance: 0.05, hp: 3, cash: 3, nonAp: 1 / 3 };
+/** Feral (from 30) and Alpha (from 50) zombies: tougher, richer, worth more lives. */
+export const FERAL = { from: 30, chance: 0.12, mult: 2.5 };
+export const ALPHA = { from: 50, chance: 0.06, mult: 6 };
+
+// ---------- difficulties ----------
+export type DiffId = 'easy' | 'medium' | 'hard' | 'harder' | 'hardest' | 'insane';
+export interface DiffDef { id: DiffId; name: string; waves: number; lives: number; price: number; hp: number; ready: boolean }
+export const DIFFS: DiffDef[] = [
+  { id: 'easy', name: 'Easy', waves: 40, lives: 200, price: 0.85, hp: 0.9, ready: true },
+  { id: 'medium', name: 'Medium', waves: 60, lives: 150, price: 1, hp: 1, ready: true },
+  { id: 'hard', name: 'Hard', waves: 80, lives: 100, price: 1.08, hp: 1.1, ready: false },
+  { id: 'harder', name: 'Harder', waves: 100, lives: 75, price: 1.15, hp: 1.2, ready: false },
+  { id: 'hardest', name: 'Hardest', waves: 120, lives: 50, price: 1.2, hp: 1.35, ready: false },
+  { id: 'insane', name: 'Insane', waves: 120, lives: 1, price: 1.2, hp: 1.35, ready: false },
+];
+export const diffDef = (id: DiffId) => DIFFS.find((d) => d.id === id)!;
+export const START_CASH = 650;
+/** Cash for clearing wave n. */
+export const waveBonus = (n: number) => 100 + n;
+/** Selling refunds this share of everything spent on a soldier. */
+export const SELL_BACK = 0.7;
+
+// ---------- soldiers ----------
+/** What an upgrade changes. Adds: dmg, range, targets, crit, splash. Multiplies: rate, dmgMul. Takes the max: slow, stun,
+ * burn, knock, mark. Sets: ap, evo (the gun art and shot style of one of the two ultimate weapons). */
+export interface Mods {
+  dmg?: number; dmgMul?: number; rate?: number; range?: number; targets?: number; crit?: number; critx?: number;
+  splash?: number; slow?: number; stun?: number; burn?: number; knock?: number; mark?: number; ap?: boolean; evo?: 0 | 1;
+  /** Boosts soldiers within AURA_SLOTS slots (this one included). */
+  aura?: { rate?: number; range?: number; dmg?: number };
+}
+export interface Tier { name: string; desc: string; cost: number; mods: Mods }
+export interface Path { name: string; tiers: [Tier, Tier, Tier, Tier, Tier] }
+export interface SoldierDef {
+  cls: ClassId; cost: number; dmg: number; rate: number; range: number; targets: number; crit: number;
+  splash?: number; knock?: number; ap?: boolean;
+  desc: string;
+  /** Not playable yet (its paths come in a later update). */
+  soon?: boolean;
+  paths?: [Path, Path, Path];
+}
+/** Soldiers within this many slots of an aura soldier get its boost. */
+export const AURA_SLOTS = 1.5;
+const t = (name: string, cost: number, desc: string, mods: Mods): Tier => ({ name, cost, desc, mods });
+
+export const SOLDIERS: SoldierDef[] = [
+  { cls: 'pistol', cost: 200, dmg: 2, rate: 1.6, range: 0.42, targets: 1, crit: 0.05, desc: 'Cheap, quick and reliable.',
+    paths: [
+      { name: 'Rapid', tiers: [
+        t('Hair Trigger', 150, 'Fires 40% faster.', { rate: 1.4 }),
+        t('Extended Mags', 300, 'Fires 40% faster again.', { rate: 1.4 }),
+        t('Akimbo', 750, 'A semi-auto pistol in each hand: twice the shots.', { rate: 2, evo: 1 }),
+        t('Machine Pistols', 2800, 'Two full-auto machine pistols. ×2.5 fire rate, +1 damage.', { rate: 2.5, dmg: 1, evo: 1 }),
+        t('Twin Auto Storm', 16000, 'Dual automatic machine pistols: a solid hose of lead. ×3 fire rate, +4 damage.', { rate: 3, dmg: 4, evo: 1 }),
+      ] },
+      { name: 'Heavy', tiers: [
+        t('Hollow Points', 150, '+2 damage per shot.', { dmg: 2 }),
+        t('Revolver', 400, 'Swaps to a revolver: +3 damage, punches through 1 more zombie, a bit slower.', { dmg: 3, targets: 1, rate: 0.75 }),
+        t('.357 Magnum', 1200, 'Big hits (+6) that shove zombies back.', { dmg: 6, knock: 0.01 }),
+        t('Desert Hawk .50', 4200, 'Huge single shots: +18 damage, pierces 2 more, ignores armour.', { dmg: 18, targets: 2, ap: true, evo: 0 }),
+        t('Hand Cannon', 20000, 'One shot, one hole through the whole line: +80 damage, pierces 4 more.', { dmg: 80, targets: 4, knock: 0.025, evo: 0 }),
+      ] },
+      { name: 'Tactical', tiers: [
+        t('Laser Sight', 120, '+8% range, +10% crit chance.', { range: 0.08, crit: 0.1 }),
+        t('AP Rounds', 300, 'Armour-piercing: full damage to armoured zombies.', { ap: true }),
+        t('Spotter', 1000, 'Calls targets: soldiers next to it get +8% range.', { aura: { range: 0.08 } }),
+        t('Marked Target', 3500, 'Hit zombies are marked: they take 25% more damage from everyone.', { mark: 0.25 }),
+        t('Quickdraw Legend', 15000, 'Soldiers next to it fire 40% faster; its own crits hit for ×4.', { aura: { rate: 1.4 }, crit: 0.25, critx: 2 }),
+      ] },
+    ] },
+  { cls: 'bow', cost: 320, dmg: 3, rate: 0.9, range: 0.75, targets: 2, crit: 0.15, desc: 'Long range; arrows pierce.',
+    paths: [
+      { name: 'Blast Bolts', tiers: [
+        t('Broadheads', 150, '+2 damage.', { dmg: 2 }),
+        t('Heavy Draw', 350, '+3 damage, +5% range.', { dmg: 3, range: 0.05 }),
+        t('Explosive Tips', 1100, 'Bolts explode, hitting zombies around the target.', { splash: 0.08, evo: 0 }),
+        t('Cluster Bolts', 4000, 'Bigger blasts, +8 damage.', { splash: 0.04, dmg: 8, evo: 0 }),
+        t('Blast Bolts', 19000, 'Every bolt is a bomb: +40 damage, a much bigger blast.', { dmg: 40, splash: 0.06, evo: 0 }),
+      ] },
+      { name: 'Repeater', tiers: [
+        t('Quick Nock', 150, 'Draws 30% faster.', { rate: 1.3 }),
+        t('Speed Loader', 350, 'Draws 30% faster again.', { rate: 1.3 }),
+        t('Repeater', 1100, 'A magazine-fed crossbow: ×2 fire rate, pierces 1 more.', { rate: 2, targets: 1, evo: 1 }),
+        t('Auto Crossbow', 3800, '×1.8 fire rate, pierces 1 more.', { rate: 1.8, targets: 1, evo: 1 }),
+        t('Bolt Storm', 18000, 'Bolts never stop: ×2.5 fire rate, +5 damage, pierces 3 more.', { rate: 2.5, dmg: 5, targets: 3, evo: 1 }),
+      ] },
+      { name: 'Trapper', tiers: [
+        t('Barbed Arrows', 150, 'Hits slow zombies by 20%.', { slow: 0.2 }),
+        t('Tracker', 300, '+8% range, +10% crit chance.', { range: 0.08, crit: 0.1 }),
+        t('Snare Bolts', 1000, 'Hits slow zombies by 45%.', { slow: 0.45 }),
+        t('Bear Traps', 3500, '15% chance to pin a zombie in place for a moment.', { stun: 0.15 }),
+        t('Apex Trapper', 15000, 'Slows by 60%, pins 30% of the time, +20 damage.', { slow: 0.6, stun: 0.3, dmg: 20 }),
+      ] },
+    ] },
+  { cls: 'shotgun', cost: 380, dmg: 2, rate: 1, range: 0.2, targets: 3, crit: 0.05, knock: 0.005, desc: 'Short range; hits a crowd.',
+    paths: [
+      { name: "Dragon's Breath", tiers: [
+        t('Incendiary Shells', 200, 'Sets zombies on fire (2 damage a second).', { burn: 2 }),
+        t('Hotter Loads', 450, 'Fire does 4 a second, +1 damage.', { burn: 4, dmg: 1 }),
+        t("Dragon's Breath", 1400, 'Fire does 8 a second and hits 1 more zombie; burning zombies take 20% more damage.', { burn: 8, targets: 1, mark: 0.2, evo: 0 }),
+        t('Inferno Shells', 4800, 'Fire does 20 a second.', { burn: 20, evo: 0 }),
+        t('Hellmouth', 22000, 'Fire does 80 a second and the blast hits 3 more zombies.', { burn: 80, targets: 3, evo: 0 }),
+      ] },
+      { name: 'Full Auto', tiers: [
+        t('Pump Action', 180, 'Fires 30% faster.', { rate: 1.3 }),
+        t('Drum Mag', 450, 'Fires 40% faster.', { rate: 1.4 }),
+        t('Full Auto', 1300, 'A drum-fed auto shotgun: ×2 fire rate.', { rate: 2, evo: 1 }),
+        t('Drum Fury', 4600, '×1.8 fire rate, +2 damage.', { rate: 1.8, dmg: 2, evo: 1 }),
+        t('Street Sweeper', 21000, '×2.5 fire rate, +6 damage, hits 2 more zombies.', { rate: 2.5, dmg: 6, targets: 2, evo: 1 }),
+      ] },
+      { name: 'Breacher', tiers: [
+        t('Slugs', 150, '+2 damage, a bigger shove.', { dmg: 2, knock: 0.01 }),
+        t('Wide Choke', 350, 'Hits 2 more zombies.', { targets: 2 }),
+        t('Breaching Rounds', 1100, 'Ignores armour; shoves zombies well back.', { ap: true, knock: 0.02 }),
+        t('Concussion', 3800, '20% chance to stun.', { stun: 0.2 }),
+        t('Door Kicker', 16000, 'Every blast hurls zombies back, stuns 40% of the time, +30 damage.', { knock: 0.045, stun: 0.4, dmg: 30 }),
+      ] },
+    ] },
+  { cls: 'rifle', cost: 500, dmg: 1, rate: 5, range: 0.6, targets: 1, crit: 0.08, desc: 'Fast fire at medium range.',
+    paths: [
+      { name: 'Battle Rifle', tiers: [
+        t('Bigger Rounds', 150, '+1 damage.', { dmg: 1 }),
+        t('Marksman Scope', 300, '+10% range.', { range: 0.1 }),
+        t('Battle Rifle', 1300, 'Big rounds: +5 damage, pierces 1 more, slower.', { dmg: 5, targets: 1, rate: 0.55, evo: 0 }),
+        t('DMR', 4400, '+12 damage, pierces 1 more, ignores armour.', { dmg: 12, targets: 1, ap: true, evo: 0 }),
+        t('Line Breaker', 20000, '+50 damage, pierces 4 more.', { dmg: 50, targets: 4, evo: 0 }),
+      ] },
+      { name: 'Cryo', tiers: [
+        t('Chilled Rounds', 200, 'Hits slow zombies by 15%.', { slow: 0.15 }),
+        t('Frost Mag', 450, 'Slows by 25%, fires 20% faster.', { slow: 0.25, rate: 1.2 }),
+        t('Cryo Rounds', 1400, 'Freezing rounds: slow by half.', { slow: 0.5, evo: 1 }),
+        t('Flash Freeze', 4400, '10% chance to freeze a zombie solid for a moment, +1 damage.', { stun: 0.1, dmg: 1, evo: 1 }),
+        t('Absolute Zero', 19000, 'Slows by 70%, freezes 25% of the time, +8 damage, ×1.5 fire rate.', { slow: 0.7, stun: 0.25, dmg: 8, rate: 1.5, evo: 1 }),
+      ] },
+      { name: 'Squad Leader', tiers: [
+        t('Quick Reload', 150, 'Fires 25% faster.', { rate: 1.25 }),
+        t('Comms', 350, 'Soldiers next to it get +6% range.', { aura: { range: 0.06 } }),
+        t('Squad Leader', 1200, 'Soldiers next to it fire 15% faster.', { aura: { rate: 1.15 } }),
+        t('Fire Discipline', 4000, 'Soldiers next to it get +1 damage.', { aura: { dmg: 1 } }),
+        t('Legendary Sergeant', 17000, 'Soldiers next to it fire 35% faster and get +3 damage.', { aura: { rate: 1.35, dmg: 3 } }),
+      ] },
+    ] },
+  // the rest arrive with their paths in the next update
+  { cls: 'sniper', cost: 550, dmg: 12, rate: 0.45, range: 1, targets: 1, crit: 0.3, ap: true, desc: 'Covers the whole road.', soon: true },
+  { cls: 'flamer', cost: 700, dmg: 1, rate: 8, range: 0.2, targets: 4, crit: 0, desc: 'Burns a crowd up close.', soon: true },
+  { cls: 'grenade', cost: 800, dmg: 8, rate: 0.7, range: 0.65, targets: 1, crit: 0.05, splash: 0.1, desc: 'Explosive splash.', soon: true },
+  { cls: 'mg', cost: 900, dmg: 1, rate: 12, range: 0.5, targets: 1, crit: 0.05, desc: 'A wall of lead.', soon: true },
+  { cls: 'drone', cost: 1000, dmg: 4, rate: 1.6, range: 0.9, targets: 1, crit: 0.15, desc: 'Drones reach anywhere.', soon: true },
+  { cls: 'rail', cost: 1200, dmg: 20, rate: 0.5, range: 0.8, targets: 4, crit: 0.25, ap: true, desc: 'A beam through a line.', soon: true },
+  { cls: 'mortar', cost: 1100, dmg: 14, rate: 0.35, range: 0.85, targets: 1, crit: 0.05, splash: 0.12, desc: 'Shells anywhere on the road.', soon: true },
+  { cls: 'tesla', cost: 1300, dmg: 6, rate: 1.6, range: 0.3, targets: 3, crit: 0.1, desc: 'Lightning that chains.', soon: true },
+];
+export const soldierDef = (c: ClassId) => SOLDIERS.find((s) => s.cls === c)!;
