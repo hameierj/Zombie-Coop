@@ -73,6 +73,30 @@ safety changes (below). `docs/game-spec.md` describes everything the idle game d
   player count. Keep the idle game's art, units, zombies and bosses where they fit.
 - Ask the owner before big design calls.
 
+## Tower defense (current game; design in `docs/td-design.md`)
+`TD = true` in `src/core/td/run.ts` turns the game into a path-upgrade tower defense. It replaces the wave-survival
+mode below (which stays in the code, unreachable, as do the idle systems).
+- **Rules** (no rendering, so a co-op host can run them):
+  - `src/core/td/data.ts`: zombie types with set HP/cash/lives, difficulties, soldiers and their 3×5 upgrade paths.
+  - `src/core/td/rules.ts`: stats from upgrades, the one-path-to-5/second-to-2 rule, prices, seeded wave lists,
+    boss HP.
+  - `src/core/td/run.ts`: the run (cash, lives, wave, placed soldiers). Saved under `zombie-coop-td-run`, with a
+    profile (best wave, medals) under `zombie-coop-td-profile`.
+- **Scene:** the `td*` methods in `BattleScene.ts` cover the wider rooftop with a 3×6 slot grid (tap → `td-slot`
+  event), spawning from `waveDef`, firing with each soldier's own stats and targeting, armour, burn, slow, stun,
+  marks, auras, cash on kill and lives on leak.
+- **UI:** `src/ui/td.ts`: the HUD (cash, lives, wave), the dock (Start wave, 1×/2× speed, soldier shop, selected
+  soldier's three paths, target, sell), the difficulty menu, and the lost/won cards. The idle tabs, rail and AUTO
+  menu are hidden by `body.td` CSS.
+- **Built so far (step 1):**
+  - Pistoleer, Hunter, Shotgunner and Rifleman with full paths; the other 8 show "Soon".
+  - Easy and Medium only.
+  - A boss every 10 waves (six boss kinds in rotation, with battleground changes).
+- **Balance:** `npx tsx tools/td-sim.ts [easy|medium]` (greedy bot; knobs BA/BB/BC wave budget, BM boss multiplier,
+  TB slack seconds). In the browser a simple bot cleared Medium wave 31 with 19 lives (it lost 120 to the wave-20 boss).
+- **Test handles:** `ztd` (the run: `ztd.s`, `place(cls, slot)`, `upgrade(id, path)`, `sell(id)`),
+  `zscene.tdStartWave()`, `zscene.tdInfo()`, `zscene.slotFeet(slot)`, `zgame.emit('td-slot', slot)`.
+
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
 and prestige code is still there but unreachable. Model and balance numbers: `src/core/waves.ts`.

@@ -14,6 +14,8 @@ import { currentSoundtrack, music, pauseAudio, unlockAudio } from './audio/sfx.t
 import { showTitle, titleUp } from './ui/title.ts';
 import { overlayUp } from './ui/unlocks.ts';
 import { coachUp, initTutorial } from './ui/tutorial.ts';
+import { initTD } from './ui/td.ts';
+import { run, TD } from './core/td/run.ts';
 
 const app = document.getElementById('app')!;
 const field = document.getElementById('field')!;
@@ -38,6 +40,7 @@ applyLayout();
 
 // ---------- save ----------
 game.load();   // no offline earnings: only active play counts
+run.load();    // a tower defense run in progress resumes at the start of its wave
 
 // ---------- Phaser ----------
 // The display font must be loaded before Phaser renders any text with it.
@@ -95,8 +98,9 @@ phaser.events.once(Phaser.Core.Events.READY, () => setTimeout(fitCanvas, 0));
 
 // ---------- UI ----------
 initUI();
+if (TD) initTD();
 showTitle();
-initTutorial();
+if (!TD) initTutorial();
 // music follows the battle: the horde track from the WARNING until the horde ends
 game.on((evt, data) => { if (evt === 'phase') music(data === 'intro' || data === 'horde' ? 'horde' : 'battle'); });
 
@@ -197,6 +201,7 @@ document.addEventListener('touchend', (e) => {
 // Debug handle for testing in the console.
 (window as unknown as { zgame: typeof game }).zgame = game;
 (window as unknown as { zscene: BattleScene }).zscene = scene;
+(window as unknown as { ztd: typeof run }).ztd = run;
 (window as unknown as { zsound: () => string }).zsound = currentSoundtrack;
 (window as unknown as { __TREE: string[] }).__TREE = TREE.map((n) => n.id);
 
