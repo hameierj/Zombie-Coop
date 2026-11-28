@@ -5,14 +5,14 @@
 import type { ClassId } from '../core/model.ts';
 import { game } from '../core/state.ts';
 import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting } from '../core/td/run.ts';
-import { DIFFS, MAPS, SOLDIERS, diffDef, soldierDef, type DiffId, type MapId } from '../core/td/data.ts';
+import { DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, price } from '../core/td/rules.ts';
 import { classIcon } from '../game/art.ts';
 import { titleUp } from './title.ts';
 import * as sfx from '../audio/sfx.ts';
 import { log } from '../core/log.ts';
 import { coop, myName, setMyName } from './coop.ts';
-import { xpForLevel } from '../core/td/run.ts';
+import { winKey, xpForLevel } from '../core/td/run.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
 
@@ -108,9 +108,16 @@ function onClick(e: Event) {
     case 'sell': if (u) { run.sell(u.id); sfx.buy(); } break;
     case 'close': sel = -1; pending = null; sfx.click(); break;
     case 'menu': showRunMenu(); break;
-    case 'diff': closeMenu(); run.start(arg as DiffId, pickedMap); sfx.startSting(); break;
-    case 'map': pickedMap = arg as MapId; sfx.click(); showSolo(); break;
-    case 'solo': showSolo(); break;
+    case 'solo': pick = { for: 'solo', map: pickedMap, diff: 'medium' }; showMapPick(); break;
+    case 'pick-map': pick.map = arg as MapId; pickedMap = pick.map; sfx.click(); showDiffPick(); break;
+    case 'pick-diff': pick.diff = arg as DiffId; sfx.click(); showModePick(); break;
+    case 'pick-back': if (arg === 'map') showMapPick(); else if (arg === 'diff') showDiffPick(); else if (pick.for === 'lobby') showLobby(); else renderHub(), closeMenu(); break;
+    case 'pick-mode': {
+      const mode = arg as ModeId, diff = modeDef(mode).sandbox ? pick.diff : pick.diff;
+      if (pick.for === 'lobby') { coop.setLobby({ map: pick.map, diff, mode }); showLobby(); break; }
+      closeMenu(); run.start(diff, pick.map, undefined, undefined, mode); sfx.startSting(); break;
+    }
+    case 'lobby-pick': pick = { for: 'lobby', map: coop.lobby.map, diff: coop.lobby.diff }; showMapPick(); break;
     case 'main': closeMenu(); renderHub(); break;
     case 'coop-menu': showCoopMenu(); break;
     case 'roster': showRoster(); break;
@@ -126,8 +133,6 @@ function onClick(e: Event) {
     case 'join': { const code = ($('#td-code') as HTMLInputElement | null)?.value.trim().toUpperCase() ?? ''; if (!/^[A-Z]{4}$/.test(code)) { coop.notice = 'Room codes are 4 letters.'; showJoin(); break; }
       menuKind = 'busy'; openMenu('<h2>Joining…</h2>'); coop.join(code).then(() => { if (coop.inRoom && !run.s) showLobby(); }).catch((e: Error) => { coop.notice = e.message; showMain(); }); break; }
     case 'rejoin': menuKind = 'busy'; openMenu(`<h2>Rejoining ${esc(arg)}…</h2>`); coop.join(arg).then(() => { if (coop.inRoom && !run.s) showLobby(); }).catch((e: Error) => { coop.notice = e.message; showMain(); }); break;
-    case 'lobby-map': coop.setLobby({ map: arg as MapId }); break;
-    case 'lobby-diff': coop.setLobby({ diff: arg as DiffId }); break;
     case 'begin': coop.begin(); sfx.startSting(); break;
     case 'leave': closeMenu(); coop.leave(); showMain(); break;
     case 'players': showPlayers(); break;
@@ -179,7 +184,8 @@ function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
 function shopHtml() {
   const hint = pending ? `Tap an empty rooftop slot to place the ${esc(name(pending))}` : sel >= 0 ? 'Pick a soldier for this slot' : run.s!.soldiers.length ? '' : 'Tap a rooftop slot, then a soldier (or a soldier, then a slot)';
   const cards = SOLDIERS.map((d) => {
-    const c = run.placeCost(d.cls), can = !d.soon && run.canAfford(c);
+    const c = run.placeCost(d.cls), banned = !run.allowed(d.cls), can = !d.soon && !banned && run.canAfford(c);
+    if (banned) return `<div class="td-cardw"><button class="td-card soon" disabled title="Not in ${esc(run.mode.name)}"><img class="px" src="${classIcon(d.cls)}" alt=""><b>${esc(name(d.cls))}</b><span>🚫 ${esc(run.mode.name)}</span></button></div>`;
     return `<div class="td-cardw"><button class="td-card ${d.soon ? 'soon' : can ? 'can' : ''} ${pending === d.cls ? 'on' : ''}" data-td="card" data-arg="${d.cls}" title="${esc(d.desc)}">
       <img class="px" src="${classIcon(d.cls)}" alt=""><b>${esc(name(d.cls))}</b><span>${d.soon ? `🔒 Level ${d.level}` : money(c)}</span></button><button class="td-info" data-td="info" data-arg="${d.cls}" aria-label="About the ${esc(name(d.cls))}">i</button></div>`;
   }).join('');
@@ -203,7 +209,7 @@ function soldierPanel(u: Placed) {
   const d = soldierDef(u.cls);
   const head = `<div class="td-uhead"><img class="px" src="${classIcon(u.cls)}" alt=""><div class="td-uname"><b>${esc(name(u.cls))} <button class="td-info in" data-td="info" data-arg="${u.cls}" aria-label="Upgrade paths">i</button></b><span>${u.kills.toLocaleString('en-US')} kills</span></div>
     <button class="td-chip" data-td="target" title="Who it shoots first">🎯 ${TARGET_NAME[u.target]}</button>
-    <button class="td-chip sell" data-td="sell">Sell ${money(run.sellValue(u))}</button><button class="td-x" data-td="close" aria-label="Close">✕</button></div>`;
+    ${run.mode.noSell ? '' : `<button class="td-chip sell" data-td="sell">Sell ${money(run.sellValue(u))}</button>`}<button class="td-x" data-td="close" aria-label="Close">✕</button></div>`;
   const rows = d.paths!.map((p, i) => {
     const tier = u.tiers[i], pips = [0, 1, 2, 3, 4].map((k) => `<i class="${k < tier ? 'on' : ''}"></i>`).join('');
     const rule = canUpgrade(u.tiers, i);
@@ -253,7 +259,7 @@ function renderHub() {
       <button class="hub-prof" data-td="name" aria-label="Your profile"><span class="hub-av">${esc(initials)}</span>
         <span class="hub-lv"><span class="hub-star"><b>${lv}</b></span><span class="hub-xp"><i style="width:${Math.min(100, ((xp - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%"></i><em>${(xp - lo).toLocaleString('en-US')}/${(hi - lo).toLocaleString('en-US')}</em></span></span>
         <b class="hub-name">${esc(nm)}</b></button>
-      <div class="hub-cur"><span>🏅 <b>${p.medals.length}</b></span><span>🌊 <b>${best}</b></span></div>
+      <div class="hub-cur"><span title="Bounty">💰 <b>${run.bounty.toLocaleString('en-US')}</b></span><span title="Medals">🏅 <b>${run.wins.length}</b></span><span title="Best wave">🌊 <b>${best}</b></span></div>
     </div>
     ${coop.notice ? `<p class="hub-notice">${esc(coop.notice)}</p>` : ''}
     <div class="hub-side l">${rb('', '⚙️', 'Settings', 'sm', '', 'settings')}${rb('records', '🏅', 'Records', 'sm')}${rb('jukebox', '🎵', 'Jukebox', 'sm')}${rb('help', '❓', 'How to play', 'sm')}</div>
@@ -336,10 +342,9 @@ function showLobby() {
   openMenu(`<h2>Room <span class="td-roomcode">${r.code}</span></h2>
     <p class="sub">Share the code: up to 4 players. Each gets their own section of the rooftop and their own cash; kill cash is split equally.</p>
     <div class="td-pls">${people || '<p class="sub">Connecting…</p>'}</div>
-    ${host ? `<h4>Map</h4><div class="td-maps">${MAPS.map((x) => `<button class="${l.map === x.id ? 'on' : ''}" data-td="lobby-map" data-arg="${x.id}" style="--mc:${x.color}"><b>${esc(x.name)}</b><span>${esc(x.desc)}</span></button>`).join('')}</div>
-      <h4>Difficulty</h4><div class="td-diffs">${DIFFS.map((x) => `<button class="td-diff ${l.diff === x.id ? 'on' : ''}" data-td="lobby-diff" data-arg="${x.id}"><b>${x.name}</b><span>${x.waves} waves · ${x.lives} lives</span></button>`).join('')}</div>
-      <div class="td-mbtns"><button class="btn td-big-btn co" data-td="begin">▶ Start with ${Math.min(4, ps.length)} player${ps.length === 1 ? '' : 's'}</button><button class="btn ghost" data-td="leave">Leave room</button></div>`
-    : `<p class="td-lobbyinfo">${esc(m.name)} · ${esc(d.name)}<br><span class="sub small">Waiting for the host to start…</span></p><div class="td-mbtns"><button class="btn ghost" data-td="leave">Leave room</button></div>`}`);
+    <div class="td-lobbypick" style="--mc:${m.color}"><div><b>${esc(m.name)}</b><span>${esc(d.name)} · ${esc(modeDef(l.mode).name)}</span></div>${host ? '<button class="td-chip" data-td="lobby-pick">Change</button>' : ''}</div>
+    ${host ? `<div class="td-mbtns"><button class="btn td-big-btn co" data-td="begin">▶ Start with ${Math.min(4, ps.length)} player${ps.length === 1 ? '' : 's'}</button><button class="btn ghost" data-td="leave">Leave room</button></div>`
+    : `<p class="td-lobbyinfo"><span class="sub small">Waiting for the host to start…</span></p><div class="td-mbtns"><button class="btn ghost" data-td="leave">Leave room</button></div>`}`);
 }
 /** Co-op in game: everyone's cash and status, gifts, and votes to remove a player. */
 function showPlayers() {
@@ -360,15 +365,43 @@ function showPlayers() {
   openMenu(`<h2>Players</h2><p class="sub">Room <b>${esc(s.room ?? '')}</b>. A player who drops out has 5 minutes to rejoin; after that their cash and soldiers are shared out at random. A majority vote can share them out sooner (no coming back), or kick a player and claim theirs.</p>
     <div class="td-prows">${rows}</div><div class="td-mbtns"><button class="btn" data-td="resume">Back to the fight</button></div>`);
 }
-function showSolo() {
-  const p = run.profile;
-  menuKind = 'solo'; menuReopen = showSolo;
-  openMenu(`<h2>Solo</h2>
-    <h4>Map</h4><div class="td-maps">${MAPS.map((m) => `<button class="${pickedMap === m.id ? 'on' : ''}" data-td="map" data-arg="${m.id}" style="--mc:${m.color}"><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></button>`).join('')}</div>
-    <h4>Difficulty</h4><p class="sub small">Survive to the final wave for a medal.</p>
-    <div class="td-diffs">${DIFFS.map((d) => `<button class="td-diff ${d.ready ? '' : 'soon'}" data-td="diff" data-arg="${d.id}" ${d.ready ? '' : 'disabled'}>
-      <b>${d.name}${p.medals.includes(d.id) ? ' 🏅' : ''}</b><span>${d.ready ? `${d.waves} waves · ${d.lives} lives` : 'Coming soon'}</span>${p.best[d.id] ? `<em>Best: wave ${p.best[d.id]}</em>` : ''}</button>`).join('')}</div>
-    <div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
+/** The play flow: map → difficulty → mode. For solo it starts a game; in a co-op lobby it sets the host's choice. */
+let pick: { for: 'solo' | 'lobby'; map: MapId; diff: DiffId } = { for: 'solo', map: 'tour', diff: 'medium' };
+const MEDAL_TAG: Record<DiffId, string> = { easy: 'E', medium: 'M', hard: 'H', harder: 'H+', hardest: 'H³', insane: '!' };
+const medalsOn = (map: MapId, d?: DiffId) => run.wins.filter((k) => { const [m, dd] = k.split(':'); return m === map && (!d || dd === d); });
+const partySide = () => pick.for === 'lobby' && coop.peers.length ? `<div class="td-party">${coop.peers.map((p, i) => `<div style="--pc:${PLAYER_COLORS[i] ?? '#888'}"><i></i><b>${esc(p.name)}</b></div>`).join('')}</div>` : '';
+function showMapPick() {
+  menuKind = 'pick';
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="pick-back" data-arg="${pick.for === 'lobby' ? 'lobby' : 'hub'}" aria-label="Back">↩</button><h2>Choose a map</h2></div>
+    <div class="td-mapgrid">${MAPS.map((m) => {
+      const won = new Set(medalsOn(m.id).map((k) => k.split(':')[1]));
+      return `<button class="td-mapcard ${pick.map === m.id ? 'on' : ''}" data-td="pick-map" data-arg="${m.id}" style="--mc:${m.color}"><span class="td-mapart"><i></i><i></i><i></i></span>
+        <b>${esc(m.name)}</b><span class="td-mapdesc">${esc(m.desc)}</span>
+        <span class="td-medals">${DIFFS.map((d) => `<i class="${won.has(d.id) ? `on m-${d.id}` : ''}" title="${d.name}">${MEDAL_TAG[d.id]}</i>`).join('')}</span></button>`;
+    }).join('')}</div>${partySide()}`);
+}
+function showDiffPick() {
+  menuKind = 'pick';
+  const m = MAPS.find((x) => x.id === pick.map)!;
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="pick-back" data-arg="map" aria-label="Back">↩</button><h2>${esc(m.name)}</h2></div>
+    <div class="td-diffcards">${DIFFS.map((d) => {
+      const won = medalsOn(pick.map, d.id).length, std = run.wins.includes(winKey(pick.map, d.id, 'standard'));
+      return `<button class="td-diffcard d-${d.id}" data-td="pick-diff" data-arg="${d.id}"><span class="td-dmedal ${std ? 'on' : ''}">🏅</span><b>${d.name}</b><span>${d.waves} waves · ${d.lives} lives</span>
+        <em>Reward 💰${DIFF_BOUNTY[d.id]}</em>${won ? `<small>${won}/${modesFor(d.id).length} medals</small>` : ''}</button>`;
+    }).join('')}</div>${partySide()}`);
+}
+function showModePick() {
+  menuKind = 'pick';
+  const d = diffDef(pick.diff), ladder = modesFor(pick.diff), sand = modeDef('sandbox');
+  const card = (md: ReturnType<typeof modeDef>) => {
+    const won = run.wins.includes(winKey(pick.map, pick.diff, md.id));
+    const reward = md.sandbox ? 'No rewards' : `Reward 💰${md.id === 'standard' ? DIFF_BOUNTY[pick.diff] : md.bounty}`;
+    return `<button class="td-modecard ${md.sandbox ? 'sand' : ''}" data-td="pick-mode" data-arg="${md.id}"><span class="td-mic">${md.icon}${won ? '<i>🏅</i>' : ''}</span><b>${esc(md.name)}</b><span>${esc(md.desc)}</span><em>${reward}</em></button>`;
+  };
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="pick-back" data-arg="diff" aria-label="Back">↩</button><h2>${d.name}</h2></div>
+    <p class="sub">${d.waves} waves, ${d.lives} lives${d.price !== 1 ? `, prices ×${d.price}` : ''}. Beat the final wave for a medal on ${esc(MAPS.find((x) => x.id === pick.map)!.name)}.</p>
+    <div class="td-ladder">${ladder.map(card).join('<span class="td-arrow">›</span>')}</div>
+    <div class="td-ladder sandrow">${card(sand)}</div>${partySide()}`);
 }
 /** Everything about one soldier type: what it does, its stats, all three paths tier by tier, and how it unlocks. */
 function showInfo(cls: ClassId) {
@@ -387,7 +420,7 @@ function showInfo(cls: ClassId) {
 function showRunMenu() {
   if (!run.s) return;
   menuKind = 'run'; menuReopen = showRunMenu;
-  openMenu(`<h2>${run.diff.name}</h2><p class="sub">${esc(MAPS.find((m) => m.id === (run.s!.map ?? 'tour'))!.name)} · wave ${run.s.wave} · ${run.s.lives} lives · ${money(run.myCash)}</p>
+  openMenu(`<h2>${run.diff.name}${run.mode.id !== "standard" ? ` · ${esc(run.mode.name)}` : ""}</h2><p class="sub">${esc(MAPS.find((m) => m.id === (run.s!.map ?? "tour"))!.name)} · wave ${run.s.wave} · ${run.s.lives} lives · ${money(run.myCash)}</p>
     <div class="td-mbtns"><button class="btn" data-td="resume">Resume</button>${run.coop ? `<button class="btn ghost" data-td="players">👥 Players</button>` : ''}${run.mirror ? '' : `<button class="btn ghost" data-td="restart">Restart</button>`}<button class="btn ghost danger" data-td="quit">${run.coop ? 'Leave game' : 'Quit to menu'}</button></div>
     ${jukebox()}`);
 }

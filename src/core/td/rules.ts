@@ -90,7 +90,7 @@ export const bossHp = (n: number) => BOSS_MULT * waveBudget(n);
 export const BOSS_MULT = env('BM', 1.2);
 export const SPAWN_SECONDS = (n: number) => Math.min(32, 8 + 0.4 * n);
 /** Wave n: zombie types that are out by then, weighted toward the newest; set by n alone. */
-export function waveDef(n: number, diff: DiffDef): WaveDef {
+export function waveDef(n: number, diff: DiffDef, mutations = false): WaveDef {
   const r = rng(n * 7919 + 13);
   // a difficulty's extra (or reduced) zombie health phases in over the first 40 waves; its prices apply from the start
   const climb = hpClimb(n) * (1 + (diff.hp - 1) * Math.min(1, n / 40));
@@ -113,9 +113,10 @@ export function waveDef(n: number, diff: DiffDef): WaveDef {
     if (twist === 1) z = [...pool].sort((a, b) => b.hp - a.hp)[r() < 0.6 ? 0 : 1] ?? z;
     const s: Spawn = { type: z.id, at: 0 };
     let hp = z.hp;
-    if (n >= ARMOUR.from && r() < ARMOUR.chance) { s.armour = true; hp *= ARMOUR.hp; }
+    if (n >= (mutations ? 6 : ARMOUR.from) && r() < ARMOUR.chance * (mutations ? 4 : 1)) { s.armour = true; hp *= ARMOUR.hp; }
     const v = r();
-    if (n >= ALPHA.from && v < ALPHA.chance) { s.variety = 2; hp *= ALPHA.mult; } else if (n >= FERAL.from && v < FERAL.chance + ALPHA.chance) { s.variety = 1; hp *= FERAL.mult; }
+    const am = mutations ? 3 : 1, from = mutations ? 0.4 : 1;
+    if (n >= ALPHA.from * from && v < ALPHA.chance * am) { s.variety = 2; hp *= ALPHA.mult; } else if (n >= FERAL.from * from && v < (FERAL.chance + ALPHA.chance) * am) { s.variety = 1; hp *= FERAL.mult; }
     list.push(s);
     budget -= hp;
   }

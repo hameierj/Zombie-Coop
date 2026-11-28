@@ -522,7 +522,7 @@ export class BattleScene extends Phaser.Scene {
   }
   /** Wave n, with zombie health scaled for the party size. */
   private tdDef(n: number) {
-    const def = waveDef(n, run.diff), m = run.hpMult;
+    const def = waveDef(n, run.diff, !!run.mode.mutations), m = run.hpMult;
     if (m !== 1) { def.hpMult *= m; if (def.boss) def.boss.hp *= m; }
     return def;
   }
@@ -534,7 +534,7 @@ export class BattleScene extends Phaser.Scene {
   private tdTick(dt: number) {
     // auto waves: the next one starts by itself after a short beat
     if (run.mirror) return;   // a co-op guest draws the host's game; it doesn't run its own
-    if (this.phase === 'break' && run.active && run.autoWave && this.phaseT >= AUTO_DELAY) this.tdStartWave();
+    if (this.phase === 'break' && run.active && (run.autoWave || run.mode.rush) && this.phaseT >= (run.mode.rush ? 0.15 : AUTO_DELAY)) this.tdStartWave();   // Rush Hour: no breaks
     if (this.phase !== 'wave' || !run.s) return;
     const w = this.tdw, def = w.def!;
     w.t += dt;

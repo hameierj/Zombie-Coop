@@ -8,7 +8,7 @@
 //    back), or vote to kick a connected player and claim their things.
 import { Room, lastRoom, newCode, MAX_PLAYERS } from '../core/td/net.ts';
 import { run, type RunSave } from '../core/td/run.ts';
-import type { DiffId, MapId } from '../core/td/data.ts';
+import type { DiffId, MapId, ModeId } from '../core/td/data.ts';
 import type { ClassId } from '../core/model.ts';
 import type { Snap } from '../game/BattleScene.ts';
 import { log } from '../core/log.ts';
@@ -20,7 +20,7 @@ const NAME_KEY = 'zombie-coop-name';
 export const myName = () => { try { return localStorage.getItem(NAME_KEY) || 'Player'; } catch { return 'Player'; } };
 export const setMyName = (n: string) => { try { localStorage.setItem(NAME_KEY, n.slice(0, 16)); } catch { /* ignore */ } };
 
-export interface Lobby { diff: DiffId; map: MapId; started: boolean }
+export interface Lobby { diff: DiffId; map: MapId; mode?: ModeId; started: boolean }
 export type VoteKind = 'kick' | 'split';
 /** Open votes, by "kind:target": who said yes, and how many are needed. */
 export type Votes = Record<string, { kind: VoteKind; target: string; yes: string[]; need: number }>;
@@ -108,7 +108,7 @@ class Coop {
   begin() {
     if (!this.isHost || !this.room) return;
     const ps = this.peers.slice(0, MAX_PLAYERS).map((p) => ({ id: p.id, name: p.name }));
-    run.start(this.lobby.diff, this.lobby.map, ps, this.room.code);
+    run.start(this.lobby.diff, this.lobby.map, ps, this.room.code, this.lobby.mode ?? 'standard');
     this.lobby = { ...this.lobby, started: true };
     this.room.send('lobby', this.lobby);
     this.sendState();
