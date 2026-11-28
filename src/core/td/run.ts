@@ -3,7 +3,7 @@
 // Solo is a one-player run. In co-op the host's copy is the real one: it applies everyone's actions and the others
 // mirror it (see net.ts and ui/coop.ts). Saved between waves so a reload resumes.
 import type { ClassId } from '../model.ts';
-import { DIFFS, START_CASH, diffDef, soldierDef, waveBonus, type DiffId, type MapId } from './data.ts';
+import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, waveBonus, type DiffId, type MapId, type ModeId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
 
@@ -36,14 +36,21 @@ export interface Player {
   out?: boolean;
 }
 export interface RunSave {
-  v: 2; diff: DiffId; map?: MapId; wave: number; lives: number; soldiers: Placed[]; players: Player[]; nextId: number; kills: number;
+  v: 2; diff: DiffId; map?: MapId; mode?: ModeId; wave: number; lives: number; soldiers: Placed[]; players: Player[]; nextId: number; kills: number;
   /** Set once the final wave is cleared; play can go on (Endless). */
   won?: boolean; over?: boolean; startedAt: number;
   /** Co-op: the room code. */
   room?: string;
 }
 interface RunSaveV1 { v: 1; cash: number; kills: number; soldiers: Omit<Placed, 'owner'>[] }
-export interface Profile { best: Partial<Record<DiffId, number>>; medals: DiffId[]; runs: number; kills: number; autoWave?: boolean; map?: MapId; xp?: number }
+export interface Profile {
+  best: Partial<Record<DiffId, number>>; medals: DiffId[]; runs: number; kills: number; autoWave?: boolean; map?: MapId; xp?: number;
+  /** Every win, as "map:difficulty:mode" (each is a medal). */
+  wins?: string[];
+  /** Bounty: paid for wins, spent later (knowledge respecs, cosmetics). */
+  bounty?: number;
+}
+export const winKey = (map: MapId, d: DiffId, m: ModeId) => `${map}:${d}:${m}`;
 /** XP for clearing wave n on a difficulty: harder difficulties pay more. Account levels come from total XP. */
 const XP_MULT: Record<DiffId, number> = { easy: 1, medium: 1.25, hard: 1.5, harder: 1.75, hardest: 2, insane: 2.5 };
 export const waveXp = (n: number, d: DiffId) => Math.round((10 + n) * XP_MULT[d]);
@@ -77,8 +84,13 @@ export class Run {
   get autoWave() { return !!this.profile.autoWave; }
   set autoWave(on: boolean) { this.profile.autoWave = on; this.save(); this.emit('change'); }
   /** Cash multiplier right now. */
-  get cashMult() { return this.autoWave ? 1 + AUTO_BONUS : 1; }
+  get cashMult() { return (this.autoWave ? 1 + AUTO_BONUS : 1) * (this.mode.cash ?? 1); }
   get diff() { return diffDef(this.s?.diff ?? 'medium'); }
+  get mode() { return modeDef(this.s?.mode); }
+  get wins() { return this.profile.wins ?? []; }
+  get bounty() { return this.profile.bounty ?? 0; }
+  /** Can this soldier be placed in the current mode? */
+  allowed(cls: ClassId) { const o = this.mode.only; return !o || o.includes(cls); }
   get active() { return !!this.s && !this.s.over; }
   get coop() { return !!this.s?.room; }
   /** Players still in the game (connected, or within their rejoin time). */
@@ -86,14 +98,14 @@ export class Run {
   player(id = this.me) { return this.s?.players.find((p) => p.id === id); }
   get myCash() { return this.player()?.cash ?? 0; }
   /** Zombie health multiplier for the party size. */
-  get hpMult() { return 1 + COOP_HP * Math.max(0, (this.s?.players.length ?? 1) - 1); }
+  get hpMult() { return (1 + COOP_HP * Math.max(0, (this.s?.players.length ?? 1) - 1)) * (this.mode.hp ?? 1); }
 
-  start(diff: DiffId, map: MapId = this.profile.map ?? 'tour', players: { id: string; name: string }[] = [{ id: this.me, name: 'You' }], room?: string) {
-    const d = diffDef(diff);
+  start(diff: DiffId, map: MapId = this.profile.map ?? 'tour', players: { id: string; name: string }[] = [{ id: this.me, name: 'You' }], room?: string, mode: ModeId = 'standard') {
+    const d = diffDef(diff), md = modeDef(mode);
     this.profile.map = map;
     this.mirror = false;
-    this.s = { v: 2, diff, map, wave: 1, lives: d.lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room,
-      players: players.map((p, i) => ({ id: p.id, name: p.name, cash: START_CASH, section: i, kills: 0 })) };
+    this.s = { v: 2, diff, map, mode, wave: 1, lives: md.lives ?? d.lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room,
+      players: players.map((p, i) => ({ id: p.id, name: p.name, cash: md.startCash ?? START_CASH, section: i, kills: 0 })) };
     this.profile.runs++;
     this.statsCache.clear();
     this.save();
@@ -108,7 +120,7 @@ export class Run {
    * its fractions and is shown rounded down. */
   gain(c: number) {
     const ps = this.inGame;
-    if (!ps.length) return;
+    if (!ps.length || this.mode.noIncome) return;
     const each = (c * this.cashMult) / ps.length;
     for (const p of ps) p.cash += each;
     this.emit('cash');
@@ -141,7 +153,16 @@ export class Run {
     s.wave = n + 1;
     this.record();
     const final = n === this.diff.waves && !s.won;
-    if (final) { s.won = true; if (!this.profile.medals.includes(s.diff)) this.profile.medals.push(s.diff); }
+    if (final) {
+      s.won = true;
+      const md = this.mode;
+      if (!md.sandbox) {
+        if (!this.profile.medals.includes(s.diff)) this.profile.medals.push(s.diff);
+        const k = winKey(s.map ?? 'tour', s.diff, md.id);
+        if (!this.wins.includes(k)) this.profile.wins = [...this.wins, k];
+        this.profile.bounty = this.bounty + (md.id === 'standard' ? DIFF_BOUNTY[s.diff] : md.bounty);
+      }
+    }
     this.save();
     this.emit('wave-cleared', n);
     if (final) this.emit('won');
@@ -150,8 +171,8 @@ export class Run {
   /** XP and the profile's level. */
   get xp() { return this.profile.xp ?? 0; }
   get level() { return levelOf(this.xp); }
-  private earnXp(n: number) { if (this.s) { this.profile.xp = this.xp + waveXp(n, this.s.diff); this.emit('xp'); } }
-  private record() { const s = this.s!; const done = s.wave - 1; if (done > (this.profile.best[s.diff] ?? 0)) this.profile.best[s.diff] = done; }
+  private earnXp(n: number) { if (this.s && !this.mode.sandbox) { this.profile.xp = this.xp + waveXp(n, this.s.diff); this.emit('xp'); } }
+  private record() { const s = this.s!; if (this.mode.sandbox) return; const done = s.wave - 1; if (done > (this.profile.best[s.diff] ?? 0)) this.profile.best[s.diff] = done; }
 
   // ---------- the rooftop ----------
   /** Whose section a slot is in (undefined for a leftover slot). */
@@ -165,7 +186,7 @@ export class Run {
   place(cls: ClassId, slot: number, by = this.me) {
     if (this.mirror) { this.forward?.('place', { cls, slot }); return null; }
     const s = this.s;
-    if (!s || s.over || soldierDef(cls).soon || slot < 0 || slot >= SLOTS || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
+    if (!s || s.over || soldierDef(cls).soon || !this.allowed(cls) || slot < 0 || slot >= SLOTS || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
     const c = this.placeCost(cls);
     if (!this.pay(c, by)) return null;
     const u: Placed = { id: s.nextId++, cls, slot, tiers: [0, 0, 0], spent: c, target: 'first', kills: 0, owner: by };
@@ -193,7 +214,7 @@ export class Run {
   sell(id: number, by = this.me) {
     if (this.mirror) { this.forward?.('sell', { id }); return; }
     const s = this.s, u = this.soldier(id), p = this.player(by);
-    if (!s || !u || !p || u.owner !== by) return;
+    if (!s || !u || !p || u.owner !== by || this.mode.noSell) return;
     p.cash += this.sellValue(u);
     s.soldiers = s.soldiers.filter((x) => x.id !== id);
     this.statsCache.clear();
@@ -263,7 +284,8 @@ export class Run {
   load() {
     try {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
-      if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: !!p.autoWave, map: p.map, xp: p.xp ?? 0 };
+      if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: !!p.autoWave, map: p.map, xp: p.xp ?? 0, bounty: p.bounty ?? 0,
+        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')) };
       const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as (RunSave | RunSaveV1) & { over?: boolean } | null;
       if (!r || r.over) return;
       let s = r as RunSave;

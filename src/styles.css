@@ -1885,3 +1885,62 @@ body.td #app.wide .td-cardw .td-card { width: 100%; }
   .hub-play span { width: 60px; height: 60px; font-size: 26px; border-width: 4px; } .hub-play b { font-size: 16px; }
   .hub-cur { flex-direction: row; }
 }
+/* ---------- play flow: map → difficulty → mode ---------- */
+#tdmodal .td-mcard:has(.td-pickhead) { width: min(980px, 100%); }
+.td-pickhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.td-pickhead h2 { flex: 1; margin: 0 40px 0 0 !important; }
+.td-back { width: 44px; height: 44px; border-radius: 12px; border: 2px solid #8ad0ff; background: linear-gradient(180deg, #3fa0e0, #1d6fb8); color: #fff; font-size: 22px; box-shadow: 0 3px 0 #0d3a66; flex: none; }
+.td-mapgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.td-mapcard { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 6px 8px; border-radius: 14px; border: 2px solid rgba(255,255,255,.12); background: #171d26; color: var(--text); text-align: left; overflow: hidden; }
+.td-mapcard.on { border-color: #ffd34d; }
+.td-mapart { position: relative; height: 70px; border-radius: 10px; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--mc) 55%, #10131a), #10131a); }
+.td-mapart i { position: absolute; left: 0; right: 0; height: 12px; background: rgba(0,0,0,.35); }
+.td-mapart i:nth-child(1) { top: 20%; } .td-mapart i:nth-child(2) { top: 48%; height: 2px; background: repeating-linear-gradient(90deg, #ffd34d 0 8px, transparent 8px 16px); } .td-mapart i:nth-child(3) { top: 70%; }
+.td-mapcard > b { font: 400 16px var(--display); }
+.td-mapdesc { font-size: 11px; color: var(--muted); }
+.td-medals { display: flex; gap: 3px; }
+.td-medals i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font: 700 9px Inter, system-ui, sans-serif; font-style: normal; background: #2a3442; color: #6b7684; }
+.td-medals i.on { background: radial-gradient(circle at 40% 35%, #ffe680, #d8a520); color: #5a3a00; }
+.td-diffcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.td-diffcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 14px 8px 10px; border-radius: 16px; border: 3px solid #e0b35a; color: #fff; text-align: center; box-shadow: 0 4px 0 #7a5418;
+  background: radial-gradient(circle at 50% 20%, #3f8a4a, #1d4a24); }
+.td-diffcard.d-medium { background: radial-gradient(circle at 50% 20%, #3f6fa8, #1d3559); }
+.td-diffcard.d-hard { background: radial-gradient(circle at 50% 20%, #a8453f, #5a1d1d); }
+.td-diffcard.d-harder { background: radial-gradient(circle at 50% 20%, #8a3fa8, #401d5a); }
+.td-diffcard.d-hardest { background: radial-gradient(circle at 50% 20%, #5a5a6a, #1d1d26); }
+.td-diffcard.d-insane { background: radial-gradient(circle at 50% 20%, #c0392b, #2a0a0a); }
+.td-diffcard b { font: 400 22px var(--display); text-shadow: 0 2px 0 #000; }
+.td-diffcard span { font-size: 12px; opacity: .85; }
+.td-diffcard em { font-style: normal; margin-top: 4px; padding: 3px 10px; border-radius: 8px; background: rgba(40,28,14,.85); border: 1px solid #c9a36a; font: 400 14px var(--display); color: #8ef0a6; }
+.td-diffcard small { font-size: 11px; color: #ffd34d; }
+.td-dmedal { position: absolute; top: 6px; left: 8px; font-size: 20px; filter: grayscale(1) opacity(.35); }
+.td-dmedal.on { filter: none; }
+.td-ladder { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
+.td-arrow { font: 400 28px var(--display); color: #5ab4ff; }
+.td-modecard { position: relative; width: 140px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 8px; border-radius: 14px; border: 2px solid rgba(255,255,255,.14); background: #1b2433; color: var(--text); text-align: center; }
+.td-modecard:hover { border-color: #ffd34d; }
+.td-mic { position: relative; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; background: radial-gradient(circle at 50% 35%, #4a6fb0, #233457 70%); border: 3px solid #e0b35a; }
+.td-mic i { position: absolute; top: -6px; right: -8px; font-style: normal; font-size: 18px; }
+.td-modecard b { font: 400 15px var(--display); }
+.td-modecard > span { font-size: 11px; color: var(--muted); line-height: 1.25; }
+.td-modecard em { font-style: normal; font: 400 13px var(--display); color: #8ef0a6; }
+.td-modecard.sand { width: auto; flex-direction: row; gap: 10px; text-align: left; max-width: 420px; }
+.td-ladder.sandrow { margin-top: 14px; }
+.td-party { position: fixed; right: calc(var(--sar) + 10px); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 61; }
+.td-party div { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: rgba(12,16,22,.9); border: 2px solid var(--pc); }
+.td-party i { width: 10px; height: 10px; border-radius: 50%; background: var(--pc); } .td-party b { font-size: 12px; }
+@media (max-width: 700px) { .td-party { position: static; transform: none; flex-direction: row; flex-wrap: wrap; justify-content: center; margin-top: 10px; } }
+.td-lobbypick { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 8px 0; border-radius: 12px; background: #171d26; border: 1px solid var(--line); border-left: 5px solid var(--mc); text-align: left; }
+.td-lobbypick div { flex: 1; } .td-lobbypick b { display: block; font: 400 17px var(--display); } .td-lobbypick span { font-size: 12.5px; color: var(--muted); }
+.td-medals i { width: auto; min-width: 18px; padding: 0 3px; border-radius: 9px; }
+.td-medals i.on.m-medium { background: radial-gradient(circle at 40% 35%, #9ad0ff, #2a7fd6); color: #0a2a4a; }
+.td-medals i.on.m-hard { background: radial-gradient(circle at 40% 35%, #ff9a8a, #c0392b); color: #3a0a0a; }
+.td-medals i.on.m-harder { background: radial-gradient(circle at 40% 35%, #d8a8ff, #8a3fa8); color: #2a0a3a; }
+.td-medals i.on.m-hardest { background: radial-gradient(circle at 40% 35%, #e8e8f0, #6a6a7a); color: #1a1a22; }
+.td-medals i.on.m-insane { background: radial-gradient(circle at 40% 35%, #ff6b5a, #5a0a0a); color: #fff; }
+@media (max-width: 560px) {
+  .td-ladder { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .td-arrow { display: none; }
+  .td-modecard { width: auto; }
+  .td-ladder.sandrow { grid-template-columns: 1fr; }
+}

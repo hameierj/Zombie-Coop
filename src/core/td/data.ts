@@ -51,6 +51,39 @@ export const MAPS: { id: MapId; name: string; desc: string; color: string }[] = 
   { id: 'scrapyard', name: 'The Scrapyard', desc: 'Rust and wrecks', color: '#c09070' },
 ];
 
+// ---------- modes ----------
+/** A mode changes the rules of a difficulty. Each (map, difficulty, mode) win is its own medal and pays Bounty. */
+export type ModeId = 'standard' | 'sidearms' | 'bunker' | 'heavy' | 'rush' | 'tech' | 'thick' | 'half' | 'mutations' | 'laststand' | 'sandbox';
+export interface ModeDef {
+  id: ModeId; name: string; icon: string; desc: string;
+  /** Difficulty whose ladder it's on (sandbox: any). */
+  diff: DiffId | 'any';
+  /** Only these soldiers can be placed. */
+  only?: ClassId[];
+  hp?: number; cash?: number; startCash?: number; noIncome?: boolean; lives?: number; noSell?: boolean; rush?: boolean; mutations?: boolean;
+  /** Sandbox: no medals, XP or Bounty. */
+  sandbox?: boolean;
+  bounty: number;
+}
+export const MODES: ModeDef[] = [
+  { id: 'standard', name: 'Standard', icon: '▶️', desc: 'The normal game.', diff: 'any', bounty: 0 },
+  { id: 'sidearms', name: 'Sidearms Only', icon: '🔫', desc: 'Only Pistoleers, Hunters, Shotgunners and Riflemen.', diff: 'easy', only: ['pistol', 'bow', 'shotgun', 'rifle'], bounty: 20 },
+  { id: 'bunker', name: 'Bunker Down', icon: '🧱', desc: 'Start with $20,000 each. No income at all: spend it wisely.', diff: 'easy', startCash: 20000, noIncome: true, bounty: 30 },
+  { id: 'heavy', name: 'Heavy Weapons Only', icon: '💣', desc: 'Only Snipers, Grenadiers, Machine Gunners, Railgunners and Mortars.', diff: 'medium', only: ['sniper', 'grenade', 'mg', 'rail', 'mortar'], bounty: 35 },
+  { id: 'rush', name: 'Rush Hour', icon: '⏱️', desc: 'No breaks: every wave rolls straight into the next.', diff: 'medium', rush: true, bounty: 45 },
+  { id: 'tech', name: 'Tech Only', icon: '⚡', desc: 'Only Pyros, Drone Operators, Teslas and Railgunners.', diff: 'hard', only: ['flamer', 'drone', 'tesla', 'rail'], bounty: 50 },
+  { id: 'thick', name: 'Thick Skulls', icon: '💀', desc: 'Every zombie has double health.', diff: 'hard', hp: 2, bounty: 55 },
+  { id: 'half', name: 'Half Cash', icon: '💸', desc: 'Everything pays half.', diff: 'hard', cash: 0.5, bounty: 60 },
+  { id: 'mutations', name: 'Mutations', icon: '🧬', desc: 'Remixed waves: armour, Ferals and Alphas everywhere.', diff: 'hard', mutations: true, bounty: 65 },
+  { id: 'laststand', name: 'Last Stand', icon: '🩸', desc: '1 life. No selling. No second chances.', diff: 'hard', lives: 1, noSell: true, bounty: 90 },
+  { id: 'sandbox', name: 'Sandbox', icon: '🧪', desc: 'Unlimited cash and lives to try any build. No medals.', diff: 'any', startCash: 1e9, lives: 99999, sandbox: true, bounty: 0 },
+];
+export const modeDef = (id: ModeId | undefined) => MODES.find((m) => m.id === (id ?? 'standard'))!;
+/** Bounty for a Standard win on each difficulty (modes have their own). */
+export const DIFF_BOUNTY: Record<DiffId, number> = { easy: 15, medium: 25, hard: 40, harder: 60, hardest: 80, insane: 120 };
+/** The modes on a difficulty's ladder (Standard first). */
+export const modesFor = (d: DiffId) => MODES.filter((m) => m.id === 'standard' || m.diff === d);
+
 // ---------- difficulties ----------
 export type DiffId = 'easy' | 'medium' | 'hard' | 'harder' | 'hardest' | 'insane';
 export interface DiffDef { id: DiffId; name: string; waves: number; lives: number; price: number; hp: number; ready: boolean }
