@@ -236,14 +236,14 @@ textarea.code { width: 100%; height: 110px; background: #0e100d; color: var(--te
 .grid2 > * { margin-bottom: 0 !important; min-width: 0; }
 @media (min-width: 720px) { .grid2 { grid-template-columns: 1fr 1fr; } }
 .tree-view { min-height: 240px; }
-/* toasts: bottom-right, just above the tab bar, compact, out of the way of the fight and the menus */
-#toasts { top: auto; left: auto; bottom: calc(var(--tabs-h) + 8px); right: calc(var(--sar) + 8px); max-width: min(280px, 72vw); align-items: flex-end; gap: 4px; }
+/* toasts: bottom-left, just above the tab bar, compact, out of the way of the fight and the menus */
+#toasts { top: auto; right: auto; bottom: calc(var(--tabs-h) + 8px); left: calc(var(--sal) + 8px); max-width: min(280px, 72vw); align-items: flex-start; gap: 4px; }
 #toasts .toast { padding: 5px 9px; gap: 8px; font-size: 12.5px; border-width: 1.5px; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
 #toasts .toast img { height: 22px; }
 #toasts .toast span { font-size: 11.5px; display: block; }
-#toasts .toast.out { transform: translateX(12px); }
+#toasts .toast.out { transform: translateX(-12px); }
 #toasts .toast { animation-name: tin-r; }
-@keyframes tin-r { from { opacity: 0; transform: translateX(12px); } }
+@keyframes tin-r { from { opacity: 0; transform: translateX(-12px); } }
 
 .h-main b { display: block; }
 #hud-sound { margin-left: 0; }
@@ -1594,3 +1594,13 @@ html, body, #app, #unlock, #coach, #title, #modal, #panel, #toasts { touch-actio
 .perk .pk-main span.pk-inf { display: inline; margin: 0; font: inherit; color: #ffd34d; font-weight: 800; }
 /* the hint card (#nudge) sits at the bottom too: toasts go above it while it's showing */
 body:has(#nudge.in) #toasts { bottom: calc(var(--tabs-h) + 12px + var(--nudge-h, 64px) + 8px); }
+/* AUTO header: tap to fold the switches away / bring them back */
+#autobuy button.ab-l { justify-content: center; gap: 5px; min-height: 28px; padding: 4px 8px; background: none; border: 0; color: #9aa3b0; font: 800 10px/1 Inter, system-ui, sans-serif; letter-spacing: .12em; }
+#autobuy .ab-l em { font-style: normal; letter-spacing: 0; color: #5ee38c; }
+#autobuy:not(.any) .ab-l em { color: #9aa3b0; }
+#autobuy .ab-l s { text-decoration: none; font-size: 11px; letter-spacing: 0; }
+#autobuy.folded { padding: 2px; }
+/* DNA counters: tap to switch between totals and per second */
+#hud-dna { cursor: pointer; border-radius: 10px; }
+#hud-dna:active { opacity: .7; }
+#hud-dna.rate b { color: #9ff0b9; }

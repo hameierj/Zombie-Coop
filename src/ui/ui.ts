@@ -180,7 +180,6 @@ export function initUI() {
   document.addEventListener('pointerup', release, { passive: true });
   document.addEventListener('pointercancel', release, { passive: true });
   game.on((evt, data) => {
-    if (evt === 'loot' && !menuOpen()) toastLoot(data as Loot, 'Found:');
     if (evt === 'horde-won') {
       // pause and show a card for each unlock, after the VICTORY banner has had a moment
       const d = data as { k: number; loot: Loot }, l = d.loot;
@@ -189,7 +188,6 @@ export function initUI() {
       showCards(hordeCards(d.k, reward), 1500);
     }
     if (evt === 'stuck') offerRollBack();
-    if (evt === 'horde-lost') notify('<b>The horde was too strong</b><span>Upgrade your units and try again.</span>', '#ff6b6b');
     // every evolution gets its full-screen scene (new colours get their card with the horde's; a unit's scene is already up)
     if (evt === 'release' && !M.COLOUR_HORDE[data as M.ZombieId]) { closeModal(); playEvolution({ kind: 'release', id: data as M.ZombieId }); }
     if (evt === 'zombie-ult') { closeModal(); playEvolution({ kind: 'zult', id: data as M.ZombieId }); }
@@ -233,8 +231,8 @@ export function initUI() {
   offerCrashReport();
   // Skip animations: cards and evolution scenes become notices
   const strip = (h: string) => h.split('<br>')[0].replace(/<[^>]+>/g, '');
-  setCardNotice((cards) => notify(`<b>${esc(cards[0].eyebrow)}${cards[0].title === 'Victory!' ? '' : `: ${esc(cards[0].title)}`}</b><span>${[strip(cards[0].body), ...cards.slice(1).map((c) => `${c.eyebrow}: ${c.title}`)].map(esc).join(' · ')}</span>`, cards[0].color, cards[0].icon, 6000));
-  setEvoNotice((title, sub, color, icon) => notify(`<b>${esc(title)}</b><span>${esc(sub)}</span>`, color, icon, 5000));
+  setCardNotice(() => {});   // skipped reward cards: no notice (toasts are gone)
+  setEvoNotice(() => {});
   window.setTimeout(() => void syncBoard(true), 4000);
   setInterval(() => { if (!titleUp() && !overlayUp() && !coachUp() && !document.hidden && game.autoBuyTick()) { soft(); } autoChip(); }, 1000);
   fpsMeter();
@@ -272,29 +270,15 @@ function tickNudge() {
   let key = '', html = '';
   if (!quiet) {
     const off = (k: string) => (nudgeOff.get(k) ?? 0) > performance.now();
-    let ult: M.ClassDef | undefined, zu: M.ZombieId | undefined;
-    const fresh = M.CLASSES.find((c) => game.classUnlocked(c.id) && game.unit(c.id).count === 0 && game.canHire(c.id) && !off(`hire-${c.id}`));
-    if (fresh) {
-      key = `hire-${fresh.id}`;
-      const col = M.strainById(fresh.primary).color;
-      html = `<div class="nd-card" style="--c:${col}"><img class="px nd-ic" src="${classIcon(fresh.id)}" alt="">
-        <div class="nd-t"><b>${esc(fresh.plural)}</b><span>Ready to hire</span></div>
-        <button class="btn nd-go" data-action="nudge-hire" data-cls="${fresh.id}">Hire ${cost(fresh.primary, game.hireCost(fresh.id))}</button>
-        <button class="nd-x" data-action="nudge-x" data-arg="${key}" aria-label="Dismiss">✕</button></div>`;
-    } else if ((zu = M.ZOMBIE_IDS.find((z) => game.canZombieUlt(z) && !off(`zult-${z}`)))) {
-      const st = M.strainById(zu);
-      key = `zult-${zu}`;
-      html = `<div class="nd-card ult" style="--c:${st.color}"><img class="px nd-ic" src="${zombieIcon(zu)}" alt="">
-        <div class="nd-t"><b>${esc(st.plural)}</b><span>Ultimate form ready</span></div>
-        <button class="btn nd-go" data-action="zombie-ult" data-strain="${zu}">Evolve ${cost(st.family, game.zombieUltCost(zu))}</button>
-        <button class="nd-x" data-action="nudge-x" data-arg="${key}" aria-label="Dismiss">✕</button></div>`;
-    } else if ((ult = M.CLASSES.find((c) => game.canEvolveUnit(c.id) && !off(`ult-${c.id}`)))) {
+    let ult: M.ClassDef | undefined;
+    // only two reminders: a unit type ready for its ultimate (while auto Ultimates isn't on) and a winnable horde (before War Drums)
+    if (!game.autoLive.ults && (ult = M.CLASSES.find((c) => game.canEvolveUnit(c.id) && !off(`ult-${c.id}`)))) {
       key = `ult-${ult.id}`;
       html = `<div class="nd-card ult" style="--c:#c88aff"><img class="px nd-ic" src="${classIcon(ult.id)}" alt="">
         <div class="nd-t"><b>${esc(ult.plural)}</b><span>Ultimate form ready</span></div>
         <button class="btn nd-go" data-action="ult-open" data-cls="${ult.id}">Evolve</button>
         <button class="nd-x" data-action="nudge-x" data-arg="${key}" aria-label="Dismiss">✕</button></div>`;
-    } else if (battlePhase === 'stream' && !game.autoHorde && game.hordeOdds() >= C.hordeWinOdds && !off(`horde-${game.nextHorde}`)) {
+    } else if (battlePhase === 'stream' && !game.fx.autoHorde && game.hordeOdds() >= C.hordeWinOdds && !off(`horde-${game.nextHorde}`)) {
       const h = M.hordeDef(game.nextHorde), bd = M.BOSSES[h.boss];
       key = `horde-${h.index}`;
       html = `<div class="nd-card horde" style="--c:#ff5a4a"><img class="px nd-ic" src="${zombieIcon(bd.look)}" alt="">
@@ -378,7 +362,10 @@ function act(d: ActionData): boolean {
     case 'rank-sort': rankSort = arg; try { localStorage.setItem('zombie-idle-rank-sort', arg); } catch { /* ignore */ } render(); void syncBoard(false, arg).then(() => { if (tab === 'ranks' && rankSort === arg) soft(); }); break;
     case 'rename': if (canRename()) { closeModal(); commanderScene(true); } break;
     case 'ult-pref': { const picks = (game.s.ultPicks ??= {}); if (arg === 'ask') delete picks[cls]; else picks[cls] = arg === '1' ? 1 : 0; game.save(); openSettingsKeep(); break; }
-    case 'auto-pref': { const k = arg as 'zombies' | 'units' | 'globals' | 'tree' | 'ults'; if (!game.autoOpen(k)) break; const cfg = game.autoCfg; cfg[k] = !cfg[k]; game.save(); autoChip(); if (!$('#modal').hidden) openSettings();
+    case 'dna-view': dnaRate = !dnaRate; try { localStorage.setItem(DNA_VIEW, dnaRate ? 'rate' : 'total'); } catch { /* ignore */ } refresh(); break;
+    case 'auto-fold': autoFolded = !autoFolded; try { localStorage.setItem(AUTO_FOLD, autoFolded ? '1' : '0'); } catch { /* ignore */ } autoChip(); break;
+    case 'auto-pref': { if (arg === 'hordes') { if (game.fx.autoHorde) { game.s.autoHordeOn = !game.s.autoHordeOn; game.save(); autoChip(); if (tab === 'hordes') soft(); if (!$('#modal').hidden) openSettings(); } break; }
+      const k = arg as 'zombies' | 'units' | 'globals' | 'tree' | 'ults'; if (!game.autoOpen(k)) break; const cfg = game.autoCfg; cfg[k] = !cfg[k]; game.save(); autoChip(); if (!$('#modal').hidden) openSettings();
       break; }
     case 'region': { const r = Number(arg); treeOpen = treeOpen === r ? -1 : r; render(); break; }
     case 'treeview': treeView = arg as 'global' | ClassId; if (treeView !== 'global') unitNode = 'dmg'; render(); break;
@@ -395,7 +382,7 @@ function act(d: ActionData): boolean {
     }
     case 'unlock-unit': game.hire(cls); break;
     case 'hire': for (let i = 0, t = -1; i < amtN() && t !== game.unit(cls).count; i++) { t = game.unit(cls).count; game.hire(cls); } break;
-    case 'allocate': { const had = game.s.alloc.length; game.allocate(arg); if (game.s.alloc.length > had) { const n = treeNode(arg); treeFresh = arg; toast(`<b>${esc(n.size === 'small' ? n.desc : n.name)}</b><span>${esc(n.size === 'small' ? REGIONS[n.region].name : n.desc)}</span>`, REGIONS[n.region].color);
+    case 'allocate': { const had = game.s.alloc.length; game.allocate(arg); if (game.s.alloc.length > had) { const n = treeNode(arg); treeFresh = arg;
       if (regionComplete(game.s.alloc, n.region)) { const r = REGIONS[n.region], m = MASTERY[n.region]; showCards([{ eyebrow: `${r.name} mastered`, title: m.name, color: '#ffd34d', icon: vialIcon(r.dna), body: `All 10 passives taken. Mastery perk: <b>${esc(m.desc)}</b>.` }]); } } break; }
     case 'horde': game.startHorde(); tab = null; render(); break;
     case 'nudge-hire': game.hire(cls); tickNudge(); break;
@@ -407,9 +394,8 @@ function act(d: ActionData): boolean {
     case 'pick': { const d = M.perkById(arg as M.PerkId), lv = M.plv(game.s.prestige, d.id) + (picks[d.id] ?? 0); if (!M.perkMaxed(d, lv) && pickPoints() >= M.perkCost(d, lv)) picks[d.id] = (picks[d.id] ?? 0) + 1; openPicker(); break; }
     case 'pick-undo': picks = {}; openPicker(); break;
     case 'pick-minus': { const n = picks[arg as M.PerkId] ?? 0; if (n > 1) picks[arg as M.PerkId] = n - 1; else delete picks[arg as M.PerkId]; openPicker(); break; }
-    case 'prestige-yes': { const gain = game.prestigeGain, n = Object.values(picks).reduce((a, b) => a + (b ?? 0), 0); slotWrite('backup', game.exportSave()); closeModal(); game.prestige(picks); picks = {}; tab = null; render();
-      toast(`<b>Prestige! Run ${game.s.prestige.runs + 1}</b><span>+${gain} point${gain === 1 ? '' : 's'}${n ? ` · ${n} perk level${n === 1 ? '' : 's'} taken` : ''}${game.s.prestige.points ? ` · ${game.s.prestige.points} saved for later` : ''}</span>`, '#ffd34d'); break; }
-    case 'toggle': game.s.autoHordeOn = !game.s.autoHordeOn; render(); break;
+    case 'prestige-yes': { const gain = game.prestigeGain, n = Object.values(picks).reduce((a, b) => a + (b ?? 0), 0); slotWrite('backup', game.exportSave()); closeModal(); game.prestige(picks); picks = {}; tab = null; render(); break; }
+    case 'toggle': game.s.autoHordeOn = !game.s.autoHordeOn; render(); autoChip(); break;
     case 'settings': openSettings(); break;
     case 'modal-close': closeModal(); break;
     case 'ult-open': openUlt(cls); break;
@@ -428,7 +414,7 @@ function act(d: ActionData): boolean {
     case 'import-slot': { const c = pendingImport; if (!c) break;
       const sum = slotSummary(arg);
       if (sum && !confirm(`${slotName(arg)} already has a save. Replace it?`)) break;
-      if (slotWrite(arg, c)) toast(`<b>Saved into ${slotName(arg)}</b><span>Load it from Settings whenever you like</span>`, '#5ee38c'); openSettings(); break; }
+      slotWrite(arg, c); openSettings(); break; }
     case 'import': importSave(); break;
     case 'report': openReport(); break;
     case 'report-crash': openReport(true); break;
@@ -464,14 +450,36 @@ function act(d: ActionData): boolean {
 
 
 // ---------- HUD (refreshed in place) ----------
+// Tapping the DNA counters switches them between your balance and what you're earning per second (measured: lifetime DNA
+// earned over the last ~10 s, so combos, horde income and sales all count). Remembered on the device.
+const DNA_VIEW = 'zombie-idle-dna-view';
+let dnaRate = (() => { try { return localStorage.getItem(DNA_VIEW) === 'rate'; } catch { return false; } })();
+const dnaSamples: { t: number; e: Partial<Record<StrainId, number>> }[] = [];
+function lnRate(c: StrainId) {
+  const now = dnaSamples[dnaSamples.length - 1], then = dnaSamples[0];
+  if (!now || !then || now.t - then.t < 1.5) return -Infinity;
+  const a = now.e[c] ?? -Infinity, b = then.e[c] ?? -Infinity;
+  if (!(a > b)) return -Infinity;
+  return a + Math.log1p(-Math.exp(b - a)) - Math.log(now.t - then.t);   // ln((e^a − e^b) / dt)
+}
 function refresh() {
+  const t = performance.now() / 1000;
+  if (!document.hidden && !overlayUp()) {   // paused time doesn't count against the rate
+    dnaSamples.push({ t, e: { ...(game.s.earnedDna ?? {}) } });
+    while (dnaSamples.length > 2 && t - dnaSamples[0].t > 10) dnaSamples.shift();
+  } else dnaSamples.length = 0;
   const cols = game.shownColours;
   const hud = $('#hud-dna');
   if (hud.dataset.cols !== cols.join(',')) {
     hud.dataset.cols = cols.join(',');
     hud.innerHTML = cols.map((c) => `<span class="dna" data-dna="${c}" title="${M.strainById(c).dna} DNA">${vial(c)}<b>0</b></span>`).join('');
   }
-  for (const el of hud.querySelectorAll<HTMLElement>('[data-dna]')) el.querySelector('b')!.textContent = fmtLn(game.dna(el.dataset.dna as StrainId));
+  hud.classList.toggle('rate', dnaRate);
+  hud.title = dnaRate ? 'DNA earned per second (tap for your totals)' : 'Your DNA (tap for DNA per second)';
+  for (const el of hud.querySelectorAll<HTMLElement>('[data-dna]')) {
+    const c = el.dataset.dna as StrainId, r = lnRate(c);
+    el.querySelector('b')!.textContent = dnaRate ? (r > -Infinity ? `+${fmtLn(r)}/s` : '+0/s') : fmtLn(game.dna(c));
+  }
   const k = game.keepUp();
   const pill = $('#hud-keep');
   pill.hidden = !showKeep();
@@ -786,7 +794,7 @@ function forceEvolutions() {
   for (const c of M.CLASSES) if (game.canEvolveUnit(c.id)) {
     const pick = game.s.ultPicks?.[c.id];
     if (game.autoLive.ults && pick !== undefined) {   // Ultimates switch: straight into the remembered weapon
-      if (game.evolveUnit(c.id, pick)) { const d = M.ULTS[c.id][pick]; notify(`<b>${esc(c.plural)}: ${esc(d.name)}</b><span>Auto-evolved into the ${esc(d.gun)} · ×${C.ultDps} DPS</span>`, d.color, gunIcon(c.id, pick), 4000); }
+      if (game.evolveUnit(c.id, pick)) { const d = M.ULTS[c.id][pick]; }
       return;
     }
     closeModal(); playEvolution({ kind: 'unit', cls: c.id }); return;
@@ -958,21 +966,32 @@ function openPrestige() {
       <button class="btn danger sm" data-action="prestige-go" ${game.canPrestige ? '' : 'disabled'}>Prestige</button></div></div>`);
 }
 /** Lifetime kill counters (kept through prestige). */
-/** The auto-buy switches on the map (shown once Horde 10 is beaten): Zombies, Troops, Globals and Tree, each on its own. */
+/** The AUTO menu on the map. Hordes (War Drums) sits on top as soon as you own War Drums (from the tree early on, or free
+ * every run from Horde 30); the auto-buy switches follow as they unlock (Zombies 10, Tree 13, Globals 16, Troops 20,
+ * Ultimates 25). Tapping the AUTO header folds the switches away (remembered on the device). */
 const AUTO_ORDER = ['zombies', 'tree', 'globals', 'units', 'ults'] as const;
+const AUTO_NAMES: Record<string, string> = { hordes: 'Hordes', zombies: 'Zombies', units: 'Troops', globals: 'Globals', tree: 'Tree', ults: 'Ultimates' };
+const AUTO_FOLD = 'zombie-idle-auto-folded';
+let autoFolded = (() => { try { return localStorage.getItem(AUTO_FOLD) !== '0'; } catch { return true; } })();   // folded unless opened
 function autoChip() {
   const el = document.getElementById('autobuy');
   if (!el) return;
-  const show = game.autoUnlocked && !tab;
+  const drums = game.fx.autoHorde;
+  const show = (game.autoUnlocked || drums) && !tab;
   el.hidden = !show;
   if (!show) return;
   const a = game.autoCfg;
-  // switches appear one by one as they unlock (Zombies 10, Tree 13, Globals 16, Troops 20)
-  const open = AUTO_ORDER.filter((k) => game.autoOpen(k)), sig = open.join(',');
+  const keys: string[] = [...(drums ? ['hordes'] : []), ...(game.autoUnlocked ? AUTO_ORDER.filter((k) => game.autoOpen(k)) : [])];
+  const isOn = (k: string) => (k === 'hordes' ? !!game.s.autoHordeOn : !!a[k as 'zombies']);
+  const sig = keys.join(',') + (autoFolded ? '|f' : '');
   if (el.dataset.sig !== sig) { el.innerHTML = ''; el.dataset.sig = sig; }
-  if (!el.firstElementChild) el.innerHTML = `<span class="ab-l">AUTO</span>${open.map((k) => `<button data-action="auto-pref" data-arg="${k}" aria-pressed="false"><i></i>${{ zombies: 'Zombies', units: 'Troops', globals: 'Globals', tree: 'Tree', ults: 'Ultimates' }[k]}</button>`).join('')}`;
-  for (const b of el.querySelectorAll<HTMLElement>('button')) { const on = !!a[b.dataset.arg as 'zombies' | 'units' | 'globals' | 'tree' | 'ults']; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
-  el.classList.toggle('any', game.autoAny);
+  if (!el.firstElementChild) el.innerHTML = `<button class="ab-l" data-action="auto-fold" aria-expanded="${!autoFolded}">AUTO <em></em><s>${autoFolded ? '▸' : '▾'}</s></button>`
+    + (autoFolded ? '' : keys.map((k) => `<button class="ab-sw" data-action="auto-pref" data-arg="${k}" aria-pressed="false"><i></i>${AUTO_NAMES[k]}</button>`).join(''));
+  for (const b of el.querySelectorAll<HTMLElement>('.ab-sw')) { const on = isOn(b.dataset.arg!); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  const n = keys.filter(isOn).length;
+  el.querySelector('.ab-l em')!.textContent = `${n}/${keys.length}`;
+  el.classList.toggle('any', n > 0);
+  el.classList.toggle('folded', autoFolded);
 }
 function killsHtml() {
   return `<div class="kills"><div><b>${fmtInt(game.s.kills)}</b><span>zombies killed</span></div><div><b>${fmtInt(game.s.headshots ?? 0)}</b><span>headshots</span></div><div><b>${fmtInt(game.s.hordes)}</b><span>hordes beaten</span></div><div><b>${fmtInt(game.s.bestCombo ?? 0)}</b><span>best combo</span></div></div>`;
@@ -1016,7 +1035,6 @@ let overrunHintAt = 0;
 function offerRollBack() {
   if (performance.now() < overrunHintAt) return;
   overrunHintAt = performance.now() + 120000;
-  notify('<b>Overrun!</b><span>Zombies are piling up at the shredder, which pays only a little DNA. Upgrade your squad.</span>', '#ff6767');
 }
 function openSettings() {
   const snd = sfx.soundPrefs();
@@ -1041,6 +1059,7 @@ function openSettings() {
       ${pl.renamed ? '' : '<button class="btn small" data-action="rename">Change name</button>'}</div></section>` : ''; })()}
     <section class="set-sec"><h4>Auto-buy</h4>${game.autoUnlocked ? `
       <p class="sub small">Also on the map: the AUTO switches in the top-left corner.</p>
+      ${game.fx.autoHorde ? sw('auto-pref', 'Hordes', 'War Drums: starts the next horde by itself when your squad should win', !!game.s.autoHordeOn).replace('data-action="auto-pref"', 'data-action="auto-pref" data-arg="hordes"') : ''}
       ${AUTO_ORDER.map((k) => !game.autoOpen(k) ? `<div class="trow static locked"><div><b>${{ zombies: 'Zombies', units: 'Troops', globals: 'Global upgrades', tree: 'Passive tree', ults: 'Ultimates' }[k]}</b><span>🔒 Unlocks when you beat Horde ${Game.AUTO_AT[k]}</span></div></div>` : sw('auto-pref', { zombies: 'Zombies', units: 'Troops', globals: 'Global upgrades', tree: 'Passive tree', ults: 'Ultimates' }[k], { ults: `Evolves a unit type into the weapon you chose for it last time, no menu. A type you’ve never evolved still asks once.${Object.keys(game.s.ultPicks ?? {}).length ? ` Remembered: ${Object.entries(game.s.ultPicks ?? {}).map(([c, e]) => M.ULTS[c as ClassId][e as 0 | 1].name).join(', ')}.` : ''}`, tree: 'Passives in every open region, in the tree’s own order, cheapest colour first', zombies: 'DNA tiers, spawn levels, evolutions and ultimate forms. Holds your squad’s keep-up at ×1: whenever it’s easier than that, zombies come first. On its own (every other switch off) it has no limit', units: 'Hires and every upgrade (you still choose ultimate forms yourself)', globals: 'The five colour upgrades and Scavenger' }[k], !!game.autoCfg[k]).replace('data-action="auto-pref"', `data-action="auto-pref" data-arg="${k}"`)).join('')}${weaponChoicesHtml()}`
       : `<p class="sub small">🔒 Beat Horde ${Game.AUTO_HORDE} to unlock auto-buy for free.</p>`}
     </section>
@@ -1114,7 +1133,6 @@ function playSlot(id: string) {
   const from = activeSlot();
   if (!parkCurrent()) return;
   game.importSave(sl.code); setActive(id); closeModal(); tab = null; render();
-  toast(`<b>Playing ${slotName(id)}</b><span>${from ? `Your other game is kept in ${slotName(from)}` : 'Your other game is kept in Backup'}</span>`, '#5ee38c');
 }
 /** "New game": straight into an empty slot; a slot with a game in it asks twice first. */
 function newGame(id?: string) {
@@ -1144,7 +1162,6 @@ function startNewGame(id: string) {
   if (a && old) slotWrite('backup', old.code);   // the replaced game is the safety copy (an unslotted current game takes Backup instead)
   if (!parkCurrent()) return;
   closeModal(); game.hardReset(); setActive(id); slotWrite(id, game.exportSave()); tab = null; render(); showTitle();
-  toast(`<b>New game in ${slotName(id)}</b><span>${a ? `Your other game is kept in ${slotName(a)}` : 'Your other game is kept in Backup'}</span>`, '#5ee38c');
 }
 /** Best horde / highest tier records came after prestige did: fill them in once from every saved copy on this device
  * (slots and Backup, which holds the game from just before your last prestige). */
@@ -1223,7 +1240,6 @@ function loadCode(code: string, from: string) {
     slotWrite('backup', game.exportSave());
     game.importSave(code);
     closeModal();
-    toast(`<b>Loaded ${esc(from)}</b><span>Your previous game is in Backup</span>`, '#5ee38c');
   } catch { toast('<b>That save could not be loaded</b><span>The code is invalid</span>', '#ff6767'); }
 }
 function slotAction(kind: string, id: string) {
@@ -1269,11 +1285,7 @@ function importSave() {
   ta.addEventListener('input', check);
   ta.focus();
 }
-/** Something the game did on its own (loot, auto-sells, zombies evolving or joining, overrun): not shown while a menu
- * is open, so it never covers the leaderboard or the upgrade lists. Toasts confirming a tap always show. */
-const menuOpen = () => !!tab || !$('#modal').hidden;
-function notify(html: string, color: string, icon?: string, ms?: number) { if (!menuOpen()) toast(html, color, icon, ms); }
-// Toasts stack in the bottom-right corner, just above the tab bar (newest at the bottom), out of the way of the fight.
+// Toasts are only for errors and Settings feedback now (a report sent or copied); bottom-left, above the tab bar.
 function toast(html: string, color: string, icon?: string, ms = 3200) {
   const box = $('#toasts');
   const el = document.createElement('div');
@@ -1284,10 +1296,4 @@ function toast(html: string, color: string, icon?: string, ms = 3200) {
   while (box.children.length > 3) box.firstElementChild!.remove();
   setTimeout(() => el.classList.add('out'), ms);
   setTimeout(() => el.remove(), ms + 500);
-}
-function toastLoot(l: Loot, title: string) {
-  if (l.alsoSold && !l.sold) toast(`<b>Upgrade kept</b><span>Sold ${l.alsoSold} older item${l.alsoSold > 1 ? 's' : ''} it replaced</span>`, '#6fdc7a');
-  if (l.sold) { toast(`<b>Auto-sold ${esc(l.type === 'gun' ? gunName(l.gun) : gearName(l.gear))}</b><span>+${fmtLn(l.sold.ln)} ${M.strainById(l.sold.colour).dna} DNA</span>`, M.strainById(l.sold.colour).color); return; }
-  if (l.type === 'gun') toast(`<b>${title} ${esc(gunName(l.gun))}</b><span>Tier ${fmtInt(l.gun.ilvl)} · for ${M.classById(l.gun.cls).plural}</span>`, RARITY_COLOR[l.gun.rarity], crateIcon(l.gun.rarity));
-  else toast(`<b>${title} ${esc(gearName(l.gear))}</b><span>${esc(gearDesc(l.gear))}</span>`, RARITY_COLOR[l.gear.rarity], crateIcon(l.gear.rarity));
 }
