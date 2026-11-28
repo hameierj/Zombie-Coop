@@ -46,6 +46,11 @@ safety changes (below). `docs/game-spec.md` describes everything the idle game d
    must not submit.
 4. Commits/PRs: no AI model names in commit messages, PR text or code comments.
 
+## Standing permission (owner, 2026-11-28)
+The owner wants every finished change **committed, pushed and merged to `main` without asking** (open a PR from the
+working branch, merge it, then check the deploy). `.claude/settings.json` allows `git add/commit/push` and creating and
+merging pull requests.
+
 ## Deploying
 - GitHub Actions (`.github/workflows/deploy.yml`) builds and publishes to GitHub Pages on every push to `main`.
   Expected URL: https://hameierj.github.io/Zombie-Coop/ (needs Settings → Pages → Source: **GitHub Actions** once).
