@@ -6,7 +6,7 @@ import '@fontsource/saira-condensed/800.css';
 document.fonts?.load?.('800 20px "Saira Condensed"').catch(() => {});
 import './styles.css';
 import { BattleScene, setFxLevel } from './game/BattleScene.ts';
-import { fpsStable } from './core/prefs.ts';
+import { graphics } from './core/prefs.ts';
 import { game } from './core/state.ts';
 import { TREE } from './core/tree.ts';
 import { initUI } from './ui/ui.ts';
@@ -132,6 +132,8 @@ game.on((evt, data) => {
 // With FPS Stability on (Settings), the aim is the screen's own full rate (60, or 120 on ProMotion screens): effects and
 // resolution step down together along LADDER whenever frames dip below ~92% of it for 3 s, and step back up after ~15 s
 // of running at full rate, so it settles on the most detail the phone can hold at full speed.
+/** The fixed presets: [effects level, resolution step]. */
+const GFX_FIXED: Record<string, [number, number]> = { high: [0, 0], medium: [1, 2], low: [3, 4] };
 const LADDER: [fx: number, dpr: number][] = [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [3, 2], [3, 3], [3, 4]];
 let rung = 0;
 
@@ -142,7 +144,7 @@ function applyRung(r: number) {
   if (want !== dprStep) { dprStep = want; fitCanvas(); }
 }
 {
-  let last = performance.now(), acc = 0, frames = 0, slowFor = 0, fastFor = 0, changed = 0, lowLogged = 0, wasStable = fpsStable();
+  let last = performance.now(), acc = 0, frames = 0, slowFor = 0, fastFor = 0, changed = 0, lowLogged = 0, wasMode = '';
   let peak = 60;   // the screen's refresh rate, learned from the best seconds seen
   const loop = (now: number) => {
     const dt = now - last; last = now;
@@ -150,10 +152,11 @@ function applyRung(r: number) {
     if (acc >= 1000) {
       const fps = (frames * 1000) / acc; acc = 0; frames = 0;
       if (fps > peak * 1.15) peak = fps > 100 ? 120 : fps > 75 ? 90 : 60;
-      const stable = fpsStable();
-      if (stable !== wasStable) {   // switched in Settings: start from full detail (on) or hand back to the plain rule (off)
-        wasStable = stable; slowFor = fastFor = 0; changed = now;
-        if (stable) applyRung(0); else { rung = 0; setFxLevel(0); dprStep = 0; fitCanvas(); }
+      const mode = graphics(), stable = mode === 'auto';
+      if (mode !== wasMode) {   // picked in Settings (or first run): Auto starts from full detail; the fixed presets are set once
+        wasMode = mode; slowFor = fastFor = 0; changed = now; rung = 0;
+        if (stable) applyRung(0);
+        else { setFxLevel(GFX_FIXED[mode][0]); dprStep = GFX_FIXED[mode][1]; fitCanvas(); }
       }
       const live = field.getBoundingClientRect().width > 2 && !document.querySelector('#app.menu-open');
       if (live && stable) {
@@ -162,7 +165,7 @@ function applyRung(r: number) {
         fastFor = fps >= peak * 0.95 ? fastFor + 1 : Math.max(0, fastFor - 3);   // a stray slow second only sets it back a little
         if (slowFor >= 3 && rung < LADDER.length - 1 && now - changed > 3000) { applyRung(rung + 1); changed = now; slowFor = 0; log('perf', `stability: ${fps.toFixed(0)}/${peak} fps → effects ${LADDER[rung][0]}, resolution ${DPR_STEPS[dprStep]}×`); }
         else if (fastFor >= 15 && rung > 0 && now - changed > 15000) { applyRung(rung - 1); changed = now; fastFor = 0; log('perf', `stability: back up to effects ${LADDER[rung][0]}, resolution ${DPR_STEPS[dprStep]}×`); }
-      } else if (live) {
+      } else if (live && mode === 'high') {   // High keeps the old safety net: resolution only, and only below 45 FPS
         slowFor = fps < 45 ? slowFor + 1 : 0;
         fastFor = fps >= 55 ? fastFor + 1 : 0;
         if (slowFor >= 4 && dprStep < 2 && now - changed > 8000) { dprStep++; changed = now; slowFor = 0; fitCanvas(); log('perf', `slow (${fps.toFixed(0)} fps): resolution down to ${DPR_STEPS[dprStep]}×`); }

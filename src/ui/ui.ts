@@ -8,7 +8,7 @@ import { coachUp } from './tutorial.ts';
 import { canRename, commanderScene, getPlayer, leaderboardHtml, leaderboardPageHtml, maybeCommanderScene, maybeSoundtrackScene, checkRecords, partyDone, recordsPending, resetRecords, sendReport, syncBoard, syncRecords, takeRecords } from './leader.ts';
 import { celebrate } from './party.ts';
 import { titleUp } from './title.ts';
-import { showRanges, setShowRanges, showFps, setShowFps, skipAnims, setSkipAnims, fpsStable, setFpsStable } from '../core/prefs';
+import { showRanges, setShowRanges, showFps, setShowFps, skipAnims, setSkipAnims, graphics, setGraphics, type Graphics } from '../core/prefs';
 import { getFxLevel } from '../game/BattleScene.ts';
 import * as M from '../core/model.ts';
 import type { ClassId, Gear, Gun, StrainId, Unit, UnitNodeId } from '../core/model.ts';
@@ -251,7 +251,7 @@ function fpsMeter() {
     if (now - t0 >= 500) {
       const f = (frames * 1000) / (now - t0);
       el!.className = f >= 50 ? 'good' : f >= 30 ? 'warn' : 'bad';
-      const fx = fpsStable() ? getFxLevel() : 0;
+      const fx = graphics() === 'auto' ? getFxLevel() : 0;
       el!.innerHTML = `<b>${Math.round(f)}</b> FPS <span>· ${worst.toFixed(0)} ms max${fx ? ` · effects −${fx}` : ''}</span>`;
       t0 = now; frames = 0; worst = 0;
     }
@@ -430,7 +430,7 @@ function act(d: ActionData): boolean {
     case 'ranges-pref': setShowRanges(!showRanges()); openSettings(); break;
     case 'keep-pref': setShowKeep(!showKeep()); openSettings(); render(); break;
     case 'fps-pref': setShowFps(!showFps()); fpsMeter(); openSettings(); break;
-    case 'stable-pref': setFpsStable(!fpsStable()); openSettings(); break;
+    case 'gfx-pref': setGraphics(arg as Graphics); openSettings(); break;
     case 'skip-pref': setSkipAnims(!skipAnims()); openSettings(); break;
   }
   // sound feedback: purchases make a "buy" sound if DNA was actually spent
@@ -1050,7 +1050,10 @@ function openSettings() {
           : '<p class="sub small">🔒 More soundtracks are out there. Keep beating hordes.</p>'; })()}
       ${sw('ranges-pref', 'Range lines', 'How far each unit type can shoot', showRanges())}
       ${sw('keep-pref', 'Difficulty meters', 'Keep-up meter, upgrade hints and horde odds', showKeep())}
-      ${sw('stable-pref', 'FPS Stability', 'Keeps the game at your screen’s full frame rate by trimming effects (particles, lights, gore, screen shake) and resolution when it starts to slow, and brings them back when there’s room. Looks only: damage and DNA are unchanged', fpsStable())}
+      ${(() => { const g = graphics(), opts: [Graphics, string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
+        const what: Record<Graphics, string> = { auto: 'Holds your screen’s full frame rate: trims effects and resolution when it starts to slow, and brings them back when there’s room.', high: 'Every effect at full resolution.', medium: 'Fewer particles, lights and damage numbers; slightly lower resolution.', low: 'Minimal effects, no screen shake or glow lighting, lowest resolution. Smoothest on older phones.' };
+        return `<div class="trow static gfx-row"><div><b>Graphics</b><span>${what[g]} Looks only: damage and DNA are the same on every setting.</span></div></div>
+      <div class="seg gfx-seg">${opts.map(([k, l]) => `<button class="${k === g ? 'on' : ''}" data-action="gfx-pref" data-arg="${k}" aria-pressed="${k === g}">${l}</button>`).join('')}</div>`; })()}
       ${sw('fps-pref', 'FPS counter', 'Frames per second and the slowest frame, over the battlefield', showFps())}
       ${sw('skip-pref', 'Skip animations', 'No evolution cutscenes, horde reward cards or battleground fades: a short notice instead. You still choose each ultimate weapon', skipAnims())}
     </section>

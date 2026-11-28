@@ -1604,3 +1604,5 @@ body:has(#nudge.in) #toasts { bottom: calc(var(--tabs-h) + 12px + var(--nudge-h,
 #hud-dna { cursor: pointer; border-radius: 10px; }
 #hud-dna:active { opacity: .7; }
 #hud-dna.rate b { color: #9ff0b9; }
+/* Graphics preset (Settings) */
+.seg.gfx-seg { grid-template-columns: repeat(4, 1fr); margin: 2px 0 10px; }

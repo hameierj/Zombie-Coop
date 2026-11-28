@@ -18,8 +18,17 @@ let skip: boolean = (() => { try { return localStorage.getItem(SKIP_PREF) === '1
 export const skipAnims = () => skip;
 export function setSkipAnims(on: boolean) { skip = on; try { localStorage.setItem(SKIP_PREF, on ? '1' : '0'); } catch { /* storage blocked */ } }
 
-const STABLE_PREF = 'zombie-idle-fps-stable';
-let stable: boolean = (() => { try { return localStorage.getItem(STABLE_PREF) === '1'; } catch { return false; } })();
-/** FPS Stability: trim battlefield effects (and resolution) step by step to hold the screen's full frame rate. Off by default. */
-export const fpsStable = () => stable;
-export function setFpsStable(on: boolean) { stable = on; try { localStorage.setItem(STABLE_PREF, on ? '1' : '0'); } catch { /* storage blocked */ } }
+const GFX_PREF = 'zombie-idle-graphics';
+export type Graphics = 'auto' | 'high' | 'medium' | 'low';
+/** Graphics preset. Auto: trims effects and resolution as needed to hold the screen's full frame rate. High: every effect
+ * (resolution only drops if the phone really struggles). Medium: fewer effects, 1.5× resolution. Low: minimal effects,
+ * 1× resolution. Older versions' "FPS Stability" switch maps on → Auto, off → High. */
+let gfx: Graphics = (() => {
+  try {
+    const v = localStorage.getItem(GFX_PREF);
+    if (v === 'auto' || v === 'high' || v === 'medium' || v === 'low') return v;
+    return localStorage.getItem('zombie-idle-fps-stable') === '1' ? 'auto' : 'high';
+  } catch { return 'high'; }
+})();
+export const graphics = () => gfx;
+export function setGraphics(g: Graphics) { gfx = g; try { localStorage.setItem(GFX_PREF, g); } catch { /* storage blocked */ } }
