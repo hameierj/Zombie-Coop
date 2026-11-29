@@ -40,15 +40,23 @@ export const ALPHA = { from: 50, chance: 0.06, mult: 6 };
 // ---------- maps ----------
 /** A map is one of the battlegrounds; Tour moves to the next boss's battleground after every boss (the default). */
 export type MapId = 'tour' | 'street' | 'chem' | 'swamp' | 'badlands' | 'hive' | 'neon' | 'scrapyard';
-export const MAPS: { id: MapId; name: string; desc: string; color: string }[] = [
-  { id: 'tour', name: 'City Tour', desc: 'A new battleground after every boss', color: '#ffd34d' },
-  { id: 'street', name: 'Main Street', desc: 'Dusk on the high street', color: '#8f96b4' },
-  { id: 'chem', name: 'Chem Works', desc: 'Toxic puddles everywhere', color: '#7ddc5a' },
-  { id: 'swamp', name: 'The Swamp', desc: 'Mud and murk', color: '#8fa088' },
-  { id: 'badlands', name: 'Badlands Quarry', desc: 'Sand and stone', color: '#d8b080' },
-  { id: 'hive', name: 'The Hive', desc: 'Purple goo', color: '#b77bff' },
-  { id: 'neon', name: 'Neon District', desc: 'Signs that never sleep', color: '#ff7ae0' },
-  { id: 'scrapyard', name: 'The Scrapyard', desc: 'Rust and wrecks', color: '#c09070' },
+export const MAPS: { id: MapId; name: string; desc: string; color: string; blurb: string; tags: string[] }[] = [
+  { id: 'tour', name: 'City Tour', desc: 'A new battleground after every boss', color: '#ffd34d', tags: ['Changes every 10 waves', 'All 7 battlegrounds'],
+    blurb: 'Hold one rooftop while the fight drags you across the whole city. Every boss you beat moves the battle to a new part of town, so you see every battleground in one game.' },
+  { id: 'street', name: 'Main Street', desc: 'Dusk on the high street', color: '#8f96b4', tags: ['Classic', 'Dusk'],
+    blurb: 'Shop fronts, a bus stop and abandoned cars under a purple dusk sky. The place it all started: a long straight road and nowhere to hide.' },
+  { id: 'chem', name: 'Chem Works', desc: 'Toxic puddles everywhere', color: '#7ddc5a', tags: ['Industrial', 'Toxic green'],
+    blurb: 'A chemical plant leaking glowing green sludge across the road. Spitters and Bloaters feel right at home here.' },
+  { id: 'swamp', name: 'The Swamp', desc: 'Mud and murk', color: '#8fa088', tags: ['Bayou', 'Foggy'],
+    blurb: 'A flooded backroad through the bayou: mud, reeds and murky water. The dead come up out of the muck one slow step at a time.' },
+  { id: 'badlands', name: 'Badlands Quarry', desc: 'Sand and stone', color: '#d8b080', tags: ['Desert', 'Heat haze'],
+    blurb: 'A sun-baked quarry road between stone cliffs, dust everywhere. Brutes and Runners pour out of the dig sites.' },
+  { id: 'hive', name: 'The Hive', desc: 'Purple goo', color: '#b77bff', tags: ['Infested', 'Purple goo'],
+    blurb: 'The streets where the infection nests, coated in pulsing purple goo. If anything is breeding them, it\'s here.' },
+  { id: 'neon', name: 'Neon District', desc: 'Signs that never sleep', color: '#ff7ae0', tags: ['Nightlife', 'Neon'],
+    blurb: 'The nightclub strip, still lit up after the end of the world. The music never stopped, and neither did the crowd.' },
+  { id: 'scrapyard', name: 'The Scrapyard', desc: 'Rust and wrecks', color: '#c09070', tags: ['Junkyard', 'Rust'],
+    blurb: 'Rusted cars, tyre stacks and scrap metal piled high on both sides of the road. Loud, ugly and full of things that used to be people.' },
 ];
 
 // ---------- modes ----------
@@ -60,7 +68,7 @@ export interface ModeDef {
   diff: DiffId | 'any';
   /** Only these soldiers can be placed. */
   only?: ClassId[];
-  hp?: number; cash?: number; startCash?: number; noIncome?: boolean; lives?: number; noSell?: boolean; rush?: boolean; mutations?: boolean;
+  hp?: number; cash?: number; startCash?: number; noIncome?: boolean; lives?: number; noSell?: boolean; noGadgets?: boolean; rush?: boolean; mutations?: boolean;
   /** Sandbox: no medals, XP or Bounty. */
   sandbox?: boolean;
   bounty: number;
@@ -429,3 +437,23 @@ export const CATEGORIES: { id: string; name: string; color: string; cls: ClassId
 ];
 /** Soldier XP to unlock tiers 3, 4 and 5 of a path (tiers 1–2 are always open), scaled up for pricier soldiers. */
 export const unlockXp = (c: ClassId, tier: number) => Math.round([0, 0, 400, 1500, 6000][tier] * Math.max(1, (soldierDef(c).cost / 300) ** 0.4) / 10) * 10;
+
+// ---------- street gadgets (the Gadgets tab) ----------
+export type GadgetId = 'wire' | 'mine' | 'oil' | 'light' | 'sandbag';
+export interface GadgetDef {
+  id: GadgetId; name: string; icon: string; desc: string; cost: number; level: number;
+  /** Reach on the road: along it (fraction of the road) and across it (lanes run −1…1). */
+  rp: number; rl: number;
+  /** How many one player can have on the street at once. */
+  max: number;
+}
+export const GADGETS: GadgetDef[] = [
+  { id: 'wire', name: 'Barbed Wire', icon: '🪢', desc: 'Slows zombies by 40% and cuts them as they push through. Wears out after 40 zombies.', cost: 150, level: 1, rp: 0.035, rl: 0.3, max: 4 },
+  { id: 'mine', name: 'Landmine', icon: '💣', desc: 'One big blast when a zombie steps on it. Bigger every wave.', cost: 100, level: 2, rp: 0.03, rl: 0.12, max: 6 },
+  { id: 'oil', name: 'Oil Slick', icon: '🛢️', desc: 'Slows by 30%. Anything burning that walks in sets it alight: a fire strip for 6 seconds, ready again 8 seconds later.', cost: 120, level: 3, rp: 0.06, rl: 0.22, max: 3 },
+  { id: 'light', name: 'Floodlight', icon: '🔦', desc: 'Zombies in its light take 20% more damage from everyone.', cost: 300, level: 5, rp: 0.12, rl: 0.4, max: 2 },
+  { id: 'sandbag', name: 'Sandbag Wall', icon: '🧱', desc: 'Soaks up the first 5 leaks of every wave (not bosses) instead of your lives.', cost: 400, level: 7, rp: 0.03, rl: 1, max: 1 },
+];
+export const gadgetDef = (id: GadgetId) => GADGETS.find((g) => g.id === id)!;
+/** Wire wears out after this many zombies; sandbags soak this many leaks a wave. */
+export const WIRE_USES = 40, SANDBAG_LEAKS = 5;

@@ -8,7 +8,9 @@ import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting } from 
 import { CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl } from '../game/art.ts';
-import type { Mods } from '../core/td/data.ts';
+import { mapPreview } from '../game/mapart.ts';
+import type { Mods, GadgetId } from '../core/td/data.ts';
+import { GADGETS as GADGET_DEFS, gadgetDef } from '../core/td/data.ts';
 import { titleUp } from './title.ts';
 import * as sfx from '../audio/sfx.ts';
 import { log } from '../core/log.ts';
@@ -23,7 +25,7 @@ import { fpsMeter } from './ui.ts';
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
-type Scene = { tdSel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number } };
+type Scene = { tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number } };
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const TARGET_NAME: Record<Targeting, string> = { first: 'First', last: 'Last', strong: 'Strong', close: 'Close', 'all-first': 'All · First', 'all-last': 'All · Last', 'all-strong': 'All · Strong', 'all-close': 'All · Close' };
 const TARGET_DESC: Record<Targeting, string> = { first: 'The one furthest along the road', last: 'The one furthest back', strong: 'The one with the most health', close: 'The one nearest this soldier',
@@ -34,6 +36,9 @@ let targetPick = false;
 /** The selected rooftop slot (-1: none) and the soldier picked in the shop before a slot (null: none). */
 let sel = -1;
 let pending: ClassId | null = null;
+/** A gadget picked in the Gadgets tab, waiting for a tap on the road; and the gadget selected on the road. */
+let gPending: GadgetId | null = null;
+let gsel = -1;
 let dockSig = '';
 /** A finger is down on the dock (or just lifted, waiting for its click): don't redraw it under the finger. */
 let pressing = false, pressUntil = 0;
@@ -73,7 +78,7 @@ export function initTD() {
   document.addEventListener('pointerdown', hold, { passive: true, capture: true });
   document.addEventListener('pointerup', release, { passive: true, capture: true });
   document.addEventListener('pointercancel', release, { passive: true, capture: true });
-  game.on((evt, data) => { if (evt === 'td-slot') tapSlot(data as number); });
+  game.on((evt, data) => { if (evt === 'td-slot') { gPending = null; gsel = -1; tapSlot(data as number); } else if (evt === 'td-road') tapRoad(data as { p: number; l: number }); });
   coop.init();
   coop.onChange(() => {
     if (!coop.inRoom && !run.s) { if (menuKind === 'lobby' || menuKind === 'players') closeMenu(); renderHub(); return; }   // left, kicked or turned away: back to the hub (with the reason)
@@ -84,7 +89,7 @@ export function initTD() {
     if (evt === 'start') closeMenu();
     if (evt === 'lost') window.setTimeout(showLost, 2400);
     if (evt === 'won') window.setTimeout(showWon, 1600);
-    if (evt === 'sell' || evt === 'start' || evt === 'quit') { sel = -1; pending = null; targetPick = false; }
+    if (evt === 'sell' || evt === 'start' || evt === 'quit') { sel = -1; pending = null; targetPick = false; } if (evt === 'start' || evt === 'quit') { gPending = null; gsel = -1; }
     dockSig = '';
   });
   window.setInterval(tick, 150);
@@ -94,6 +99,23 @@ export function initTD() {
 }
 
 // ---------- taps ----------
+/** A tap on the street: place the picked gadget there, or select (or let go of) a gadget. */
+function tapRoad(r: { p: number; l: number }) {
+  if (!run.active || menuUp) return;
+  sel = -1; pending = null; targetPick = false;
+  if (gPending) {
+    const k = gPending;
+    if (run.gadgetCount(k) >= gadgetDef(k).max) { flashNote(`You can have ${gadgetDef(k).max} ${gadgetDef(k).name}${gadgetDef(k).max === 1 ? '' : 's'} out at once`); sfx.denied(); }
+    else if (!run.canAfford(run.gadgetCost(k))) { flashNote('Not enough cash'); sfx.denied(); }
+    else { run.placeGadget(k, r.p, r.l); sfx.buy(); if (!run.canAfford(run.gadgetCost(k)) || run.gadgetCount(k) + 1 >= gadgetDef(k).max) gPending = null; }
+  } else {
+    let best = -1, bd = Infinity;
+    for (const g of run.gadgets) { const d = gadgetDef(g.kind), v = ((g.p - r.p) / Math.max(0.05, d.rp)) ** 2 + ((g.l - r.l) / Math.max(0.35, d.rl)) ** 2; if (v < bd && v <= 1.6) { bd = v; best = g.id; } }
+    gsel = best === gsel ? -1 : best;
+    if (gsel >= 0) { dockTab = 'gadgets'; sfx.click(); }
+  }
+  dockSig = ''; tick();
+}
 function tapSlot(i: number) {
   if (!run.active || menuUp) return;
   targetPick = false;
@@ -116,7 +138,10 @@ function onClick(e: Event) {
     case 'go': scene()?.tdStartWave(); sfx.click(); break;
     case 'speed': run.speed = SPEEDS[(SPEEDS.indexOf(run.speed) + 1) % SPEEDS.length]; sfx.click(); break;
     case 'auto': run.autoWave = !run.autoWave; sfx.click(); break;
-    case 'tab': dockTab = arg as DockTab; sel = -1; pending = null; sfx.click(); break;
+    case 'tab': dockTab = arg as DockTab; sel = -1; pending = null; gPending = null; gsel = -1; sfx.click(); break;
+    case 'gcard': { const k = arg as GadgetId; if (!run.gadgetOk(k)) { sfx.denied(); break; } gPending = gPending === k ? null : k; sel = -1; pending = null; gsel = -1; sfx.click(); break; }
+    case 'gsell': if (gsel >= 0) { run.sellGadget(gsel); gsel = -1; sfx.buy(); } break;
+    case 'gclose': gsel = -1; gPending = null; sfx.click(); break;
     case 'card': {
       const cls = arg as ClassId;
       if (soldierDef(cls).soon) { sfx.denied(); break; }
@@ -144,7 +169,7 @@ function onClick(e: Event) {
     case 'coop-menu': showCoopMenu(); break;
     case 'roster': showRoster(); break;
     case 'heroes': showSoonCard('Heroes', HEROES, 'Coming soon: one hero per player, levelling up during the run.'); break;
-    case 'gadgets': showSoonCard('Gadgets', GADGETS, 'Coming soon: gadgets go on the street.'); break;
+    case 'gadgets': showSoonCard('Gadgets', [...GADGET_DEFS.map((d): [string, string, string] => [d.icon, `${d.name} · ${run.level >= d.level ? '✅' : `🔒 level ${d.level}`}`, d.desc]), ...GADGETS.filter((x) => x[1] === 'Junk Pile' || x[1] === 'Watch Tower').map((x): [string, string, string] => [x[0], `${x[1]} · soon`, x[2]])], 'In a game, open the Gadgets tab, pick one and tap the road. Each player can have a few of each out at once.'); break;
     case 'records': showRecords(); break;
     case 'jukebox': jukeFrom = 'main'; showJukebox(); break;
     case 'help': showHelp(); break;
@@ -203,7 +228,8 @@ function tick() {
   // between games the hub shows (with the lobby on top while in a co-op room); a run that just ended keeps its end card up
   if (!titleUp() && !run.s) { renderHub(); if (!menuUp && coop.inRoom) showLobby(); } else hideHub();
   const sc = scene();
-  if (sc) { sc.tdSel = sel; sc.tdPlacing = !!pending || (sel >= 0 && !run.soldierAt(sel)); }
+  if (gsel >= 0 && !run.gadgets.some((g) => g.id === gsel)) gsel = -1;
+  if (sc) { sc.tdSel = sel; sc.tdGsel = gsel; sc.tdPlacing = !!pending || (sel >= 0 && !run.soldierAt(sel)); }
   const s = run.s;
   $('#th-cash').textContent = money(run.myCash);
   $('#th-lives').textContent = String(s?.lives ?? 0);
@@ -272,7 +298,23 @@ const HEROES: [string, string, string][] = [
   ['🎖️', 'General Kane', 'RPG blasts, a damage aura, Airstrike'], ['🎯', 'Ghost', 'Sniper hero built to drop bosses'], ['🎧', 'DJ Rot', 'The party zombie switches sides: bass drops stun everything'],
 ];
 const soonList = (items: [string, string, string][], foot: string) => `<div class="td-soon">${items.map(([i, n, d]) => `<div class="td-sitem"><span>${i}</span><div><b>${esc(n)}</b><em>${esc(d)}</em></div></div>`).join('')}</div><p class="td-hint">${foot}</p>`;
-function gadgetsHtml() { return soonList(GADGETS, 'Coming in a later update: gadgets go on the street.'); }
+function gadgetsHtml() {
+  const g = gsel >= 0 ? run.gadgets.find((x) => x.id === gsel) : undefined;
+  if (g) {
+    const d = gadgetDef(g.kind), mine = g.owner === run.me, who = run.coop && !mine ? run.player(g.owner)?.name : '';
+    const state = g.kind === 'wire' ? `${g.uses} zombies left` : g.kind === 'sandbag' ? `${g.uses}/5 leaks left this wave` : g.kind === 'oil' ? ((g.fire ?? 0) > 0 ? '🔥 Burning' : (g.fire ?? 0) < 0 ? 'Cooling down' : 'Ready to burn') : '';
+    return `<div class="td-uhead"><span class="gd-big">${d.icon}</span><div class="td-uname"><b>${esc(d.name)}</b><span>${esc(state || (who ? `${who}'s` : 'On the street'))}</span></div>
+      ${mine && !run.mode.noSell ? `<button class="td-chip sell" data-td="gsell">Sell ${money(run.gadgetSellValue(g))}</button>` : ''}<button class="td-x" data-td="gclose" aria-label="Close">✕</button></div><p class="td-hint gd-desc">${esc(d.desc)}</p>`;
+  }
+  if (run.mode.noGadgets) return `<p class="td-hint">No gadgets in ${esc(run.mode.name)}.</p>`;
+  const hint = gPending ? `Tap the road to place the ${esc(gadgetDef(gPending).name)}${gPending === 'sandbag' ? ' (it goes at the barricade)' : ''}` : 'Pick a gadget, then tap the road. Tap a gadget on the road to sell it.';
+  const cards = GADGET_DEFS.map((d) => {
+    const ok = run.gadgetOk(d.id), c = run.gadgetCost(d.id), have = run.gadgetCount(d.id), full = have >= d.max, can = ok && !full && run.canAfford(c);
+    if (!ok) return `<div class="td-cardw"><button class="td-card soon gd" disabled title="${esc(d.desc)}"><span class="gd-ic">${d.icon}</span><b>${esc(d.name)}</b><span>🔒 Level ${d.level}</span></button></div>`;
+    return `<div class="td-cardw"><button class="td-card gd ${can ? 'can' : ''} ${gPending === d.id ? 'on' : ''}" data-td="gcard" data-arg="${d.id}" title="${esc(d.desc)}"><span class="gd-ic">${d.icon}</span><b>${esc(d.name)}</b><span>${full ? `${have}/${d.max} out` : money(c)}</span>${have ? `<em class="td-cxp">${have}/${d.max}</em>` : ''}</button></div>`;
+  }).join('');
+  return `<p class="td-hint">${hint}</p><div class="td-shop">${cards}</div>`;
+}
 function heroesHtml() { return soonList(HEROES, 'Coming in a later update: one hero per player, levelling up during the run.');
 }
 
@@ -349,7 +391,7 @@ function soldierPanel(u: Placed) {
     else if (!run.tierOpen(u.cls, i, tier)) {
       const c = unlockXp(u.cls, tier), ready = mine && xp >= c && run.tierOpen(u.cls, i, tier - 1);
       btn = ready ? `<button class="td-up unlock" data-td="unlock-here" data-arg="${u.cls}:${i}:${tier}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>⭐ Unlock · ${c.toLocaleString('en-US')} XP</span></button>`
-        : `<button class="td-up locked xp" disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%" title="Earn ${name(u.cls)} XP with kills to unlock it">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>🔒 ${short(xp)}/${short(c)} XP</span></button>`;
+        : `<button class="td-up locked xp" disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%" title="Every kill earns XP, shared equally between the kinds of soldier you have placed">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>🔒 ${short(xp)}/${short(c)} XP</span></button>`;
     } else { const c = run.upgradeCost(u, i), can = run.canAfford(c); btn = `<button class="td-up ${can ? 'can' : ''} ${tier === 4 ? 'ult' : ''}" data-td="up" data-arg="${i}" ${can ? '' : 'disabled'} title="${esc(nt.desc)}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>${money(c)}</span></button>`; }
     const now = tier ? p.tiers[tier - 1].name : 'Not started';
     return `<div class="td-path ${rule.ok || tier ? '' : 'shut'}"><div class="td-pinfo"><span class="td-pname">${esc(p.name)} <em>${esc(now)}</em></span><span class="td-pips">${pips}</span>${tier < 5 ? fxChips(nt.mods).replace('<span class="fx-chips">', `<span class="fx-chips">${dpsDelta(u, i)}`) : ''}<span class="td-pdesc">${esc(nt.desc)}</span></div>${btn}</div>`;
@@ -520,9 +562,11 @@ function showSettings() {
 function showName() { menuKind = 'name'; openMenu(`<h2>Commander</h2><p class="sub">Level ${run.level} · ${run.xp.toLocaleString('en-US')} XP. Your name is what your squadmates see in co-op.</p>${nameBox()}<div class="td-mbtns"><button class="btn" data-td="main">Done</button></div>`); }
 function showMaps() {
   menuKind = 'maps';
-  openMenu(`<h2>Maps</h2><p class="sub">Pick a map when you start a game. City Tour moves to a new battleground after every boss.</p>
-    <div class="td-maps col">${MAPS.map((m) => `<div class="td-mapi" style="--mc:${m.color}"><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></div>`).join('')}</div>
-    <div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="main" aria-label="Back">↩</button><h2>Maps</h2></div>
+    <p class="sub">Pick a map when you start a game. Each one is its own battleground; City Tour moves to a new one after every boss.</p>
+    <div class="td-maplist">${MAPS.map((m) => { const won = new Set(medalsOn(m.id).map((k) => k.split(':')[1]));
+      return `<div class="td-mapi" style="--mc:${m.color}"><img class="td-mapimg" src="${mapPreview(m.id)}" alt=""><div><b>${esc(m.name)}</b><span class="td-maptags">${m.tags.map((t) => `<i>${esc(t)}</i>`).join('')}</span><p>${esc(m.blurb)}</p>
+        <span class="td-medals">${DIFFS.map((d) => `<i class="${won.has(d.id) ? `on m-${d.id}` : ''}" title="${d.name}">${MEDAL_TAG[d.id]}</i>`).join('')}</span></div></div>`; }).join('')}</div>`);
 }
 function showHelp() {
   menuKind = 'help';
@@ -587,8 +631,8 @@ function showMapPick() {
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="pick-back" data-arg="${pick.for === 'lobby' ? 'lobby' : 'hub'}" aria-label="Back">↩</button><h2>Choose a map</h2></div>
     <div class="td-mapgrid">${MAPS.map((m) => {
       const won = new Set(medalsOn(m.id).map((k) => k.split(':')[1]));
-      return `<button class="td-mapcard ${pick.map === m.id ? 'on' : ''}" data-td="pick-map" data-arg="${m.id}" style="--mc:${m.color}"><span class="td-mapart"><i></i><i></i><i></i></span>
-        <b>${esc(m.name)}</b><span class="td-mapdesc">${esc(m.desc)}</span>
+      return `<button class="td-mapcard ${pick.map === m.id ? 'on' : ''}" data-td="pick-map" data-arg="${m.id}" style="--mc:${m.color}"><img class="td-mapimg" src="${mapPreview(m.id)}" alt="">
+        <b>${esc(m.name)}</b><span class="td-mapdesc">${esc(m.desc)}</span><span class="td-maptags">${m.tags.map((t) => `<i>${esc(t)}</i>`).join('')}</span>
         <span class="td-medals">${DIFFS.map((d) => `<i class="${won.has(d.id) ? `on m-${d.id}` : ''}" title="${d.name}">${MEDAL_TAG[d.id]}</i>`).join('')}</span></button>`;
     }).join('')}</div>${partySide()}`);
 }
@@ -639,7 +683,7 @@ function showInfo(cls: ClassId) {
     <div class="ti-top"><img class="px" src="${unitPic(cls)}" alt=""><div><p class="sub">${esc(d.desc)} · ${money(price(d.cost, diff))}</p>
       <p class="ti-unlock">${open ? '✅ Unlocked' : `🔒 Unlocks at account level ${d.level} (you're level ${run.level})`}</p>
       <div class="kills ti-stats">${`<div><b>${fmtDps(dpsOf(st))}</b><span>DPS</span></div><div><b>${st.dmg}</b><span>damage</span></div><div><b>${st.rate.toFixed(1)}</b><span>shots / s</span></div><div><b>${Math.round(st.range * 100)}%</b><span>range</span></div><div><b>${st.targets}</b><span>hits</span></div>`}</div></div></div>
-    <p class="sub small">Tiers 1–2 are always open; earn ${esc(name(cls))} XP with kills to unlock tiers 3–5. In a game, take one path to its ultimate and a second to tier 2.</p>
+    <p class="sub small">Tiers 1–2 are always open; ${esc(name(cls))} XP unlocks tiers 3–5. Every zombie killed earns XP, shared equally between the kinds of soldier you have on the roof (so 4 Riflemen and 1 Shotgunner split it 50/50). In a game, take one path to its ultimate and a second to tier 2.</p>
     <div class="ti-grid">${grid}</div>${detail}`);
 }
 function showRunMenu() {

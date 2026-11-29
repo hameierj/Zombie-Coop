@@ -3,7 +3,7 @@
 // Solo is a one-player run. In co-op the host's copy is the real one: it applies everyone's actions and the others
 // mirror it (see net.ts and ui/coop.ts). Saved between waves so a reload resumes.
 import type { ClassId } from '../model.ts';
-import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId } from './data.ts';
+import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId , GADGETS, gadgetDef, WIRE_USES, SANDBAG_LEAKS, type GadgetId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
@@ -32,6 +32,12 @@ export const TARGETING: Targeting[] = ['first', 'last', 'strong', 'close', 'all-
 export const PLAYER_COLORS = ['#4fd27a', '#5ab4ff', '#ffb43c', '#ff6bd5'];
 
 export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; spent: number; target: Targeting; kills: number; owner: string }
+/** A gadget on the street at road position p (0 = where zombies come in, 1 = the barricade) and lane l (−1…1). */
+export interface Gadget { id: number; kind: GadgetId; p: number; l: number; owner: string; spent: number;
+  /** Barbed wire: zombies left before it breaks. Sandbags: leaks left this wave. */
+  uses?: number;
+  /** Oil: seconds left burning (> 0) or until it can burn again (< 0). */
+  fire?: number }
 export interface Player {
   id: string; name: string; cash: number; section: number; kills: number;
   /** When they dropped out (ms); they have REJOIN_MS to come back. */
@@ -47,6 +53,7 @@ export interface RunSave {
   maxLives?: number; breath?: boolean;
   /** Co-op: the room code. */
   room?: string;
+  gadgets?: Gadget[];
 }
 interface RunSaveV1 { v: 1; cash: number; kills: number; soldiers: Omit<Placed, 'owner'>[] }
 export interface Profile {
@@ -128,7 +135,7 @@ export class Run {
   allowed(cls: ClassId) { const o = this.mode.only; return !o || o.includes(cls); }
   // ---------- progression: soldiers by account level, upgrade tiers by soldier XP ----------
   levelOk(cls: ClassId) { return soldierDef(cls).level <= this.level; }
-  soldierXp(cls: ClassId) { return this.profile.sxp?.[cls] ?? 0; }
+  soldierXp(cls: ClassId) { return Math.floor(this.profile.sxp?.[cls] ?? 0); }
   tierOpen(cls: ClassId, p: number, tier: number) { return tier < 2 || !!this.profile.unl?.[cls]?.includes(`${p}-${tier}`); }
   /** Unlock tier `tier` (0-based) of path `p` with soldier XP; the tier before it must be open. */
   unlockTier(cls: ClassId, p: number, tier: number) {
@@ -140,7 +147,15 @@ export class Run {
     this.saveProfile(); this.emit('change');
     return true;
   }
-  private soldierKill(cls: ClassId) { if (this.mode.sandbox || !this.s) return; const sxp = (this.profile.sxp ??= {}); sxp[cls] = (sxp[cls] ?? 0) + 1 + Math.floor(this.s.wave / 10); }
+  /** Soldier XP: every zombie killed (by anyone or anything) is worth 1 + wave/10 XP, shared equally between the kinds of
+   * soldier you have on the roof (4 Riflemen and 1 Shotgunner: half each), so short-range soldiers level up too. */
+  private shareXp(kills = 1) {
+    if (this.mode.sandbox || !this.s || kills <= 0) return;
+    const kinds = [...new Set(this.s.soldiers.filter((u) => u.owner === this.me).map((u) => u.cls))];
+    if (!kinds.length) return;
+    const sxp = (this.profile.sxp ??= {}), each = (kills * (1 + Math.floor(this.s.wave / 10))) / kinds.length;
+    for (const c of kinds) sxp[c] = (sxp[c] ?? 0) + each;
+  }
   get active() { return !!this.s && !this.s.over; }
   get coop() { return !!this.s?.room; }
   /** Players still in the game (connected, or within their rejoin time). */
@@ -157,6 +172,7 @@ export class Run {
     this.knowCache = null;
     const k = room || !this.knowOn ? noEffects() : knowEffects(this.knowOwned);
     const lives = md.lives ?? d.lives + k.startLives;
+    this.profile.autoWave = false;   // every new game starts with AUTO off
     this.s = { v: 2, diff, map, mode, wave: 1, lives, maxLives: lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room,
       players: players.map((p, i) => ({ id: p.id, name: p.name, cash: (md.startCash ?? START_CASH) + (md.startCash ? 0 : k.startCash), section: i, kills: 0 })) };
     this.profile.runs++;
@@ -185,6 +201,7 @@ export class Run {
     if (!s || s.over) return false;
     const k = this.know;
     if (boss && k.bossLives) n = Math.max(1, Math.round(n * (1 - k.bossLives)));
+    if (!boss) { const bag = s.gadgets?.find((g) => g.kind === 'sandbag' && (g.uses ?? 0) > 0); if (bag) { bag.uses!--; this.emit('sandbag', bag); this.emit('change'); return false; } }
     s.lives = Math.max(0, s.lives - n);
     if (s.lives <= 0 && k.lastBreath && !s.breath) { s.breath = true; s.lives = 1; this.emit('lives', n); this.emit('last-breath'); return false; }
     this.emit('lives', n);
@@ -199,7 +216,8 @@ export class Run {
     if (!this.s) return;
     this.s.kills++; this.profile.kills++;
     const u = this.s.soldiers.find((x) => x.id === soldierId);
-    if (u) { u.kills++; const p = this.player(u.owner); if (p) p.kills++; if (u.owner === this.me) this.soldierKill(u.cls); }
+    if (u) { u.kills++; const p = this.player(u.owner); if (p) p.kills++; }
+    this.shareXp();
   }
   /** Wave n is over (everything in it dead or through): the clear bonus, then the next wave is up. */
   waveCleared(n: number) {
@@ -210,6 +228,7 @@ export class Run {
     const regen = this.know.liveRegen;
     if (regen && s.lives < (s.maxLives ?? s.lives)) s.lives = Math.min(s.maxLives ?? s.lives, s.lives + regen);
     s.wave = n + 1;
+    for (const g of s.gadgets ?? []) if (g.kind === 'sandbag') g.uses = SANDBAG_LEAKS;
     this.record();
     const final = n === this.diff.waves && !s.won;
     if (final) {
@@ -274,6 +293,39 @@ export class Run {
     this.emit('upgrade', { id, p }); this.emit('change');
     return true;
   }
+  // ---------- street gadgets ----------
+  get gadgets() { return this.s?.gadgets ?? []; }
+  gadgetCost(kind: GadgetId) { return price(gadgetDef(kind).cost, this.diff); }
+  gadgetOk(kind: GadgetId) { return gadgetDef(kind).level <= this.level && !this.mode.noGadgets; }
+  gadgetCount(kind: GadgetId, by = this.me) { return this.gadgets.filter((g) => g.kind === kind && g.owner === by).length; }
+  placeGadget(kind: GadgetId, p: number, l: number, by = this.me) {
+    if (this.mirror) { this.forward?.('gadget', { kind, p, l }); return null; }
+    const s = this.s, d = GADGETS.find((x) => x.id === kind);
+    if (!s || s.over || !d || (by === this.me && !this.gadgetOk(kind)) || this.mode.noGadgets || this.gadgetCount(kind, by) >= d.max) return null;
+    p = Math.max(0.06, Math.min(0.94, p)); l = Math.max(-1, Math.min(1, l));
+    if (kind === 'sandbag') { p = 0.97; l = 0; }
+    const c = this.gadgetCost(kind);
+    if (!this.pay(c, by)) return null;
+    const g: Gadget = { id: s.nextId++, kind, p, l, owner: by, spent: c, uses: kind === 'wire' ? WIRE_USES : kind === 'sandbag' ? SANDBAG_LEAKS : undefined };
+    (s.gadgets ??= []).push(g);
+    this.save();
+    this.emit('gadget', g); this.emit('change');
+    return g;
+  }
+  gadgetSellValue(g: Gadget) { return Math.floor(g.spent * (SELL_BACK + this.know.sellBack)); }
+  sellGadget(id: number, by = this.me) {
+    if (this.mirror) { this.forward?.('gsell', { id }); return; }
+    const s = this.s, g = s?.gadgets?.find((x) => x.id === id), pl = this.player(by);
+    if (!s || !g || !pl || g.owner !== by || this.mode.noSell) return;
+    pl.cash += this.gadgetSellValue(g);
+    this.removeGadget(id);
+  }
+  /** A gadget used up (a mine that went off, wire that broke) or sold. */
+  removeGadget(id: number) {
+    const s = this.s; if (!s?.gadgets) return;
+    s.gadgets = s.gadgets.filter((x) => x.id !== id);
+    this.save(); this.emit('gadget-gone', id); this.emit('change');
+  }
   sellValue(u: Placed) { return Math.floor(u.spent * (SELL_BACK + this.know.sellBack)); }
   sell(id: number, by = this.me) {
     if (this.mirror) { this.forward?.('sell', { id }); return; }
@@ -324,6 +376,7 @@ export class Run {
       const theirs = shuffle(s.soldiers.filter((u) => u.owner === id));
       const order = shuffle([...heirs]);
       theirs.forEach((u, i) => { u.owner = order[i % order.length].id; });
+      for (const g of s.gadgets ?? []) if (g.owner === id) g.owner = order[Math.floor(Math.random() * order.length)].id;
     }
     p.cash = 0;
     this.statsCache.clear();
@@ -337,12 +390,9 @@ export class Run {
   /** Co-op guest: take the host's state as ours. */
   adopt(state: RunSave) {
     const prev = this.s && this.s.room === state.room ? this.s.wave : state.wave;
-    if (this.s && this.s.room === state.room) for (const u of state.soldiers) {   // guests: XP for their own soldiers' kills
-      if (u.owner !== this.me) continue;
-      const was = this.s.soldiers.find((x) => x.id === u.id)?.kills ?? u.kills;
-      for (let k = was; k < u.kills; k++) this.soldierKill(u.cls);
-    }
+    const newKills = this.s && this.s.room === state.room ? state.kills - this.s.kills : 0;
     this.s = state;
+    this.shareXp(newKills);   // guests: soldier XP for the team's kills, shared between their own kinds of soldier
     for (let n = prev; n < state.wave; n++) this.earnXp(n);   // guests earn XP for the waves the team clears
     if (state.wave > prev) { this.record(); this.saveProfile(); }
     this.statsCache.clear(); this.emit('change');
