@@ -16,6 +16,8 @@ import { winKey, xpForLevel } from '../core/td/run.ts';
 import { KNOWLEDGE, KNOW_CATS, RESPEC_BOUNTY, knowOpen, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
+import { graphics, setGraphics, showFps, setShowFps, type Graphics } from '../core/prefs.ts';
+import { fpsMeter } from './ui.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -43,7 +45,7 @@ export function initTD() {
   const h = document.createElement('div');
   h.id = 'tdhud';
   h.innerHTML = `<span class="th-cash" title="Cash"><b id="th-cash">$0</b></span><span class="th-lives" title="Lives"><i>♥</i><b id="th-lives">0</b></span><span class="th-wave" title="Wave"><i>WAVE</i><b id="th-wave">1</b></span>
-    <button class="th-menu" data-td="menu" aria-label="Run menu">☰</button><button class="th-set" data-action="settings" aria-label="Settings">⚙</button>`;
+    <button class="th-menu" data-td="menu" aria-label="Run menu">☰</button><button class="th-set" data-td="settings" aria-label="Settings">⚙</button>`;
   hud.prepend(h);
   const dock = document.createElement('div');
   dock.id = 'tddock';
@@ -125,7 +127,7 @@ function onClick(e: Event) {
     case 'heroes': showSoonCard('Heroes', HEROES, 'Coming soon: one hero per player, levelling up during the run.'); break;
     case 'gadgets': showSoonCard('Gadgets', GADGETS, 'Coming soon: gadgets go on the street.'); break;
     case 'records': showRecords(); break;
-    case 'jukebox': showJukebox(); break;
+    case 'jukebox': jukeFrom = 'main'; showJukebox(); break;
     case 'help': showHelp(); break;
     case 'name': showName(); break;
     case 'maps': showMaps(); break;
@@ -140,6 +142,23 @@ function onClick(e: Event) {
     case 'gift': { const [to, amt] = arg.split(':'); const n = amt.endsWith('%') ? run.myCash * Number(amt.slice(0, -1)) / 100 : Number(amt); coop.gift(run.me, to, Math.floor(n)); sfx.buy(); window.setTimeout(showPlayers, 300); break; }
     case 'vote': { const [kind, target] = arg.split(':'); coop.vote(kind as 'kick' | 'split', target); sfx.click(); break; }
     case 'song': sfx.setSoundtrack(arg as sfx.SoundtrackId); if (!sfx.soundPrefs().music) sfx.setMusic(true); sfx.click(); if (menuReopen) menuReopen(); break;
+    case 'settings': showSettings(); break;
+    case 'set-back': if (run.s) closeMenu(); else { closeMenu(); renderHub(); } break;
+    case 'juke-open': jukeFrom = menuKind === 'settings' ? 'settings' : menuKind === 'run' ? 'run' : 'main'; showJukebox(); break;
+    case 'juke-back': if (jukeFrom === 'settings') showSettings(); else if (jukeFrom === 'run' && run.s) showRunMenu(); else { closeMenu(); renderHub(); } break;
+    case 'next-song': sfx.nextSong(); if (!sfx.soundPrefs().music) sfx.setMusic(true); sfx.click(); window.setTimeout(() => menuReopen?.(), 50); break;
+    case 'pl-add': { const pl = sfx.playlist(), id = arg as sfx.SoundtrackId; sfx.setPlaylist(pl.ids.includes(id) ? pl.ids.filter((x) => x !== id) : [...pl.ids, id]); sfx.click(); showJukebox(); break; }
+    case 'pl-up': case 'pl-down': { const ids = sfx.playlist().ids, i = ids.indexOf(arg as sfx.SoundtrackId), j = i + (a === 'pl-up' ? -1 : 1);
+      if (i >= 0 && j >= 0 && j < ids.length) { [ids[i], ids[j]] = [ids[j], ids[i]]; sfx.setPlaylist(ids); } sfx.click(); showJukebox(); break; }
+    case 'pl-all': sfx.setPlaylist(sfx.SOUNDTRACKS.map((t) => t.id)); sfx.click(); showJukebox(); break;
+    case 'pl-clear': sfx.setPlaylist([]); sfx.click(); showJukebox(); break;
+    case 'pl-shuffle': { const pl = sfx.playlist(); sfx.setPlaylist(pl.ids, !pl.shuffle); sfx.click(); showJukebox(); break; }
+    case 'gfx': setGraphics(arg as Graphics); sfx.click(); showSettings(); break;
+    case 'fps': setShowFps(!showFps()); fpsMeter(); sfx.click(); showSettings(); break;
+    case 'set-name': { const v = ($('#td-name') as HTMLInputElement | null)?.value.trim(); if (v) { setMyName(v); sfx.buy(); } showSettings(); break; }
+    case 'erase': if (confirm('Erase all your Zombie Co-op progress (level, XP, soldier unlocks, knowledge, medals, records)? This can\'t be undone.')) {
+      try { localStorage.removeItem('zombie-coop-td-run'); localStorage.removeItem('zombie-coop-td-profile'); } catch { /* storage blocked */ }
+      if (coop.inRoom) coop.leave(); location.reload(); } break;
     case 'info': infoTier = null; showInfo(arg as ClassId); break;
     case 'tier': { const [c, p, k] = arg.split(':'); infoTier = [Number(p), Number(k)]; showInfo(c as ClassId); break; }
     case 'unlock': { const [c, p, k] = arg.split(':'); if (run.unlockTier(c as ClassId, Number(p), Number(k))) sfx.allocate(); else sfx.denied(); showInfo(c as ClassId); break; }
@@ -241,10 +260,13 @@ let pickedMap: MapId = run.profile.map ?? 'tour';
 let menuReopen: (() => void) | null = null;
 function openMenu(html: string) { const m = $('#tdmodal'); m.innerHTML = `<div class="td-mcard" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; menuUp = true; }
 function closeMenu() { $('#tdmodal').hidden = true; menuUp = false; menuReopen = null; menuKind = ''; }
+/** The small jukebox in the run menu: what's playing, Next, and the way to the full jukebox. */
 function jukebox() {
-  const cur = sfx.currentSoundtrack();
-  return `<h4>Jukebox</h4><div class="td-songs">${sfx.SOUNDTRACKS.map((t) => `<button class="${t.id === cur ? 'on' : ''}" data-td="song" data-arg="${t.id}"><b>${t.id === cur ? '♫ ' : ''}${esc(t.name)}</b><span>${esc(t.by.split(' · ')[0])}</span></button>`).join('')}</div>`;
+  const cur = sfx.SOUNDTRACKS.find((t) => t.id === sfx.currentSoundtrack())!, pl = sfx.playlist();
+  return `<div class="jk-now sm"><div class="jk-disc">♫</div><div><b>${esc(cur.name)}</b><span>${pl.ids.length > 1 ? `Playlist · ${pl.ids.length} songs${pl.shuffle ? ' · shuffled' : ''}` : 'On repeat'}</span></div>
+    <button class="jk-ic" data-td="next-song" aria-label="Next song">⏭</button><button class="jk-ic" data-td="juke-open" aria-label="Open the jukebox">🎵</button></div>`;
 }
+let jukeFrom: 'main' | 'settings' | 'run' = 'main';
 const clock = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const nameBox = () => `<label class="td-namebox">Your name <input id="td-name" maxlength="16" value="${esc(myName())}" autocomplete="off"></label>`;
 /** The main menu: solo, host or join co-op (or rejoin the last room), the roster and the jukebox. */
@@ -273,7 +295,7 @@ function renderHub() {
       <div class="hub-cur"><span title="Bounty">💰 <b>${run.bounty.toLocaleString('en-US')}</b></span><span title="Medals">🏅 <b>${run.wins.length}</b></span><span title="Best wave">🌊 <b>${best}</b></span></div>
     </div>
     ${coop.notice ? `<p class="hub-notice">${esc(coop.notice)}</p>` : ''}
-    <div class="hub-side l">${rb('', '⚙️', 'Settings', 'sm', '', 'settings')}${rb('records', '🏅', 'Records', 'sm')}${rb('jukebox', '🎵', 'Jukebox', 'sm')}${rb('help', '❓', 'How to play', 'sm')}</div>
+    <div class="hub-side l">${rb('settings', '⚙️', 'Settings', 'sm')}${rb('records', '🏅', 'Records', 'sm')}${rb('jukebox', '🎵', 'Jukebox', 'sm')}${rb('help', '❓', 'How to play', 'sm')}</div>
     <div class="hub-side r">${rejoin ? rb('rejoin', '↩️', `Rejoin ${rejoin}`, 'sm glow', rejoin) : ''}${rb('join-open', '🔑', 'Join code', 'sm')}${rb('maps', '🗺️', 'Maps', 'sm')}${rb('gadgets', '🧰', 'Gadgets', 'sm')}</div>
     <div class="hub-stage"><h1 class="hub-logo">ZOMBIE <span>CO-OP</span></h1>
       <div class="hub-squad">${stage.map((c, i) => `<img class="px" src="${classIcon(c)}" alt="" style="--d:${i * 0.23}s">`).join('')}</div><div class="hub-roof"></div></div>
@@ -347,7 +369,43 @@ function showRecords() {
     <div class="td-diffs">${DIFFS.map((d) => `<div class="td-diff"><b>${d.name}${p.medals.includes(d.id) ? ' 🏅' : ''}</b><span>${p.best[d.id] ? `Best: ${p.best[d.id]} of ${d.waves} waves` : 'Not played yet'}</span></div>`).join('')}</div>
     <div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
 }
-function showJukebox() { menuKind = 'jukebox'; menuReopen = showJukebox; openMenu(`<h2>Jukebox</h2>${jukebox()}<div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`); }
+/** The jukebox: what's playing, every song (tap to play, ＋ to add to the playlist) and the playlist (order, shuffle). */
+function showJukebox() {
+  menuKind = 'jukebox'; menuReopen = showJukebox;
+  const curId = sfx.currentSoundtrack(), cur = sfx.SOUNDTRACKS.find((t) => t.id === curId)!, pl = sfx.playlist(), name = (id: string) => sfx.SOUNDTRACKS.find((t) => t.id === id)?.name ?? id;
+  const songs = sfx.SOUNDTRACKS.map((t) => { const inPl = pl.ids.includes(t.id), on = t.id === curId;
+    return `<div class="jk-song ${on ? 'on' : ''}"><button class="jk-play" data-td="song" data-arg="${t.id}"><i>${on ? '♫' : '▶'}</i><div><b>${esc(t.name)}</b><span>${esc(t.by.split(' · ')[0])}</span></div></button>
+      <button class="jk-add ${inPl ? 'in' : ''}" data-td="pl-add" data-arg="${t.id}" aria-label="${inPl ? 'Remove from' : 'Add to'} playlist">${inPl ? '✓' : '＋'}</button></div>`; }).join('');
+  const list = pl.ids.length ? pl.ids.map((id, i) => `<div class="jk-pl ${id === curId ? 'on' : ''}"><span class="jk-n">${id === curId ? '♫' : i + 1}</span><b>${esc(name(id))}</b>
+      <button class="jk-ic sm" data-td="pl-up" data-arg="${id}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">▲</button><button class="jk-ic sm" data-td="pl-down" data-arg="${id}" ${i === pl.ids.length - 1 ? 'disabled' : ''} aria-label="Move down">▼</button><button class="jk-ic sm" data-td="pl-add" data-arg="${id}" aria-label="Remove">✕</button></div>`).join('')
+    : '<p class="sub small">Empty: the song you pick plays on repeat. Add 2 or more songs and they play one after another.</p>';
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="juke-back" aria-label="Back">↩</button><h2>Jukebox</h2></div>
+    <div class="jk-now"><div class="jk-disc spin">♫</div><div><small>Now playing</small><b>${esc(cur.name)}</b><span>${esc(cur.by.split(' · ')[0])}</span></div>
+      <button class="jk-ic ${pl.shuffle ? 'on' : ''}" data-td="pl-shuffle" aria-label="Shuffle" aria-pressed="${pl.shuffle}">🔀</button><button class="jk-ic" data-td="next-song" aria-label="Next song">⏭</button></div>
+    <div class="jk-cols"><section><h4>Songs</h4><div class="jk-songs">${songs}</div></section>
+    <section><h4>Playlist <small>${pl.ids.length ? `${pl.ids.length} song${pl.ids.length === 1 ? '' : 's'}${pl.shuffle ? ' · shuffled' : ''}` : ''}</small></h4><div class="jk-list">${list}</div>
+      <div class="jk-plbtns"><button class="btn ghost sm" data-td="pl-all">Add all</button>${pl.ids.length ? '<button class="btn ghost sm" data-td="pl-clear">Clear</button>' : ''}</div></section></div>`);
+}
+/** Settings: sound (volume sliders and the jukebox), display, your name, help and erasing progress. */
+function showSettings() {
+  menuKind = 'settings'; menuReopen = showSettings;
+  const snd = sfx.soundPrefs(), g = graphics(), cur = sfx.SOUNDTRACKS.find((t) => t.id === sfx.currentSoundtrack())!;
+  const vol = (which: 'music' | 'sfx', icon: string, label: string, v: number) => `<label class="vol st-vol"><span>${icon} ${label}</span><input type="range" min="0" max="100" step="5" value="${v}" data-vol="${which}" style="--v:${v}%" aria-label="${label} volume"><output>${v ? `${v}%` : 'Off'}</output></label>`;
+  const gfx: [Graphics, string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="set-back" aria-label="Back">↩</button><h2>Settings</h2></div>
+    <section class="st-sec"><h4>Sound</h4>
+      ${vol('music', '🎵', 'Music', snd.music ? snd.musicVol : 0)}${vol('sfx', '🔊', 'Effects', snd.sfx ? snd.sfxVol : 0)}
+      <button class="st-row" data-td="juke-open"><span>🎶</span><div><b>Jukebox</b><small>Playing: ${esc(cur.name)}</small></div><i>›</i></button></section>
+    <section class="st-sec"><h4>Display</h4>
+      <div class="st-seg">${gfx.map(([k, l]) => `<button class="${k === g ? 'on' : ''}" data-td="gfx" data-arg="${k}" aria-pressed="${k === g}">${l}</button>`).join('')}</div>
+      <p class="sub small">Graphics: Auto trims effects when your phone starts to slow down. Looks only, never gameplay.</p>
+      <button class="st-row" data-td="fps" role="switch" aria-checked="${showFps()}"><span>⏱️</span><div><b>FPS counter</b><small>Frames per second over the battlefield</small></div><i class="sw ${showFps() ? 'on' : ''}"></i></button></section>
+    <section class="st-sec"><h4>Commander</h4>${nameBox()}<button class="btn sm" data-td="set-name">Save name</button></section>
+    <section class="st-sec"><h4>Help</h4>
+      <button class="st-row" data-td="help"><span>❓</span><div><b>How to play</b></div><i>›</i></button>
+      <button class="st-row" data-action="report"><span>🐞</span><div><b>Report a problem</b><small>Sends a log of what the game was doing</small></div><i>›</i></button></section>
+    <section class="st-sec danger"><h4>Danger zone</h4><button class="st-row" data-td="erase"><span>🗑️</span><div><b>Erase progress</b><small>Level, XP, unlocks, knowledge and records. Can't be undone.</small></div><i>›</i></button></section>`);
+}
 function showName() { menuKind = 'name'; openMenu(`<h2>Commander</h2><p class="sub">Level ${run.level} · ${run.xp.toLocaleString('en-US')} XP. Your name is what your squadmates see in co-op.</p>${nameBox()}<div class="td-mbtns"><button class="btn" data-td="main">Done</button></div>`); }
 function showMaps() {
   menuKind = 'maps';

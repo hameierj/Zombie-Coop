@@ -10,11 +10,13 @@ import bellUrl from '../assets/audio/no-one-rings-the-bell.m4a?url';
 import partyUrl from '../assets/audio/party-king-of-the-arcade-floor.m4a?url';
 
 // ---------- soundtracks: the original chiptune, plus tracks collected in the game (each downloaded only once needed) ----------
-export type SoundtrackId = 'classic' | 'iron' | 'bell';
+export type SoundtrackId = 'classic' | 'alarm' | 'iron' | 'bell' | 'party';
 export const SOUNDTRACKS: { id: SoundtrackId; name: string; by: string; url?: string }[] = [
   { id: 'classic', name: 'Rooftop Siege', by: 'The original chiptune' },
+  { id: 'alarm', name: 'Horde Alarm', by: 'The chiptune\'s boss loop' },
   { id: 'iron', name: 'Iron Mandible', by: 'Pulled from a dead DJ\'s van · Horde 3', url: ironUrl },
   { id: 'bell', name: 'No One Rings the Bell', by: 'From the church on 5th Street · Horde 5', url: bellUrl },
+  { id: 'party', name: 'King of the Arcade Floor', by: 'The DJ zombie\'s record party' , url: partyUrl },
 ];
 const TRACK_KEY = 'zombie-coop-soundtrack';
 let soundtrack: SoundtrackId = (() => { try { const v = localStorage.getItem(TRACK_KEY); return SOUNDTRACKS.some((t) => t.id === v) ? v as SoundtrackId : 'classic'; } catch { return 'classic'; } })();
@@ -30,13 +32,38 @@ async function loadExtra(id: SoundtrackId) {
   catch { /* offline: keep the chiptune */ } finally { extraLoading.delete(id); }
 }
 /** The buffer to play now: the chosen collected track (once loaded) or the chiptune's battle/horde loop. */
-const chosen = () => (soundtrack !== 'classic' ? extra.get(soundtrack) : undefined);
+const chosen = () => (soundtrack === 'alarm' ? tracks?.horde : soundtrack !== 'classic' ? extra.get(soundtrack) : undefined);
+const needsLoad = (id: SoundtrackId) => id !== 'classic' && id !== 'alarm' && !extra.has(id);
+
+// ---------- playlist: songs play one after another (in order or shuffled) instead of one song on repeat ----------
+const PL_KEY = 'zombie-coop-playlist';
+let pl: { ids: SoundtrackId[]; shuffle: boolean } = (() => {
+  try { const v = JSON.parse(localStorage.getItem(PL_KEY) ?? '{}'); return { ids: (Array.isArray(v.ids) ? v.ids : []).filter((x: string) => SOUNDTRACKS.some((t) => t.id === x)), shuffle: !!v.shuffle }; }
+  catch { return { ids: [], shuffle: false }; }
+})();
+export const playlist = () => ({ ids: [...pl.ids], shuffle: pl.shuffle });
+/** Replace the playlist (and shuffle). With 2+ songs, each song plays once and then the next one starts. */
+export function setPlaylist(ids: SoundtrackId[], shuffle = pl.shuffle) {
+  pl = { ids: ids.filter((x, i) => ids.indexOf(x) === i), shuffle };
+  try { localStorage.setItem(PL_KEY, JSON.stringify(pl)); } catch { /* storage blocked */ }
+  if (pl.ids.length && !pl.ids.includes(soundtrack)) setSoundtrack(pl.ids[0]);
+  else if (tracks && ctx && playing) playing.src.loop = pl.ids.length < 2;
+}
+/** Skip to the next song of the playlist (or of all songs, if the playlist is empty). */
+export function nextSong() {
+  const list = pl.ids.length ? pl.ids : SOUNDTRACKS.map((t) => t.id);
+  if (list.length < 2) { if (list[0]) setSoundtrack(list[0]); return; }
+  let id: SoundtrackId;
+  if (pl.shuffle) { const others = list.filter((x) => x !== soundtrack); id = others[Math.floor(Math.random() * others.length)]; }
+  else id = list[(list.indexOf(soundtrack) + 1) % list.length];
+  setSoundtrack(id);
+}
 /** Pick the background soundtrack (saved on this device). */
 export function setSoundtrack(id: SoundtrackId, save = true) {
   soundtrack = id;
   if (save) try { localStorage.setItem(TRACK_KEY, id); } catch { /* storage blocked */ }
   init();
-  if (id !== 'classic' && !extra.has(id)) { void loadExtra(id); return; }
+  if (needsLoad(id)) { void loadExtra(id); return; }
   if (tracks && ctx) playTrack(wantTrack, true);
 }
 
@@ -131,12 +158,14 @@ export function music(id: TrackId) {
 }
 function playTrack(id: TrackId, force = false) {
   if (!ctx || !tracks) return;
-  if (soundtrack !== 'classic' && !extra.has(soundtrack)) void loadExtra(soundtrack);
+  if (needsLoad(soundtrack)) void loadExtra(soundtrack);
   const buf = chosen() ?? tracks[id];
   if (!force && playing?.buf === buf) return;
   const t = ctx.currentTime;
   if (playing) { const old = playing; old.gain.gain.setTargetAtTime(0, t, 0.25); old.src.stop(t + 1.5); }
-  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = pl.ids.length < 2;
+  // a playlist song that finishes hands over to the next one (a song that was replaced doesn't)
+  src.onended = () => { if (playing?.src === src && !src.loop) nextSong(); };
   const gain = ctx.createGain(); gain.gain.value = 0; gain.gain.setTargetAtTime(1, t, 0.3);
   src.connect(gain).connect(musicBus); src.start(t + 0.05);
   playing = { id, src, gain, buf };

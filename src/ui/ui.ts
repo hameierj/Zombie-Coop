@@ -253,7 +253,7 @@ export function initUI() {
 
 // ---------- FPS counter (Settings → FPS counter): frames drawn in the last half second, and the slowest one ----------
 let fpsRaf = 0;
-function fpsMeter() {
+export function fpsMeter() {
   let el = document.getElementById('fps');
   if (!showFps()) { cancelAnimationFrame(fpsRaf); fpsRaf = 0; el?.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'fps'; el.setAttribute('aria-hidden', 'true'); ($('#field') ?? document.body).appendChild(el); }
