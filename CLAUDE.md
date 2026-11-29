@@ -90,8 +90,17 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Scene:** the `td*` methods in `BattleScene.ts` cover the wider rooftop with a 3×6 slot grid (tap → `td-slot`
   event), spawning from `waveDef`, firing with each soldier's own stats and targeting, armour, burn, slow, stun,
   marks, auras, cash on kill and lives on leak.
-- **UI:** `src/ui/td.ts`: the HUD (cash, lives, wave), the dock (Start wave, 1×/2× speed, soldier shop, selected
-  soldier's three paths, target, sell), the difficulty menu, and the lost/won cards. The idle tabs, rail and AUTO
+- **UI:** `src/ui/td.ts` (owner 2026-11-29, both orientations):
+  - The HUD (cash, lives, wave), the difficulty menu, and the lost/won cards.
+  - The dock (`dockHtml`): status + AUTO + speed, Start, a Soldiers / Heroes / Gadgets toggle (`tb-tabs`), and a grid
+    of cards showing just a picture and a price (`tb-grid`).
+  - Portrait: the dock is at the bottom, with the toggle down its left side.
+  - Landscape (`#app.wide`): the dock is a bar on the right, with the toggle bottom-left and Start bottom-right.
+  - The upgrade panel `#tdupg` (`panelTick`/`upFrame`; soldier, hero or gadget). In portrait it covers the dock. In
+    landscape it floats over the map on the side away from the selection (`tdSideOf`).
+  - Each path row shows what's owned on the left and the next upgrade button on the right. Targeting is ◀ name ▶.
+    Sell is at the bottom.
+  - A long press on anything with `data-help` shows that text above it (`#tdtip`). A long press never buys. The idle tabs, rail and AUTO
   menu are hidden by `body.td` CSS.
 - **Step 2 (built):**
   - All 12 soldiers have full three-path tables. New effects: `execute` (instant kill, not bosses) and `bossDmg`.

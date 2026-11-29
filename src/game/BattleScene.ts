@@ -947,6 +947,10 @@ export class BattleScene extends Phaser.Scene {
     if (m !== 1) { def.hpMult *= m; if (def.boss) def.boss.hp *= m; }
     return def;
   }
+  /** How far across the battlefield (0 left … 1 right) a soldier stands, or a road spot is: the upgrade panel opens on
+   * the other side. */
+  tdSideOf(slot: number) { return this.slotFeet(slot)[0] / Math.max(1, this.W); }
+  tdSideOfRoad(p: number, l: number, path = 0) { return this.toScreen(p, l, path)[0] / Math.max(1, this.W); }
   /** The boss on the road (for the health bar at the top), or null. Co-op guests read the host's health. */
   tdBoss(): { name: string; frac: number; tint: number } | null {
     const z = this.zombies.find((q) => q.alive && q.boss && q.wave);
