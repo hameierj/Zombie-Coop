@@ -269,7 +269,7 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // Shotgunner: very short range, a spread that hits a crowd. Incendiary = burning shells; Full Auto = rate; Breacher = slugs and stuns.
-  { cls: 'shotgun', level: 1, cost: 300, dmg: 1, rate: 0.9, range: 0.25, targets: 5, crit: 0, knock: 0.004, desc: 'Short range; every blast hits up to 5 zombies.',
+  { cls: 'shotgun', level: 1, cost: 300, dmg: 1, rate: 0.9, range: 0.34, targets: 5, crit: 0, knock: 0.004, desc: 'Short range; every blast hits up to 5 zombies.',
     paths: [
       { name: "Dragon's Breath", tiers: [
         t('Hot Shells', 200, 'Sets zombies on fire: 0.6 hits a second.', { burn: 0.6 }),

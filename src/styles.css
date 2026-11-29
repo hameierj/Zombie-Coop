@@ -2208,6 +2208,25 @@ body.td:has(#app.wide) #tdabil { right: calc(var(--dock-w) + 12px); bottom: calc
 .bz { display: flex; flex-wrap: nowrap; gap: 4px; margin: 2px 0 4px; text-align: left; flex: none; overflow-x: auto; scrollbar-width: none; }
 .bz::-webkit-scrollbar { display: none; }
 .bz i { flex: none; white-space: nowrap; font-style: normal; font: 600 11px/1.3 Inter, system-ui, sans-serif; padding: 2px 7px; border-radius: 8px; background: #1e1a2e; border: 1px solid #5a4a8a; color: #d8ccff; }
+/* knowledge nodes: a medallion in the chain's colour, the perk's name, what it does, and a state tag */
+.kn-node { position: relative; gap: 4px; padding: 12px 8px 10px; border-width: 2px; border-color: color-mix(in srgb, var(--cc) 35%, #2a2438); background: linear-gradient(170deg, color-mix(in srgb, var(--cc) 16%, #1a1426), #120c1c 70%); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+.kn-node .kn-medal { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(from 210deg, color-mix(in srgb, var(--cc) 90%, #fff), color-mix(in srgb, var(--cc) 45%, #000), color-mix(in srgb, var(--cc) 90%, #fff)); border: none; padding: 4px; box-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 0 2px rgba(0,0,0,.35); }
+.kn-node .kn-medal em { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 26px; background: radial-gradient(circle at 35% 30%, #3a2f52, #120c1c 75%); box-shadow: inset 0 2px 6px rgba(0,0,0,.6); }
+.kn-node.step2 .kn-medal { width: 64px; height: 64px; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); border-radius: 0; padding: 5px; }
+.kn-node.step2 .kn-medal em { clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); border-radius: 0; }
+.kn-node b { font-size: 13px; line-height: 1.15; }
+.kn-node small { font-size: 10.5px; line-height: 1.25; color: #b8bfcc; min-height: 26px; }
+.kn-node .kn-tag { position: absolute; top: 6px; right: 6px; font-style: normal; font: 800 10px Inter, system-ui, sans-serif; padding: 2px 6px; border-radius: 999px; background: rgba(0,0,0,.55); }
+.kn-node .kn-tag.ok { background: var(--cc); color: #10131a; }
+.kn-node .kn-tag.go { background: #ffd34d; color: #1a1408; }
+.kn-node.has { border-color: var(--cc); background: linear-gradient(170deg, color-mix(in srgb, var(--cc) 34%, #1a1426), #150f20 75%); box-shadow: 0 0 16px color-mix(in srgb, var(--cc) 45%, transparent), inset 0 1px 0 rgba(255,255,255,.15); }
+.kn-node.has .kn-medal em { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--cc) 55%, #fff), color-mix(in srgb, var(--cc) 40%, #120c1c) 75%); }
+.kn-node.shut { filter: none; opacity: .55; }
+.kn-node.shut .kn-medal { filter: grayscale(.9); }
+.kn-chain { gap: 0; }
+.kn-arrow { height: 16px; width: 4px; border-radius: 2px; background: linear-gradient(#b77bff, #5a3a8a); color: transparent; font-size: 0; margin: 2px 0; }
+.kn-clabel { padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.07); margin-bottom: 6px; }
+.td-mrow { display: flex; justify-content: center; margin-top: 10px; }
 .hp-next { border-left: 3px solid #ffd34d; padding-left: 8px; }
 .hr-track { margin-top: 8px; text-align: left; }
 .hr-track summary { cursor: pointer; font-weight: 700; color: #ffd34d; padding: 6px 0; }
