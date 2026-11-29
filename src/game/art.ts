@@ -342,30 +342,36 @@ const ZOMBIES: Record<string, ZSpec> = {
 export const ZOMBIE_W = 26;
 export const ZOMBIE_H = 30;
 
-function drawZombie(id: StrainId, frame: number): HTMLCanvasElement {
-  const z = ZOMBIES[id];
+function drawZombie(id: StrainId, frame: number): HTMLCanvasElement { return paintZombie(ZOMBIES[id], frame, ZOMBIE_FRAMES); }
+/** One step of a zombie's shamble, `frame` of `n`: the legs bend at the knee and the trailing foot drags, the body
+ * dips onto each step and lurches, the head lolls a beat behind, and the arms paw at the air out of time. */
+function paintZombie(z: ZSpec, frame: number, n: number): HTMLCanvasElement {
   const base = ZOMBIE_H - 1.6;
   const cx = 14;
-  const bob = frame % 2 ? -0.7 : 0;
+  const ph = (frame / n) * Math.PI * 2, sn = Math.sin(ph), cs = Math.cos(ph);
+  const bob = -Math.abs(sn) * 0.9 + 0.3, sway = cs * 0.5;
   return sprite(ZOMBIE_W, ZOMBIE_H, (ctx) => {
     const skinD = darken(z.skin, 0.28);
     const legTop = base - z.legH;
-    const swing = [-1, 0, 1, 0][frame] * z.stride;
-    const tx = cx - z.torsoW / 2 - z.lean;
+    const tx = cx - z.torsoW / 2 - z.lean + sway * 0.5;
     const ty = legTop - z.torsoH + 1 + bob;
-    const hx = cx - z.headW / 2 - z.lean * 2 - 1;
-    const hy = ty - z.headH + 1.4;
+    const hx = cx - z.headW / 2 - z.lean * 2 - 1 + sway + Math.sin(ph - 0.9) * 0.5;
+    const hy = ty - z.headH + 1.4 + Math.sin(ph * 2 - 0.6) * 0.35;
     const a = { hx, hy, tx, ty, frame };
-    // back arm (darker, behind everything)
-    limb(ctx, tx + 2, ty + 2.4, tx - 4.2, ty + 4.6 + (frame % 2) * 0.6, 1.8, skinD);
-    // legs: back leg then front leg, each with a shoe pointing forward (left)
-    const leg = (off: number, col: string) => {
-      const fx = cx - 0.6 + off;
-      limb(ctx, cx, legTop, fx, base - 0.9, z.legW, col);
-      rr(ctx, fx - 2.2, base - 1.7, 3.4, 1.7, 0.8); shade(ctx, '#3a2a22', fx - 2.2, base - 1.7, 3.4, 1.7); edge(ctx, 0.35);
+    // back arm (darker, behind everything): hangs lower and swings against the front one
+    const by = ty + 4.9 - sn * 1.3;
+    limb(ctx, tx + 2, ty + 2.4, tx - 2.2, ty + 4.4, 1.8, skinD); limb(ctx, tx - 2.2, ty + 4.4, tx - 4.4, by, 1.6, skinD);
+    // legs: thigh and shin with a knee; a foot that swings forward lifts, the other one drags flat
+    const leg = (dir: number, col: string) => {
+      const sw = dir * sn * z.stride, lift = Math.max(0, dir * cs) * Math.min(1.8, z.stride * 0.7);
+      const fx = cx - 0.6 + sw, fy = base - 0.9 - lift;
+      const kx = cx + sw * 0.45 - 1.1 - lift * 0.5, ky = legTop + (fy - legTop) * 0.52;
+      limb(ctx, cx, legTop + bob * 0.4, kx, ky, z.legW, col); limb(ctx, kx, ky, fx, fy, z.legW * 0.9, col);
+      ctx.save(); ctx.translate(fx, fy + 0.2); ctx.rotate(lift * 0.22);
+      rr(ctx, -2.3, -0.9, 3.5, 1.7, 0.8); shade(ctx, '#3a2a22', -2.3, -0.9, 3.5, 1.7); edge(ctx, 0.35); ctx.restore();
     };
-    leg(-swing, darken(z.pants, 0.3));
-    leg(swing, z.pants);
+    leg(-1, darken(z.pants, 0.3));
+    leg(1, z.pants);
     // torso + waistband
     rr(ctx, tx + z.lean * 0.5, legTop - 2 + bob, z.torsoW - z.lean * 0.5, 3, 1);
     shade(ctx, z.pants, tx, legTop - 2, z.torsoW, 3); edge(ctx);
@@ -376,6 +382,10 @@ function drawZombie(id: StrainId, frame: number): HTMLCanvasElement {
       ctx.beginPath(); ctx.moveTo(tx + 0.4, ty + z.torsoH - 1.4);
       for (let i = 0; i <= 4; i++) ctx.lineTo(tx + 0.4 + (i * (z.torsoW - 0.8)) / 4, ty + z.torsoH - (i % 2 ? 0.4 : 1.4));
       ctx.strokeStyle = rgba(INK, 0.6); ctx.lineWidth = 0.35; ctx.stroke();
+    } else {
+      // bare chest: ribs showing
+      ctx.strokeStyle = rgba(darken(z.skin, 0.4), 0.7); ctx.lineWidth = 0.35;
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(tx + 1, ty + 2.6 + i * 1.3); ctx.quadraticCurveTo(tx + z.torsoW * 0.4, ty + 3.2 + i * 1.3, tx + z.torsoW * 0.7, ty + 2.6 + i * 1.3); ctx.stroke(); }
     }
     if (z.belly) {
       ell(ctx, tx + 2.4, ty + z.torsoH / 2 + 1, z.belly, z.belly * 0.92);
@@ -392,11 +402,12 @@ function drawZombie(id: StrainId, frame: number): HTMLCanvasElement {
     limb(ctx, hx + 3.6, hy + z.headH - 0.6, tx + z.torsoW / 2 - 0.5, ty + 0.8, 2, skinD);
     rr(ctx, hx, hy, z.headW, z.headH, z.headW * 0.42);
     shade(ctx, z.skin, hx, hy, z.headW, z.headH); edge(ctx);
-    rr(ctx, hx - 1.3, hy + z.headH - 3, 3.4, 2.6, 1.1);
+    const jaw = 0.5 + 0.5 * Math.sin(ph * 2 + 1);   // the jaw works as it walks
+    rr(ctx, hx - 1.3, hy + z.headH - 3 + jaw * 0.5, 3.4, 2.6, 1.1);
     shade(ctx, z.skin, hx - 1.3, hy + z.headH - 3, 3.4, 2.6); edge(ctx, 0.35);
     // mouth with teeth
-    ctx.beginPath(); ctx.moveTo(hx - 1.2, hy + z.headH - 1.7); ctx.quadraticCurveTo(hx + 0.6, hy + z.headH - 0.6, hx + 2.2, hy + z.headH - 1.6);
-    ctx.strokeStyle = '#3a0d12'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hx - 1.2, hy + z.headH - 1.9); ctx.quadraticCurveTo(hx + 0.6, hy + z.headH - 0.5 + jaw * 0.7, hx + 2.2, hy + z.headH - 1.7);
+    ctx.strokeStyle = '#3a0d12'; ctx.lineWidth = 0.8 + jaw * 0.5; ctx.stroke();
     ctx.fillStyle = '#f4ecd0';
     for (const x of [-0.6, 0.6]) { ctx.beginPath(); ctx.moveTo(hx + x, hy + z.headH - 2); ctx.lineTo(hx + x + 0.5, hy + z.headH - 1.1); ctx.lineTo(hx + x + 1, hy + z.headH - 2); ctx.fill(); }
     // sunken eye with a glow
@@ -406,13 +417,90 @@ function drawZombie(id: StrainId, frame: number): HTMLCanvasElement {
     ell(ctx, hx + z.headW - 1.3, hy + 2.8, 0.7, 1); ctx.fillStyle = darken(z.skin, 0.2); ctx.fill(); edge(ctx, 0.3);
     ctx.beginPath(); ctx.moveTo(hx + 3, hy + 0.7); ctx.lineTo(hx + 4.4, hy + 1.9); ctx.strokeStyle = 'rgba(120,20,30,.8)'; ctx.lineWidth = 0.4; ctx.stroke();
     z.front?.(ctx, a);
-    // front arm reaching forward with a clawed hand
-    const ay = ty + 2.6 + (frame % 2 ? 0.8 : 0);
-    limb(ctx, tx + 2.4, ty + 2.4, tx - 4.6, ay, 2, z.skin);
+    // front arm reaching forward with a clawed hand: bent at the elbow, pawing up and down
+    const ay = ty + 2.9 + sn * 1.1, ex = tx - 1.6, ey = ty + 4.2 + cs * 0.5;
+    limb(ctx, tx + 2.4, ty + 2.4, ex, ey, 2, z.skin); limb(ctx, ex, ey, tx - 4.6, ay, 1.8, z.skin);
     ell(ctx, tx - 5.4, ay + 0.4, 1.4, 1.2); shade(ctx, z.skin, tx - 7, ay - 1, 3, 3); edge(ctx, 0.35);
     ctx.strokeStyle = '#f4ecd0'; ctx.lineWidth = 0.35;
     for (const d of [-0.6, 0.4]) { ctx.beginPath(); ctx.moveTo(tx - 6.4, ay + 0.4 + d); ctx.lineTo(tx - 7.4, ay + 0.9 + d); ctx.stroke(); }
   }, { outline: 0.7, shadow: [cx, base, z.wide, 1.6] });
+}
+
+// ---------- tower defense zombies: each kind has its own outfit, so what it resists reads at a glance ----------
+// Greens wear one layer per level (hard hat, jacket, shirt, vest, bare chest): each hit strips one off.
+type ZA = { hx: number; hy: number; tx: number; ty: number; frame: number };
+const zHelmet = (ctx: Ctx, a: ZA, w: number, col: string, visor: string | null) => {
+  ctx.beginPath(); ctx.ellipse(a.hx + w / 2 - 0.2, a.hy + 2.6, w / 2 + 0.7, 3.4, 0, Math.PI * 0.98, Math.PI * 2.02); ctx.closePath(); shade(ctx, col, a.hx - 1, a.hy - 1, w + 1.6, 3.6, 0.45, 0.3); edge(ctx, 0.4);
+  rr(ctx, a.hx - 1.6, a.hy + 2, w + 2.4, 1, 0.5); shade(ctx, darken(col, 0.2), a.hx - 1.6, a.hy + 2, w + 2.4, 1); edge(ctx, 0.3);
+  if (visor) { rr(ctx, a.hx - 0.8, a.hy + 2.8, 4.4, 2, 0.8); ctx.fillStyle = visor; ctx.fill(); edge(ctx, 0.3); ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillRect(a.hx - 0.2, a.hy + 3.1, 1.4, 0.4); }
+};
+const TD_GREEN: ((b: ZSpec) => ZSpec)[] = [
+  (b) => b,
+  // level 1: nothing left but torn shorts
+  (b) => ({ ...b, skin: '#b9dc9a', shirt: null, pants: '#6a5a44', extra: undefined, front: undefined }),
+  // level 2: a ragged vest
+  (b) => ({ ...b, skin: '#9ad07c', shirt: null, pants: '#5a4a38', front: undefined,
+    extra: (ctx, a) => { for (const [x, w] of [[0, 2.6], [b.torsoW - 2.4, 2.4]]) { rr(ctx, a.tx + x, a.ty, w, b.torsoH - 1.6, 0.9); shade(ctx, '#8a5a34', a.tx + x, a.ty, w, b.torsoH - 1.6); edge(ctx, 0.35); } } }),
+  // level 3: a work shirt
+  (b) => ({ ...b, skin: '#6cc060', shirt: '#3f74b8', pants: '#3c4a36', front: undefined,
+    extra: (ctx, a) => { ell(ctx, a.tx + 4.6, a.ty + 3.6, 1.2, 0.9); ctx.fillStyle = '#6cc060'; ctx.fill(); edge(ctx, 0.3); ctx.fillStyle = '#e8eef6'; ctx.fillRect(a.tx + 1, a.ty + 0.5, b.torsoW - 2, 0.7); } }),
+  // level 4: a jacket over the shirt
+  (b) => ({ ...b, skin: '#46a85a', shirt: '#3f74b8', pants: '#33402e', front: undefined,
+    extra: (ctx, a) => { rr(ctx, a.tx + 1.6, a.ty - 0.2, b.torsoW - 1.2, b.torsoH - 0.6, 1.6); shade(ctx, '#7a4a2a', a.tx + 1.6, a.ty - 0.2, b.torsoW - 1.2, b.torsoH - 0.6); edge(ctx, 0.4); ctx.fillStyle = '#e8c048'; for (const y of [2.2, 4.2]) ctx.fillRect(a.tx + 2.2, a.ty + y, 0.8, 0.8); rr(ctx, a.tx + 1.4, a.ty - 0.6, 3, 1.5, 0.6); shade(ctx, '#5a3418', a.tx + 1.4, a.ty - 0.6, 3, 1.5); edge(ctx, 0.3); } }),
+  // level 5: jacket and a hard hat
+  (b) => { const j = TD_GREEN[4](b); return { ...j, skin: '#2f8a54', front: (ctx, a) => zHelmet(ctx, a, b.headW, '#f0c020', null) }; },
+];
+const TD_KINDS: Record<string, (b: ZSpec) => ZSpec> = {
+  // Yellow: a sprinter in a tracksuit and sweatband
+  yellow: (b) => ({ ...b, skin: '#c8d86a', shirt: '#ffd23f', pants: '#e8b020', eye: '#ffffff',
+    extra: (ctx, a) => { ctx.fillStyle = '#ffffff'; ctx.fillRect(a.tx + 0.4, a.ty + 2.6, b.torsoW - 0.8, 0.8); ctx.fillStyle = '#1a3a8a'; ctx.font = 'bold 3px sans-serif'; ctx.fillText('1', a.tx + 2.2, a.ty + 6); },
+    front: (ctx, a) => { rr(ctx, a.hx - 0.3, a.hy + 0.5, b.headW + 0.4, 1.2, 0.5); ctx.fillStyle = '#e8483a'; ctx.fill(); edge(ctx, 0.25); } }),
+  // Red: riot armour (only armour-piercing, explosive or fire gets through)
+  red: (b) => ({ ...b, skin: '#86a868', shirt: '#7a1a16', pants: '#2a2228', eye: '#ffb03a',
+    extra: (ctx, a) => { rr(ctx, a.tx + 0.4, a.ty + 0.4, b.torsoW - 0.8, b.torsoH * 0.62, 1.6); shade(ctx, '#d8382e', a.tx, a.ty, b.torsoW, b.torsoH * 0.66, 0.45, 0.35); edge(ctx, 0.45); ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(a.tx + 1, a.ty + 2.8, b.torsoW - 2, 0.7); for (const x of [1.4, b.torsoW - 2.2]) { ell(ctx, a.tx + x, a.ty + 1.4, 0.5, 0.5); ctx.fillStyle = '#f4d0c8'; ctx.fill(); }
+      ell(ctx, a.tx + b.torsoW - 1.6, a.ty + 0.6, 2.6, 1.8); shade(ctx, '#b82a22', a.tx + b.torsoW - 4.2, a.ty - 1.2, 5.2, 3.6); edge(ctx, 0.4); },
+    front: (ctx, a) => zHelmet(ctx, a, b.headW, '#c8302a', '#2a1410') }),
+  // Black: a blast suit (explosions do nothing)
+  black: (b) => ({ ...b, skin: '#5a6a5a', shirt: '#24242a', pants: '#1c1c22', eye: '#ff7a1a', torsoW: b.torsoW + 1.6, wide: b.wide + 1,
+    extra: (ctx, a) => { rr(ctx, a.tx - 0.4, a.ty - 1.2, b.torsoW + 2.4, 3.4, 1.6); shade(ctx, '#34343c', a.tx - 0.4, a.ty - 1.2, b.torsoW + 2.4, 3.4); edge(ctx, 0.4); for (const y of [3, 4.8]) { ctx.fillStyle = '#3e3e48'; ctx.fillRect(a.tx + 0.6, a.ty + y, b.torsoW + 0.4, 0.9); } ctx.fillStyle = '#ffb03a'; ctx.fillRect(a.tx + 1, a.ty + 6.4, 2.2, 0.8); },
+    front: (ctx, a) => { rr(ctx, a.hx - 1.2, a.hy - 1.2, b.headW + 2.6, b.headH + 1.8, 3.2); shade(ctx, '#2a2a30', a.hx - 1.2, a.hy - 1.2, b.headW + 2.6, b.headH + 1.8, 0.4, 0.3); edge(ctx, 0.45); rr(ctx, a.hx - 0.6, a.hy + 1, 4.2, 2.6, 1); ctx.fillStyle = '#ff8a2a'; ctx.fill(); edge(ctx, 0.3); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(a.hx, a.hy + 1.4, 1.4, 0.5); } }),
+  // White: frozen solid in a fur-lined parka (slows and freezing do nothing)
+  white: (b) => ({ ...b, skin: '#bfe2f2', shirt: '#f2f6ff', pants: '#a8bcd4', eye: '#4ad0ff',
+    extra: (ctx, a) => { ctx.strokeStyle = '#c8d8ea'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(a.tx + b.torsoW / 2, a.ty + 0.6); ctx.lineTo(a.tx + b.torsoW / 2, a.ty + b.torsoH - 1.2); ctx.stroke(); rr(ctx, a.tx - 0.2, a.ty + b.torsoH - 2.2, b.torsoW + 0.4, 1.5, 0.7); shade(ctx, '#ffffff', a.tx - 0.2, a.ty + b.torsoH - 2.2, b.torsoW + 0.4, 1.5, 0.1, 0.2); edge(ctx, 0.3);
+      for (const x of [1, 3.2, 5.4]) { ctx.beginPath(); ctx.moveTo(a.tx + x, a.ty + b.torsoH - 0.8); ctx.lineTo(a.tx + x + 0.5, a.ty + b.torsoH + 1.2); ctx.lineTo(a.tx + x + 1, a.ty + b.torsoH - 0.8); ctx.closePath(); ctx.fillStyle = '#aee4ff'; ctx.fill(); } },
+    front: (ctx, a) => { ctx.beginPath(); ctx.ellipse(a.hx + b.headW / 2 + 0.8, a.hy + b.headH / 2, b.headW / 2 + 1.5, b.headH / 2 + 1.5, 0, Math.PI * 1.35, Math.PI * 0.75); ctx.lineWidth = 1.7; ctx.strokeStyle = '#ffffff'; ctx.stroke(); ctx.lineWidth = 0.35; ctx.strokeStyle = rgba(INK, 0.5); ctx.stroke();
+      for (const x of [1, 3.4]) { ctx.beginPath(); ctx.moveTo(a.hx + x, a.hy - 0.4); ctx.lineTo(a.hx + x + 0.5, a.hy - 2.4); ctx.lineTo(a.hx + x + 1.1, a.hy - 0.4); ctx.closePath(); ctx.fillStyle = '#aee4ff'; ctx.fill(); edge(ctx, 0.25); } } }),
+  // Purple: a hooded cultist wreathed in a ward (burns, slows, stuns and marks do nothing)
+  purple: (b) => ({ ...b, skin: '#a890c8', shirt: '#6a2aa8', pants: '#4a1e78', eye: '#ff70ff', front: undefined,
+    extra: (ctx, a) => { ctx.beginPath(); ctx.moveTo(a.tx - 0.4, a.ty + b.torsoH - 1); ctx.lineTo(a.tx - 1, a.ty + b.torsoH + 4.4); ctx.lineTo(a.tx + b.torsoW + 0.8, a.ty + b.torsoH + 4.4); ctx.lineTo(a.tx + b.torsoW + 0.2, a.ty + b.torsoH - 1); ctx.closePath(); shade(ctx, '#5a2494', a.tx - 1, a.ty + b.torsoH - 1, b.torsoW + 2, 5.4); edge(ctx, 0.4);
+      ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.arc(a.tx + b.torsoW / 2, a.ty + 3.6, 1.6, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(a.tx + b.torsoW / 2, a.ty + 1.6); ctx.lineTo(a.tx + b.torsoW / 2, a.ty + 5.6); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(a.hx + b.headW + 1.6, a.hy + b.headH + 1.4); ctx.quadraticCurveTo(a.hx + b.headW + 2.2, a.hy - 2.6, a.hx + b.headW / 2, a.hy - 2.2); ctx.quadraticCurveTo(a.hx - 1.6, a.hy - 1.6, a.hx - 0.6, a.hy + 1.2); ctx.lineTo(a.hx + 1.6, a.hy + 0.4); ctx.quadraticCurveTo(a.hx + b.headW - 1, a.hy, a.hx + b.headW - 0.6, a.hy + b.headH + 1.4); ctx.closePath(); shade(ctx, '#7a34c0', a.hx - 1.6, a.hy - 2.6, b.headW + 4, b.headH + 4); edge(ctx, 0.4); } }),
+  // Grey: a welder's mask and a lead apron (explosions and slows do nothing)
+  grey: (b) => ({ ...b, skin: '#8f988c', shirt: '#5c6068', pants: '#3a3c44', eye: '#ffe24a',
+    extra: (ctx, a) => { rr(ctx, a.tx + 0.6, a.ty + 1.6, b.torsoW - 1.6, b.torsoH + 1.6, 1.2); shade(ctx, '#8a8e98', a.tx + 0.6, a.ty + 1.6, b.torsoW - 1.6, b.torsoH + 1.6); edge(ctx, 0.4); for (const [x, y] of [[1.4, 2.4], [b.torsoW - 2.6, 2.4], [1.4, b.torsoH + 1.6], [b.torsoW - 2.6, b.torsoH + 1.6]]) { ell(ctx, a.tx + x + 0.4, a.ty + y + 0.4, 0.45, 0.45); ctx.fillStyle = '#d8dce4'; ctx.fill(); } },
+    front: (ctx, a) => { rr(ctx, a.hx - 1.4, a.hy - 0.4, b.headW * 0.78, b.headH + 1.4, 1.4); shade(ctx, '#6a6e78', a.hx - 1.4, a.hy - 0.4, b.headW * 0.78, b.headH + 1.4, 0.4, 0.35); edge(ctx, 0.45); rr(ctx, a.hx - 0.8, a.hy + 1.6, b.headW * 0.6, 1.3, 0.4); ctx.fillStyle = '#ffe24a'; ctx.fill(); edge(ctx, 0.3); glow(ctx, a.hx + 1, a.hy + 2.2, 1.6, '#ffe24a', 0.7); } }),
+  bloater: (b) => ({ ...b, skin: '#c8c078', shirt: '#7a7038', pants: '#4a4428', eye: '#d8ff4a' }),
+};
+const tdZ = new Map<string, HTMLCanvasElement>();
+export const TD_ZOMBIE_FRAMES = 8;
+/** A tower defense zombie's picture: kind `kind` (greens at level `lv`), or a boss by its look, step `frame` of 8. */
+export function tdZombie(kind: string, look: string, lv: number, frame: number): { key: string; canvas: HTMLCanvasElement } {
+  const key = `zt-${kind}-${look}-${lv}-${frame}`;
+  let c = tdZ.get(key);
+  if (!c) {
+    const b = ZOMBIES[look] ?? ZOMBIES.shambler;
+    const spec = kind === 'green' ? TD_GREEN[Math.max(1, Math.min(5, lv))](b) : TD_KINDS[kind] ? TD_KINDS[kind](b) : b;
+    c = paintZombie(spec, frame, TD_ZOMBIE_FRAMES); tdZ.set(key, c);
+  }
+  return { key, canvas: c };
+}
+/** The same, as a picture for the DOM. */
+export function tdZombieIcon(kind: string, look: string, lv = 1): string {
+  const key = `zti-${kind}-${look}-${lv}`, hit = iconCache.get(key);
+  if (hit) return hit;
+  const src = tdZombie(kind, look, lv, 1).canvas, [c, ctx] = makeCanvas(src.width / 2, src.height / 2);
+  ctx.drawImage(src, 0, 0, c.width, c.height);
+  const url = c.toDataURL(); iconCache.set(key, url); return url;
 }
 
 // ---------- soldiers (side view, facing right, kneeling) ----------
@@ -424,9 +512,13 @@ interface HeroLook {
   skin: string; top: string; sleeves: string | null;   // null sleeves = bare arms
   pants: string; boots: string;
   camo?: string[]; pantsCamo?: string[]; plaid?: string; ripped?: boolean; stripes?: string;
-  hair?: string; hat?: 'helmet' | 'cap' | 'trucker' | 'boonie' | 'beret' | 'bandana' | 'hood' | 'none' | 'armor' | 'ghillie';
+  hair?: string; hat?: 'helmet' | 'cap' | 'trucker' | 'boonie' | 'beret' | 'bandana' | 'hood' | 'none' | 'armor' | 'ghillie'
+    | 'cowboy' | 'hardhat' | 'crown' | 'mohawk' | 'tophat' | 'officer' | 'horned';
   hatCol?: string; hatCol2?: string;
-  face?: 'goggles' | 'shades' | 'gasmask' | 'visor' | 'brass' | 'paint' | 'none'; beard?: string;
+  face?: 'goggles' | 'shades' | 'gasmask' | 'visor' | 'brass' | 'paint' | 'none' | 'nvg' | 'eyepatch' | 'monocle' | 'skull'; beard?: string;
+  /** Upgrade outfits (see OUTFITS): colours of the extra pieces a soldier has earned. */
+  visorCol?: string; mask?: string; gloves?: string; scarf?: string; pads?: string; knee?: string; coat?: string; vest?: string; armor?: string;
+  emblem?: string; cape?: string; aura?: string; pack?: string; banner?: string; quiver?: string; tanks?: string; coil?: string; horns?: string;
   over?: 'orange-vest' | 'plate' | 'bandolier' | 'ammo-belt' | 'coils' | 'none';
   back?: 'tank' | 'antenna' | 'radio' | 'none'; ears?: boolean;
 }
@@ -468,13 +560,23 @@ function blotches(ctx: Ctx, x: number, y: number, w: number, h: number, cols: st
   for (let i = 0; i < 9; i++) { ell(ctx, x + rnd() * w, y + rnd() * h, 0.9 + rnd() * 1.4, 0.6 + rnd() * 0.9); ctx.fillStyle = rgba(cols[i % cols.length], 0.85); ctx.fill(); }
 }
 
-function drawHero(i: number, frame: number): HTMLCanvasElement {
-  const L = HERO_LOOKS[i % HERO_LOOKS.length];
+function drawHero(i: number, frame: number): HTMLCanvasElement { return paintHero(HERO_LOOKS[i % HERO_LOOKS.length], i, frame); }
+function paintHero(L: HeroLook, i: number, frame: number): HTMLCanvasElement {
   const base = HERO_H - 1.5;
   const b = frame ? -0.5 : 0;
   const arm = L.sleeves ?? L.skin;
   const big = L.over === 'ammo-belt' ? 0.5 : 0;   // the machine gunner is bulkier
-  return sprite(HERO_W, HERO_H, (ctx) => {
+  const body = sprite(HERO_W, HERO_H, (ctx) => {
+    // earned kit that sits behind the body: cape, coat tails, banner, pack, tanks, quiver, coil
+    if (L.cape) { ctx.beginPath(); ctx.moveTo(5.6, 9.4 + b); ctx.quadraticCurveTo(0.2, 14 + b, 0.9, 22.6); ctx.lineTo(3.4, 21.6); ctx.lineTo(5.4, 22.8); ctx.quadraticCurveTo(5.6, 15 + b, 8.4, 10 + b); ctx.closePath(); shade(ctx, L.cape, 0.4, 9.4 + b, 8, 13.4); edge(ctx, 0.4); }
+    if (L.coat) { ctx.beginPath(); ctx.moveTo(4.6, 15 + b); ctx.lineTo(2, 22.8); ctx.lineTo(7.4, 23.2); ctx.lineTo(9, 17 + b); ctx.closePath(); shade(ctx, darken(L.coat, 0.18), 2, 15 + b, 7, 8.2); edge(ctx, 0.4); }
+    if (L.banner) { ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(4.2, 12 + b); ctx.lineTo(3, 0.7 + b); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(3.1, 0.9 + b); ctx.lineTo(-0.2, 1.6 + b); ctx.lineTo(0.9, 3.2 + b); ctx.lineTo(-0.1, 4.9 + b); ctx.lineTo(3.4, 5.4 + b); ctx.closePath(); shade(ctx, L.banner, -0.2, 0.9 + b, 3.6, 4.5); edge(ctx, 0.35); }
+    if (L.quiver) { ctx.save(); ctx.translate(4.6, 11.4 + b); ctx.rotate(-0.35); rr(ctx, -1.3, -2.6, 2.6, 7.4, 0.8); shade(ctx, L.quiver, -1.3, -2.6, 2.6, 7.4); edge(ctx, 0.35);
+      for (const x of [-0.8, 0, 0.8]) { ctx.strokeStyle = '#d8d0b0'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(x, -2.6); ctx.lineTo(x, -5); ctx.stroke(); ctx.fillStyle = '#e8483a'; ctx.fillRect(x - 0.4, -5.6, 0.8, 1.2); } ctx.restore(); }
+    if (L.pack) { rr(ctx, 1.6, 9.6 + b, 4.4, 7, 1.2); shade(ctx, L.pack, 1.6, 9.6 + b, 4.4, 7); edge(ctx, 0.4); rr(ctx, 2, 12.6 + b, 3.6, 2.4, 0.6); shade(ctx, lighten(L.pack, 0.18), 2, 12.6 + b, 3.6, 2.4); edge(ctx, 0.3); rr(ctx, 2.2, 8.4 + b, 3.2, 1.6, 0.8); shade(ctx, darken(L.pack, 0.2), 2.2, 8.4 + b, 3.2, 1.6); edge(ctx, 0.3); }
+    if (L.tanks) { for (const [x, y, h] of [[1, 8.2, 8.8], [3.3, 7.6, 9.4]]) { rr(ctx, x, y + b, 2.5, h, 1.2); shade(ctx, L.tanks, x, y + b, 2.5, h, 0.4, 0.35); edge(ctx, 0.4); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x + 0.2, y + b + 3, 2.1, 0.6); } ctx.strokeStyle = '#2a2a2e'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(4.6, 8 + b); ctx.quadraticCurveTo(7, 6.4 + b, 9, 9.6 + b); ctx.stroke(); }
+    if (L.coil) { rr(ctx, 2.6, 6 + b, 2, 10, 0.6); shade(ctx, '#5a4a3a', 2.6, 6 + b, 2, 10); edge(ctx, 0.35); for (let k = 0; k < 4; k++) { ell(ctx, 3.6, 7.4 + b + k * 1.9, 1.9, 0.55); ctx.strokeStyle = '#d0843a'; ctx.lineWidth = 0.55; ctx.stroke(); } ell(ctx, 3.6, 4.6 + b, 1.7, 1.7); shade(ctx, L.coil, 1.9, 2.9 + b, 3.4, 3.4, 0.6, 0.2); edge(ctx, 0.35); }
     // back-mounted kit first (behind the body)
     if (L.back === 'tank') { rr(ctx, 2.6, 8.6 + b, 3.4, 8.4, 1.6); shade(ctx, '#c8302a', 2.6, 8.6 + b, 3.4, 8.4); edge(ctx); ctx.fillStyle = '#e8e8e8'; ctx.fillRect(2.9, 11 + b, 2.8, 0.6); }
     if (L.back === 'antenna') { rr(ctx, 3, 10 + b, 3, 5.4, 0.8); shade(ctx, '#2a2e36', 3, 10 + b, 3, 5.4); edge(ctx, 0.35); ctx.strokeStyle = INK; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(3.8, 10 + b); ctx.lineTo(2.6, 3 + b); ctx.stroke(); glow(ctx, 2.6, 3 + b, 0.7, '#5ef0ff', 0.9); }
@@ -507,8 +609,20 @@ function drawHero(i: number, frame: number): HTMLCanvasElement {
     if (L.over === 'bandolier') { ctx.strokeStyle = '#4a3a22'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(tx + 1, 9.6 + b); ctx.lineTo(tx + tw - 1, 17 + b); ctx.stroke(); for (let k = 0; k < 4; k++) { const x = tx + 2 + k * 1.6, y = 10.8 + b + k * 1.5; ell(ctx, x, y, 0.75, 0.85); shade(ctx, '#4f6a2a', x - 0.8, y - 0.9, 1.6, 1.8); edge(ctx, 0.25); } }
     if (L.over === 'ammo-belt') { ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(tx + 0.8, 9.6 + b); ctx.lineTo(tx + tw - 0.6, 17.4 + b); ctx.stroke(); for (let k = 0; k < 6; k++) { ctx.fillStyle = '#e8c048'; ctx.fillRect(tx + 1.3 + k * 1.25, 10.1 + b + k * 1.25, 0.5, 1.1); } }
     if (L.over === 'coils') { for (const x of [tx + 1.4, tx + tw - 2.4]) { for (let k = 0; k < 3; k++) { ell(ctx, x + 0.5, 10 + b + k * 0.9, 1.1, 0.4); ctx.strokeStyle = '#d0843a'; ctx.lineWidth = 0.5; ctx.stroke(); } glow(ctx, x + 0.5, 9.6 + b, 0.9, '#b49aff', 0.8); } }
+    if (L.armor) { rr(ctx, tx + 0.2, 9.3 + b, tw - 0.4, 7.2, 1.6); shade(ctx, L.armor, tx + 0.2, 9.3 + b, tw - 0.4, 7.2, 0.4, 0.35); edge(ctx, 0.4);
+      ctx.strokeStyle = rgba(INK, 0.55); ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(tx + 0.6, 12.4 + b); ctx.lineTo(tx + tw - 0.6, 12.4 + b); ctx.moveTo(tx + tw / 2, 12.4 + b); ctx.lineTo(tx + tw / 2, 16.2 + b); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(tx + 1, 9.9 + b, tw - 3.4, 0.6); }
+    if (L.vest) { for (const [x, w] of [[tx - 0.1, 3.2], [tx + tw - 3.3, 3.4]]) { rr(ctx, x, 9.2 + b, w, 7.4, 1.2); shade(ctx, L.vest, x, 9.2 + b, w, 7.4); edge(ctx, 0.35); } ctx.fillStyle = darken(L.vest, 0.3); ctx.fillRect(tx + tw - 2.8, 13 + b, 2.2, 0.5); ctx.fillRect(tx + 0.5, 13 + b, 2.2, 0.5); }
     ctx.fillStyle = '#2b2419'; ctx.fillRect(tx + 0.1, 16 + b, tw - 0.2, 1.2);   // belt
     rr(ctx, 8.6, 15.9 + b, 1.4, 1.4, 0.3); ctx.fillStyle = '#e2bf5a'; ctx.fill();
+    if (L.coat) {   // a long coat: closed over the chest, a lighter lapel, tails behind the legs
+      rr(ctx, tx - 0.4, 9 + b, tw + 0.8, 9.8, 2.2); shade(ctx, L.coat, tx - 0.4, 9 + b, tw + 0.8, 9.8); edge(ctx, 0.45);
+      ctx.beginPath(); ctx.moveTo(tx + tw - 0.6, 9.4 + b); ctx.lineTo(tx + tw - 3.4, 13.4 + b); ctx.lineTo(tx + tw - 1.4, 18.4 + b); ctx.strokeStyle = rgba(INK, 0.6); ctx.lineWidth = 0.4; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tx + tw - 0.4, 9.2 + b); ctx.lineTo(tx + tw - 3.2, 9.2 + b); ctx.lineTo(tx + tw - 3.2, 12.6 + b); ctx.closePath(); ctx.fillStyle = lighten(L.coat, 0.22); ctx.fill();
+      for (const y of [14.4, 16.2]) { ell(ctx, tx + tw - 2.6, y + b, 0.4, 0.4); ctx.fillStyle = '#e2bf5a'; ctx.fill(); }
+    }
+    if (L.emblem) { star(ctx, tx + 2.9, 12.6 + b, 1.7, 0.8, 5); ctx.fillStyle = L.emblem; ctx.fill(); edge(ctx, 0.3); }
+    if (L.scarf) { rr(ctx, 6.4, 8.5 + b, 6.6, 1.7, 0.8); shade(ctx, L.scarf, 6.4, 8.5 + b, 6.6, 1.7); edge(ctx, 0.35); ctx.beginPath(); ctx.moveTo(7, 9.6 + b); ctx.lineTo(4.6, 13 + b); ctx.lineTo(6.6, 12.6 + b); ctx.lineTo(8.2, 9.8 + b); ctx.closePath(); shade(ctx, darken(L.scarf, 0.12), 4.6, 9.6 + b, 3.6, 3.4); edge(ctx, 0.3); }
     // head
     const fx = 9.8, fy = 6.4 + b;
     ell(ctx, fx, fy, 3.1, 3.2); shade(ctx, L.skin, 6.7, 3.2 + b, 6.2, 6.4); edge(ctx);
@@ -516,7 +630,7 @@ function drawHero(i: number, frame: number): HTMLCanvasElement {
     if (L.face === 'paint') { ctx.fillStyle = 'rgba(40,60,20,.75)'; ctx.fillRect(fx - 1, fy - 0.4, 4, 0.9); ctx.fillStyle = 'rgba(20,20,10,.7)'; ctx.fillRect(fx - 0.6, fy + 1.2, 3.4, 0.6); }
     ell(ctx, 12.2, 7.6 + b, 0.5, 0.35); ctx.fillStyle = 'rgba(160,80,60,.5)'; ctx.fill();
     // hair / headgear
-    if (L.hair && (L.hat === 'none' || !L.hat)) {
+    if (L.hair && (L.hat === 'none' || !L.hat || L.hat === 'crown')) {
       ctx.beginPath(); ctx.ellipse(fx - 0.4, fy - 1.6, 3.5, 2.4, 0, Math.PI * 0.95, Math.PI * 2.05); ctx.closePath(); shade(ctx, L.hair, fx - 4, fy - 4.2, 7.2, 3.4); edge(ctx);
       for (const [x, y] of L.hair === '#f2f2f2' ? [[6.6, 3], [8.4, 2], [10.6, 2.2], [12.4, 3.2]] : [[7.4, 3.2], [9.6, 2.8], [11.6, 3.4]]) { ctx.beginPath(); ctx.moveTo(x, y + 1.6 + b); ctx.lineTo(x - 0.6, y + b - (L.hair === '#f2f2f2' ? 1.4 : 0.4)); ctx.lineTo(x + 0.8, y + 1.4 + b); ctx.closePath(); ctx.fillStyle = L.hair; ctx.fill(); }
     }
@@ -533,19 +647,43 @@ function drawHero(i: number, frame: number): HTMLCanvasElement {
     if (L.hat === 'hood') { ctx.beginPath(); ctx.moveTo(6, 9 + b); ctx.quadraticCurveTo(5.4, 2.2 + b, 9.8, 2.4 + b); ctx.quadraticCurveTo(13.4, 2.6 + b, 13.2, 6 + b); ctx.lineTo(11.6, 5 + b); ctx.quadraticCurveTo(9, 3.8 + b, 7.6, 6 + b); ctx.lineTo(7.4, 9 + b); ctx.closePath(); shade(ctx, H, 5.4, 2.2 + b, 8, 7); edge(ctx); }
     if (L.hat === 'armor') { ell(ctx, 9.8, 5.8 + b, 3.9, 3.9); shade(ctx, H, 5.9, 1.9 + b, 7.8, 7.8); edge(ctx); }
     if (L.hat === 'ghillie') { const rnd = rng(77); for (let k = 0; k < 16; k++) { ctx.strokeStyle = ['#3f5a24', '#6a7a36', '#2e4020', '#8a8a4a'][k % 4]; ctx.lineWidth = 0.6; const x = 6 + rnd() * 8, y = 1.8 + b + rnd() * 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 2, y + 1.5 + rnd() * 1.6); ctx.stroke(); } }
+    if (L.hat === 'cowboy') { ell(ctx, 9.6, 4.5 + b, 6, 1.25); shade(ctx, darken(H, 0.12), 3.6, 3.2 + b, 12, 2.5); edge(ctx, 0.4);
+      ctx.beginPath(); ctx.moveTo(6.4, 4.4 + b); ctx.quadraticCurveTo(6.2, 0.4 + b, 8.4, 0.9 + b); ctx.quadraticCurveTo(9.6, 1.8 + b, 10.8, 0.9 + b); ctx.quadraticCurveTo(13, 0.4 + b, 12.8, 4.4 + b); ctx.closePath(); shade(ctx, H, 6.2, 0.4 + b, 6.8, 4); edge(ctx, 0.4);
+      ctx.fillStyle = L.hatCol2 ?? darken(H, 0.4); ctx.fillRect(6.5, 3.3 + b, 6.2, 0.9); }
+    if (L.hat === 'hardhat') { ctx.beginPath(); ctx.ellipse(9.4, 4.9 + b, 4.2, 3.9, 0, Math.PI, Math.PI * 2); ctx.closePath(); shade(ctx, H, 5.2, 1 + b, 8.4, 4); edge(ctx, 0.4); rr(ctx, 4.8, 4.4 + b, 10.6, 1.1, 0.5); shade(ctx, darken(H, 0.15), 4.8, 4.4 + b, 10.6, 1.1); edge(ctx, 0.3); rr(ctx, 8.8, 0.9 + b, 1.2, 3.6, 0.5); ctx.fillStyle = lighten(H, 0.3); ctx.fill(); }
+    if (L.hat === 'mohawk') { ctx.beginPath(); ctx.moveTo(5.8, 4.8 + b); for (let k = 0; k < 6; k++) { ctx.lineTo(6.2 + k * 1.3, (k % 2 ? 1.6 : -0.4) + b + k * 0.12); ctx.lineTo(6.9 + k * 1.3, 3.4 + b); } ctx.lineTo(13, 4.6 + b); ctx.closePath(); shade(ctx, H, 5.8, -0.4 + b, 7.4, 5.2); edge(ctx, 0.35); }
+    if (L.hat === 'crown') { ctx.beginPath(); ctx.moveTo(6.4, 4.2 + b); ctx.lineTo(6.2, 1 + b); ctx.lineTo(7.8, 2.6 + b); ctx.lineTo(9.6, 0.4 + b); ctx.lineTo(11.4, 2.6 + b); ctx.lineTo(13, 1 + b); ctx.lineTo(12.8, 4.2 + b); ctx.closePath(); shade(ctx, H, 6.2, 0.4 + b, 6.8, 3.8, 0.5, 0.25); edge(ctx, 0.35); for (const x of [7.6, 9.6, 11.6]) { ell(ctx, x, 3.4 + b, 0.45, 0.45); ctx.fillStyle = L.hatCol2 ?? '#e8483a'; ctx.fill(); } }
+    if (L.hat === 'tophat') { ell(ctx, 9.6, 4.3 + b, 4.8, 0.95); shade(ctx, darken(H, 0.1), 4.8, 3.3 + b, 9.6, 1.9); edge(ctx, 0.35); rr(ctx, 6.8, -0.6 + b, 5.6, 4.9, 0.6); shade(ctx, H, 6.8, -0.6 + b, 5.6, 4.9); edge(ctx, 0.4); ctx.fillStyle = L.hatCol2 ?? '#c8302a'; ctx.fillRect(6.9, 2.9 + b, 5.4, 0.9); }
+    if (L.hat === 'officer') { ctx.beginPath(); ctx.moveTo(5.6, 4.4 + b); ctx.lineTo(5, 1.6 + b); ctx.quadraticCurveTo(9.6, -0.4 + b, 14.2, 1.6 + b); ctx.lineTo(13.4, 4.4 + b); ctx.closePath(); shade(ctx, H, 5, 0.2 + b, 9.2, 4.2); edge(ctx, 0.4); ctx.fillStyle = L.hatCol2 ?? '#e8c048'; ctx.fillRect(5.7, 3.4 + b, 7.6, 0.8); rr(ctx, 11.4, 4.2 + b, 4, 0.9, 0.4); shade(ctx, '#15151a', 11.4, 4.2 + b, 4, 0.9); edge(ctx, 0.3); star(ctx, 10.6, 2.2 + b, 0.9, 0.4, 5); ctx.fillStyle = L.hatCol2 ?? '#e8c048'; ctx.fill(); }
+    if (L.hat === 'horned') { ctx.beginPath(); ctx.ellipse(9.4, 5 + b, 4.1, 3.7, 0, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); shade(ctx, H, 5.3, 1.3 + b, 8.2, 3.7); edge(ctx, 0.4); rr(ctx, 4.8, 4.4 + b, 9.4, 1.1, 0.5); shade(ctx, darken(H, 0.25), 4.8, 4.4 + b, 9.4, 1.1); edge(ctx, 0.3);
+      for (const [x, d] of [[5.8, -1], [12.8, 1]]) { ctx.beginPath(); ctx.moveTo(x - 0.8, 3.6 + b); ctx.quadraticCurveTo(x + d * 2.4, 2.6 + b, x + d * 1.8, -0.8 + b); ctx.quadraticCurveTo(x + d * 0.4, 1.4 + b, x + 0.8, 3 + b); ctx.closePath(); shade(ctx, L.horns ?? '#efe6cc', x - 1, -0.8 + b, 3.4, 4.4); edge(ctx, 0.3); } }
     if (L.ears) { ell(ctx, 8.6, 6.6 + b, 1.2, 1.4); shade(ctx, '#3a3a3a', 7.4, 5.2 + b, 2.4, 2.8); edge(ctx, 0.3); }
     // eyes / eyewear
     if (L.face === 'goggles') { rr(ctx, 10, 5.8 + b, 3.4, 1.8, 0.8); const g = ctx.createLinearGradient(10, 5.8 + b, 13.4, 7.6 + b); g.addColorStop(0, '#9ff2ff'); g.addColorStop(1, '#1f5a7a'); ctx.fillStyle = g; ctx.fill(); edge(ctx, 0.35); ell(ctx, 11, 6.3 + b, 0.45, 0.3); ctx.fillStyle = '#fff'; ctx.fill(); }
     else if (L.face === 'shades') { rr(ctx, 10.2, 5.9 + b, 3.2, 1.2, 0.5); ctx.fillStyle = '#111'; ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(10.8, 6.1 + b, 0.9, 0.3); }
     else if (L.face === 'gasmask') { ell(ctx, 11.4, 7.4 + b, 2.2, 2); shade(ctx, '#2a2a2e', 9.2, 5.4 + b, 4.4, 4); edge(ctx); for (const [x, y] of [[11, 5.8], [12.8, 6.6]]) { ell(ctx, x, y + b, 0.85, 0.85); ctx.fillStyle = '#ffb84a'; ctx.fill(); edge(ctx, 0.25); } ell(ctx, 13.4, 8.6 + b, 1, 1); shade(ctx, '#5a5a62', 12.4, 7.6 + b, 2, 2); edge(ctx, 0.3); }
-    else if (L.face === 'visor') { rr(ctx, 9.6, 5.4 + b, 4.2, 2, 0.9); ctx.fillStyle = '#5ef0ff'; ctx.fill(); edge(ctx, 0.35); glow(ctx, 12, 6.4 + b, 1.6, '#5ef0ff', 0.6); }
+    else if (L.face === 'visor') { const vc = L.visorCol ?? '#5ef0ff'; rr(ctx, 9.6, 5.4 + b, 4.2, 2, 0.9); ctx.fillStyle = vc; ctx.fill(); edge(ctx, 0.35); glow(ctx, 12, 6.4 + b, 1.6, vc, 0.6); }
+    else if (L.face === 'nvg') { ctx.fillStyle = '#1e2226'; ctx.fillRect(7, 5.6 + b, 4, 0.9); for (const y of [5.5, 6.9]) { rr(ctx, 10.6, y + b, 4, 1.3, 0.5); shade(ctx, '#2a2e36', 10.6, y + b, 4, 1.3); edge(ctx, 0.3); ell(ctx, 14.5, y + 0.65 + b, 0.5, 0.6); ctx.fillStyle = L.visorCol ?? '#7dff6a'; ctx.fill(); } glow(ctx, 14.6, 6.8 + b, 1.5, L.visorCol ?? '#7dff6a', 0.7); }
+    else if (L.face === 'eyepatch') { ctx.strokeStyle = '#15151a'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(7, 4.6 + b); ctx.lineTo(13, 6.6 + b); ctx.stroke(); ell(ctx, 11.8, 6.3 + b, 1.1, 1.1); ctx.fillStyle = '#15151a'; ctx.fill(); }
+    else if (L.face === 'monocle') { ell(ctx, 11.8, 6.3 + b, 1.15, 1.15); ctx.fillStyle = L.visorCol ?? '#ff4a3a'; ctx.fill(); edge(ctx, 0.35); glow(ctx, 11.8, 6.3 + b, 1.5, L.visorCol ?? '#ff4a3a', 0.7); ctx.strokeStyle = '#2a2e36'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(10.8, 6 + b); ctx.lineTo(7.6, 5.6 + b); ctx.stroke(); }
+    else if (L.face === 'skull') { ell(ctx, 11.2, 6.6 + b, 1.9, 2.3); ctx.fillStyle = 'rgba(244,240,226,.92)'; ctx.fill(); ell(ctx, 11.8, 6.2 + b, 0.75, 0.85); ctx.fillStyle = '#15151a'; ctx.fill(); ctx.fillStyle = '#15151a'; for (const x of [10.6, 11.4, 12.2]) ctx.fillRect(x, 8 + b, 0.3, 0.9); }
     else if (L.face === 'brass') { for (const x of [10.6, 12.6]) { ell(ctx, x, 6.3 + b, 0.95, 0.95); ctx.fillStyle = '#d0a040'; ctx.fill(); edge(ctx, 0.3); ell(ctx, x, 6.3 + b, 0.55, 0.55); ctx.fillStyle = '#b49aff'; ctx.fill(); } }
     else { ell(ctx, 11.7, 6.3 + b, 0.45, 0.55); ctx.fillStyle = '#1e1a18'; ctx.fill(); ctx.strokeStyle = 'rgba(60,40,30,.8)'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(11, 5.2 + b); ctx.lineTo(12.6, 5.3 + b); ctx.stroke(); }
     // front arm + hand at the grip
     limb(ctx, 8, 11.4 + b, HERO_GRIP.x, HERO_GRIP.y + b, 2.1 + big, arm);
     if (L.sleeves && L.sleeves !== L.skin) { ell(ctx, HERO_GRIP.x - 1.2, HERO_GRIP.y + b - 0.3, 0.9, 0.9); ctx.fillStyle = L.skin; ctx.fill(); }
-    ell(ctx, HERO_GRIP.x + 0.2, HERO_GRIP.y + b, 1.05, 1.05); shade(ctx, L.hat === 'armor' || L.face === 'gasmask' ? '#3a3a40' : L.skin, 12, 12, 2.2, 2.2); edge(ctx, 0.3);
+    ell(ctx, HERO_GRIP.x + 0.2, HERO_GRIP.y + b, 1.05 + (L.gloves ? 0.2 : 0), 1.05 + (L.gloves ? 0.2 : 0)); shade(ctx, L.gloves ?? (L.hat === 'armor' || L.face === 'gasmask' ? '#3a3a40' : L.skin), 12, 12, 2.2, 2.2); edge(ctx, 0.3);
+    if (L.gloves) { rr(ctx, HERO_GRIP.x - 2.6, HERO_GRIP.y + b - 1.3, 1.6, 2.4, 0.5); shade(ctx, L.gloves, HERO_GRIP.x - 2.6, HERO_GRIP.y + b - 1.3, 1.6, 2.4); edge(ctx, 0.3); }
+    if (L.mask) { ctx.beginPath(); ctx.moveTo(9.4, 6.9 + b); ctx.lineTo(13, 7.1 + b); ctx.quadraticCurveTo(12.8, 9.8 + b, 10.6, 9.8 + b); ctx.quadraticCurveTo(8.8, 9.4 + b, 9.4, 6.9 + b); ctx.closePath(); shade(ctx, L.mask, 9, 6.9 + b, 4.2, 3); edge(ctx, 0.3); }
+    if (L.pads) { ell(ctx, 8.4, 10.3 + b, 2.5, 1.7); shade(ctx, L.pads, 5.9, 8.6 + b, 5, 3.4, 0.45, 0.3); edge(ctx, 0.4); ell(ctx, 8.2, 9.8 + b, 0.5, 0.4); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fill(); }
+    if (L.knee) { ell(ctx, 13.3, 19.5, 1.8, 1.5); shade(ctx, L.knee, 11.5, 18, 3.6, 3); edge(ctx, 0.35); ell(ctx, 5.4, 22, 1.5, 1.2); shade(ctx, darken(L.knee, 0.2), 3.9, 20.8, 3, 2.4); edge(ctx, 0.3); }
   }, { outline: 0.6, shadow: [8, base, 7.5, 1.4] });
+  if (!L.aura) return body;
+  // a legend's glow: soft light behind the soldier (not outlined)
+  const [c, g] = makeCanvas(body.width, body.height);
+  g.save(); g.scale(RES, RES); glow(g, 9, 13, 11, L.aura, 0.55); glow(g, 9, 20, 7, L.aura, 0.35); g.restore();
+  g.drawImage(body, 0, 0);
+  return c;
 }
 
 // ---------- guns (facing right; grip at (3,6)) ----------
@@ -1160,55 +1298,84 @@ export function zombieIcon(s: StrainId): string {
   return iconUrl(`z-${s}-0`, 2, crop);
 }
 
-// ---------- upgrade gear: every tier bought adds something to the soldier ----------
-// Each path has its own place on the body, so any mix of upgrades reads at a glance, on every unit type:
-//   path 1: headgear (earpiece, head band, scope eyepiece, crest, a glowing ring at tier 5)
-//   path 2: armour (shoulder pad, chest emblem, arm guard + second pad, knee pad, a cape at tier 5)
-//   path 3: kit (belt pouch, a second pouch and a canister, backpack, rank chevrons, a banner at tier 5)
-// The gear takes its path's accent colour (what the path does: fire orange, frost blue, …).
-export function drawGearHero(cls: ClassId, frame: number, tiers: [number, number, number], accent: [string, string, string]): HTMLCanvasElement {
-  const i = CLASS_ORDER.indexOf(cls), L = HERO_LOOKS[i % HERO_LOOKS.length];
-  const base = buildArt().canvases[`hero-${cls}-${frame}`];
-  const b = frame ? -0.5 : 0, big = L.over === 'ammo-belt' ? 0.5 : 0, tx = 4.8 - big / 2, tw = 8.4 + big;
-  const [h, a, k] = tiers, [cH, cA, cK] = accent;
-  // behind the soldier: cape, backpack, banner, and a glow for each ultimate
-  const back = sprite(HERO_W, HERO_H, (ctx) => {
-    if (a >= 5) { ctx.beginPath(); ctx.moveTo(tx + 1.2, 9.6 + b); ctx.quadraticCurveTo(1, 14 + b, 1.4, 21.5); ctx.lineTo(5.6, 20.5); ctx.quadraticCurveTo(5.2, 15 + b, tx + 3, 10 + b); ctx.closePath(); shade(ctx, cA, 1, 9.6 + b, 6, 12); edge(ctx, 0.35); }
-    if (k >= 3) { rr(ctx, 2.2, 10.2 + b, 3.6, 5.8, 1); shade(ctx, darken(cK, 0.35), 2.2, 10.2 + b, 3.6, 5.8); edge(ctx, 0.35); ctx.fillStyle = cK; ctx.fillRect(2.5, 12.4 + b, 3, 0.7); }
-    if (k >= 5) { ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(3.4, 11 + b); ctx.lineTo(2.6, 0.8 + b); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(2.7, 1 + b); ctx.lineTo(0.2, 2.4 + b); ctx.lineTo(2.6, 4.2 + b); ctx.closePath(); shade(ctx, cK, 0.2, 1 + b, 2.6, 3.2); edge(ctx, 0.3);
-    }
-  }, { outline: 0.4 });
-  // soft light (not outlined): a glow behind the soldier for each ultimate, the eyepiece, the ring, the banner's tip
-  const backGlow = sprite(HERO_W, HERO_H, (ctx) => { for (const [t, col] of [[h, cH], [a, cA], [k, cK]] as [number, string][]) if (t >= 5) glow(ctx, 9, 14 + b, 9, col, 0.35); }, { outline: 0 });
-  const frontGlow = sprite(HERO_W, HERO_H, (ctx) => {
-    if (h >= 3) glow(ctx, 13.4, 6.3 + b, 1.1, cH, 0.75);
-    if (h >= 5) glow(ctx, 9.6, 1.2 + b, 2.4, cH, 0.6);
-    if (k >= 5) glow(ctx, 2.6, 0.8 + b, 0.9, '#fff6c0', 0.9);
-  }, { outline: 0 });
-  // over the soldier: everything else
-  const front = sprite(HERO_W, HERO_H, (ctx) => {
-    // --- path 1: headgear ---
-    if (h >= 1) { ell(ctx, 8.3, 6.8 + b, 1, 1.2); shade(ctx, '#2a2e36', 7.3, 5.6 + b, 2, 2.4); edge(ctx, 0.3); ctx.strokeStyle = cH; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(8.6, 7.6 + b); ctx.quadraticCurveTo(10, 9.6 + b, 11.6, 8.8 + b); ctx.stroke(); }
-    if (h >= 2) { rr(ctx, 6.4, 3.9 + b, 6.8, 1, 0.5); shade(ctx, cH, 6.4, 3.9 + b, 6.8, 1); edge(ctx, 0.3); }
-    if (h >= 3) { rr(ctx, 11.3, 5.5 + b, 2.6, 1.6, 0.6); shade(ctx, '#2a2e36', 11.3, 5.5 + b, 2.6, 1.6); edge(ctx, 0.3); ell(ctx, 13.4, 6.3 + b, 0.7, 0.7); ctx.fillStyle = cH; ctx.fill(); }
-    if (h >= 4) { ctx.beginPath(); ctx.moveTo(8.2, 3 + b); ctx.quadraticCurveTo(6.6, -0.2 + b, 9.6, 0.4 + b); ctx.quadraticCurveTo(10.6, 1.2 + b, 10.2, 3 + b); ctx.closePath(); shade(ctx, cH, 6.8, 0 + b, 4, 3.2); edge(ctx, 0.3); }
-    if (h >= 5) { ell(ctx, 9.6, 1.2 + b, 3.4, 0.8); ctx.strokeStyle = '#fff4b0'; ctx.lineWidth = 0.6; ctx.stroke(); }
-    // --- path 2: armour ---
-    if (a >= 1) { ell(ctx, 8.8, 10.4 + b, 2, 1.35); shade(ctx, cA, 6.8, 9 + b, 4, 2.8); edge(ctx, 0.35); }
-    if (a >= 2) { rr(ctx, tx + 1.4, 11.6 + b, 3, 2.6, 0.8); shade(ctx, darken(cA, 0.15), tx + 1.4, 11.6 + b, 3, 2.6); edge(ctx, 0.3); ell(ctx, tx + 2.9, 12.9 + b, 0.7, 0.7); ctx.fillStyle = '#fff4c8'; ctx.fill(); }
-    if (a >= 3) { ell(ctx, 6, 10.6 + b, 1.6, 1.1); shade(ctx, darken(cA, 0.2), 4.4, 9.5 + b, 3.2, 2.2); edge(ctx, 0.3);
-      ctx.save(); ctx.translate(11.4, 12.5 + b); ctx.rotate(0.25); rr(ctx, -1.4, -1.15, 2.8, 2.3, 0.7); shade(ctx, cA, -1.4, -1.15, 2.8, 2.3); edge(ctx, 0.3); ctx.restore(); }
-    if (a >= 4) { ell(ctx, 13.3, 19.6, 1.6, 1.3); shade(ctx, cA, 11.7, 18.3, 3.2, 2.6); edge(ctx, 0.3); ell(ctx, 5.4, 22, 1.3, 1.1); shade(ctx, darken(cA, 0.2), 4.1, 20.9, 2.6, 2.2); edge(ctx, 0.3); }
-    // --- path 3: kit ---
-    if (k >= 1) { rr(ctx, tx + tw - 3.4, 15.6 + b, 2.2, 2.2, 0.5); shade(ctx, darken(cK, 0.25), tx + tw - 3.4, 15.6 + b, 2.2, 2.2); edge(ctx, 0.3); ctx.fillStyle = cK; ctx.fillRect(tx + tw - 3.4, 15.6 + b, 2.2, 0.6); }
-    if (k >= 2) { rr(ctx, tx + 0.4, 15.6 + b, 2, 2.2, 0.5); shade(ctx, darken(cK, 0.25), tx + 0.4, 15.6 + b, 2, 2.2); edge(ctx, 0.3);
-      rr(ctx, tx + 2.8, 15 + b, 1.2, 2.8, 0.5); shade(ctx, cK, tx + 2.8, 15 + b, 1.2, 2.8); edge(ctx, 0.3); }
-    if (k >= 4) { ctx.strokeStyle = cK; ctx.lineWidth = 0.45; for (let n = 0; n < 3; n++) { ctx.beginPath(); ctx.moveTo(9.2, 11.4 + b + n * 0.75); ctx.lineTo(9.9, 12 + b + n * 0.75); ctx.lineTo(10.6, 11.4 + b + n * 0.75); ctx.stroke(); } }
-  }, { outline: 0.4 });
-  const [c, ctx] = makeCanvas(base.width, base.height);
-  ctx.drawImage(backGlow, 0, 0); ctx.drawImage(back, 0, 0); ctx.drawImage(base, 0, 0); ctx.drawImage(front, 0, 0); ctx.drawImage(frontGlow, 0, 0);
-  return c;
+// ---------- upgrade outfits: every tier bought changes how the soldier is dressed ----------
+// Each path of each soldier is a costume that builds up over its five tiers (owner 2026-11-29: big, obvious changes,
+// e.g. Akimbo turns the Pistoleer's shirt black, Revolver gives him a cowboy hat). Tiers 1–2 add one clear piece each
+// (so a second path taken to tier 2 still shows); tier 3 re-dresses the soldier in the path's colours; tier 4 adds
+// armour or a coat; tier 5 is the legend, with a glow behind it. Patches are applied tier by tier across the three
+// paths, so higher tiers win where two paths want the same piece.
+type Fit = Partial<HeroLook>;
+const NO = undefined;
+const OUTFITS: Record<ClassId, [Fit[], Fit[], Fit[]]> = {
+  pistol: [
+    [{ gloves: '#e8c048' }, { hat: 'cap', hatCol: '#e8c048' }, { top: '#1c1c22', face: 'shades' }, { vest: '#3a3a44', scarf: '#e8c048' }, { coat: '#1c1c22', aura: '#ffd23f', hat: 'mohawk', hatCol: '#ffd23f' }],
+    [{ knee: '#7a5230' }, { hat: 'cowboy', hatCol: '#8a5a30', hatCol2: '#3a2414' }, { vest: '#6a4424', scarf: '#c8302a' }, { coat: '#b89468', emblem: '#e8c048' }, { coat: '#2a2228', hat: 'cowboy', hatCol: '#1c1c22', hatCol2: '#e8c048', aura: '#ff8a3a' }],
+    [{ face: 'monocle' }, { face: 'nvg' }, { top: '#4a505c', sleeves: '#4a505c', armor: '#2e323a' }, { hat: 'hood', hatCol: '#2e323a', mask: '#2e323a' }, { cape: '#3a6a2e', aura: '#7ddc5a', pads: '#7ddc5a' }],
+  ],
+  bow: [
+    [{ gloves: '#6a4424' }, { quiver: '#8a3a2a' }, { hat: 'hardhat', hatCol: '#e8a020', over: 'bandolier' }, { armor: '#5a5a48', pads: '#e8a020' }, { coat: '#4a3a2a', aura: '#ff8a3a', hat: 'horned', hatCol: '#7a7a80' }],
+    [{ scarf: '#ffd23f' }, { knee: '#3a5a8a' }, { top: '#2a6a4a', sleeves: '#2a6a4a', camo: NO, over: 'none', hat: 'hood', hatCol: '#2a6a4a' }, { cape: '#1f5a3a', quiver: '#7a5230' }, { aura: '#7dff9a', cape: '#e8c048', pads: '#e8c048' }],
+    [{ face: 'paint' }, { pack: '#5a4a30' }, { hat: 'ghillie', hatCol: '#56662e', top: '#4a5a2a', sleeves: '#4a5a2a', camo: NO, over: 'none' }, { face: 'skull', scarf: '#3a4a22' }, { cape: '#3a4a22', aura: '#7ddc5a', hat: 'horned', hatCol: '#4a4030' }],
+  ],
+  shotgun: [
+    [{ gloves: '#ff7a1a' }, { scarf: '#ff7a1a' }, { top: '#2a2a2e', sleeves: '#2a2a2e', plaid: NO, stripes: '#ff7a1a', hat: 'hardhat', hatCol: '#c8302a' }, { face: 'gasmask', tanks: '#ff7a1a' }, { coat: '#7a1a12', aura: '#ff6a1a', pads: '#ffb03a' }],
+    [{ knee: '#3a3a40' }, { over: 'bandolier' }, { top: '#3a4a34', sleeves: null, plaid: NO, hat: 'bandana', hatCol: '#ffd23f', face: 'shades' }, { armor: '#3a3a40', pack: '#4a5034' }, { pads: '#ffd23f', aura: '#ffd23f', hat: 'mohawk', hatCol: '#ffd23f' }],
+    [{ pads: '#5a6a8a' }, { hat: 'helmet', hatCol: '#3a4660', face: 'goggles' }, { armor: '#3a4660', top: '#20283a', sleeves: '#20283a', plaid: NO }, { face: 'visor', visorCol: '#ff5a4a', knee: '#3a4660' }, { hat: 'armor', hatCol: '#2a3450', cape: '#c8302a', aura: '#9ab0ff' }],
+  ],
+  rifle: [
+    [{ gloves: '#3a3a30' }, { face: 'monocle' }, { top: '#3a3e34', sleeves: '#3a3e34', camo: NO, over: 'none', armor: '#22262a', hatCol: '#22262a' }, { pads: '#22262a', knee: '#22262a', face: 'visor', visorCol: '#ff4a3a' }, { cape: '#7a1a12', aura: '#ff5a4a', hat: 'horned', horns: '#c8302a' }],
+    [{ scarf: '#7fd8ff' }, { tanks: '#7fd8ff' }, { top: '#e8f4ff', sleeves: '#e8f4ff', camo: NO, pants: '#c8dcec', pantsCamo: NO, over: 'none', hat: 'hood', hatCol: '#e8f4ff', face: 'goggles' }, { armor: '#9fd0f0', pads: '#cfeeff' }, { coat: '#bfe4ff', aura: '#7fd8ff', face: 'visor', visorCol: '#aef4ff' }],
+    [{ pack: '#4a5030' }, { hat: 'beret', hatCol: '#7a1a2a' }, { banner: '#a878ff', emblem: '#e8c048' }, { hat: 'officer', hatCol: '#3a4a34', over: 'none', vest: '#3a4a34', face: 'shades' }, { coat: '#3a4a34', pads: '#e8c048', aura: '#a878ff' }],
+  ],
+  sniper: [
+    [{ gloves: '#2a2a2a' }, { pads: '#4a4a40' }, { hat: 'helmet', hatCol: '#2e3028', top: '#33362c', sleeves: '#33362c', armor: '#24261f', face: 'monocle' }, { knee: '#24261f', mask: '#24261f' }, { coat: '#1c1c18', aura: '#e8e8f0', face: 'skull', mask: NO }],
+    [{ scarf: '#ffd23f' }, { face: 'nvg' }, { hat: 'cap', hatCol: '#1c1c22', top: '#1c1c22', sleeves: '#1c1c22' }, { vest: '#3a3a44', pack: '#2a2a30' }, { hat: 'officer', hatCol: '#1c1c22', cape: '#ffd23f', aura: '#ffd23f' }],
+    [{ knee: '#5a4a30' }, { pack: '#5a5a34' }, { hat: 'boonie', hatCol: '#7a6a48', top: '#8a7a52', sleeves: '#8a7a52', face: 'shades' }, { coat: '#7a6a48', scarf: '#c8b890' }, { aura: '#7ddc5a', banner: '#7ddc5a', hat: 'cowboy', hatCol: '#4a3a24', hatCol2: '#7ddc5a' }],
+  ],
+  flamer: [
+    [{ tanks: '#c8302a' }, { gloves: '#ff7a1a', stripes: '#ff7a1a' }, { top: '#8a2a1a', sleeves: '#8a2a1a', pants: '#5a1e14', hatCol: '#c8302a' }, { pads: '#ffb03a', knee: '#ffb03a' }, { coat: '#5a120c', aura: '#ff6a1a', hat: 'horned', hatCol: '#3a1410', horns: '#ffb03a' }],
+    [{ scarf: '#4aa8ff' }, { tanks: '#3a8aff', stripes: '#4aa8ff' }, { top: '#e8eef6', sleeves: '#e8eef6', pants: '#c8d2e0', hatCol: '#e8eef6', face: 'visor', visorCol: '#4aa8ff' }, { armor: '#cfd8e6', pads: '#4aa8ff' }, { aura: '#6ac8ff', cape: '#3a8aff', coil: '#aee4ff' }],
+    [{ knee: '#e8e040' }, { hat: 'hardhat', hatCol: '#e8e040' }, { top: '#e8a020', sleeves: '#e8a020', pants: '#b87818', stripes: '#f4f4f4' }, { scarf: '#f4f4f4', banner: '#ff7a1a' }, { aura: '#ffb03a', hat: 'crown', hatCol: '#e8c048', cape: '#e8a020' }],
+  ],
+  grenade: [
+    [{ gloves: '#4a3a22' }, { pack: '#4a5232' }, { hat: 'hardhat', hatCol: '#e8a020', armor: '#6a5a34' }, { pads: '#e8a020', knee: '#6a5a34' }, { coat: '#4a3a22', aura: '#ffb03a', face: 'goggles' }],
+    [{ scarf: '#ffd23f' }, { knee: '#2a2a2e' }, { top: '#2a2e34', sleeves: null, hat: 'bandana', hatCol: '#ffd23f', face: 'shades' }, { vest: '#4a4a52', tanks: '#5a6a3a' }, { aura: '#ffd23f', hat: 'mohawk', hatCol: '#ff7a1a', pads: '#ffd23f' }],
+    [{ pads: '#b98aff' }, { face: 'goggles' }, { top: '#4a3a6a', sleeves: '#4a3a6a', hat: 'helmet', hatCol: '#3a2f5a' }, { armor: '#2e2648', mask: '#2e2648' }, { cape: '#b98aff', aura: '#b98aff', hat: 'horned', hatCol: '#3a2f5a' }],
+  ],
+  mg: [
+    [{ gloves: '#2a2a2e' }, { pads: '#4a4a52' }, { hat: 'mohawk', hatCol: '#d8302a', top: '#5a1e1a' }, { armor: '#3a3a40', pack: '#e8c048' }, { aura: '#ffd23f', cape: '#d8302a', face: 'skull' }],
+    [{ knee: '#4a5034' }, { scarf: '#c8a050' }, { hat: 'helmet', hatCol: '#4a5034', top: '#4a5034', sleeves: '#4a5034', armor: '#6a6a44' }, { pads: '#c8a050', face: 'visor', visorCol: '#ff8a3a' }, { coat: '#3a4028', aura: '#ff8a3a', hat: 'horned', hatCol: '#3a4028' }],
+    [{ pack: '#3a4a34' }, { hat: 'boonie', hatCol: '#5a6440' }, { face: 'nvg', top: '#3e4a36' }, { vest: '#5a6440', banner: '#7ddc5a' }, { hat: 'officer', hatCol: '#3a4a34', aura: '#7ddc5a', coat: '#3e4a36' }],
+  ],
+  drone: [
+    [{ gloves: '#ff7a1a' }, { scarf: '#ff7a1a' }, { top: '#c8502a', sleeves: '#c8502a', hatCol: '#b0401e', visorCol: '#ffb03a' }, { vest: '#2a2e36', pack: '#2a2e36' }, { aura: '#ff8a3a', cape: '#2a2e36', hat: 'officer', hatCol: '#2a2e36' }],
+    [{ knee: '#ff5ad8' }, { pads: '#ff5ad8' }, { top: '#3a2a5a', sleeves: '#3a2a5a', hatCol: '#32244e', visorCol: '#ff5ad8' }, { armor: '#2a1e44', gloves: '#ff5ad8' }, { aura: '#ff5ad8', coil: '#ff8ae8', hat: 'mohawk', hatCol: '#ff5ad8' }],
+    [{ pack: '#4a5a4a' }, { hat: 'cap', hatCol: '#3a6a4a' }, { top: '#3a5a44', sleeves: '#3a5a44', face: 'nvg' }, { vest: '#2a3a30', banner: '#7ddc5a' }, { aura: '#7ddc5a', hat: 'officer', hatCol: '#2a3a30', coat: '#2a3a30' }],
+  ],
+  rail: [
+    [{ pads: '#5a8cff' }, { knee: '#5a8cff' }, { top: '#2a3a6a', sleeves: '#2a3a6a', hatCol: '#3a5aa8', stripes: '#aee4ff' }, { armor: '#3a5aa8', coil: '#5a8cff' }, { aura: '#5a8cff', cape: '#1e2a52', visorCol: '#ffffff' }],
+    [{ gloves: '#ffd23f' }, { stripes: '#ffd23f', visorCol: '#ffd23f' }, { top: '#f0d060', sleeves: '#e8c048', hatCol: '#f4dc78', visorCol: '#ff7a1a' }, { armor: '#e8a020', pads: '#fff0a0' }, { aura: '#ffd23f', hat: 'crown', hatCol: '#fff0a0', hair: '#f4f4f4', cape: '#ff7a1a' }],
+    [{ pack: '#3a2f5a' }, { tanks: '#b98aff' }, { top: '#4a3a7a', sleeves: '#4a3a7a', hatCol: '#5a4a8a', visorCol: '#d8b8ff' }, { coil: '#d8b8ff', pads: '#b98aff' }, { aura: '#b98aff', cape: '#2e2648', banner: '#b98aff' }],
+  ],
+  mortar: [
+    [{ gloves: '#6a4a2a' }, { pads: '#8a7a52' }, { hat: 'hardhat', hatCol: '#6a6c44', armor: '#6a6c44' }, { knee: '#6a6c44', face: 'goggles' }, { coat: '#4a4a34', aura: '#ffb03a', hat: 'officer', hatCol: '#4a4a34' }],
+    [{ scarf: '#c8302a' }, { knee: '#c8302a' }, { top: '#8a2a1a', sleeves: '#8a2a1a', camo: NO, hat: 'bandana', hatCol: '#c8302a' }, { tanks: '#c8302a', face: 'shades' }, { aura: '#ff6a1a', cape: '#c8302a', hat: 'mohawk', hatCol: '#ff7a1a' }],
+    [{ pack: '#5a6a3a' }, { hat: 'hardhat', hatCol: '#7ddc5a' }, { top: '#5a7a3a', sleeves: '#5a7a3a', camo: NO, face: 'gasmask', hat: 'hood', hatCol: '#4a6a2e' }, { tanks: '#7ddc5a', gloves: '#7ddc5a' }, { aura: '#7ddc5a', coat: '#3a5a24', banner: '#7ddc5a' }],
+  ],
+  tesla: [
+    [{ gloves: '#d0843a' }, { coil: '#b49aff' }, { top: '#2a4a8a', sleeves: '#2a4a8a', pants: '#1e3460' }, { pads: '#d0843a', cape: '#1e3460' }, { aura: '#8ab4ff', hat: 'crown', hatCol: '#d0a040', hatCol2: '#8ab4ff' }],
+    [{ knee: '#d0843a' }, { pads: '#b49aff' }, { top: '#5a2a6a', sleeves: '#5a2a6a', hat: 'helmet', hatCol: '#3a2f5a', face: 'visor', visorCol: '#e0a8ff' }, { armor: '#3a2048', gloves: '#e0a8ff' }, { aura: '#e0a8ff', hat: 'horned', hatCol: '#3a2048', horns: '#e0a8ff', cape: '#5a2a6a' }],
+    [{ pack: '#4a3a2a' }, { scarf: '#ffd23f' }, { top: '#6a5a2a', sleeves: '#6a5a2a', hat: 'hardhat', hatCol: '#ffd23f' }, { vest: '#ff7a1a', banner: '#ffd23f' }, { aura: '#ffd23f', coat: '#4a3a2a', tanks: '#d0843a' }],
+  ],
+};
+/** How a soldier is dressed with these upgrade tiers. */
+function outfit(cls: ClassId, tiers: readonly number[]): HeroLook {
+  let L = { ...HERO_LOOKS[CLASS_ORDER.indexOf(cls) % HERO_LOOKS.length] };
+  for (let t = 0; t < 5; t++) for (let p = 0; p < 3; p++) if (tiers[p] > t) L = { ...L, ...OUTFITS[cls][p][t] };
+  return L;
+}
+export function drawGearHero(cls: ClassId, frame: number, tiers: readonly number[]): HTMLCanvasElement {
+  return paintHero(outfit(cls, tiers), CLASS_ORDER.indexOf(cls), frame);
 }
 /** A soldier with its upgrade gear and gun, as a picture for the DOM (like armedIcon). */
 export function armedGearIcon(cls: ClassId, evo: 0 | 1 | undefined, body: HTMLCanvasElement, key: string): string {

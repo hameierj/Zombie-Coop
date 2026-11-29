@@ -37,7 +37,9 @@ export const PLAYER_COLORS = ['#4fd27a', '#5ab4ff', '#ffb43c', '#ff6bd5'];
 
 export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; spent: number; target: Targeting; kills: number; owner: string;
   /** Heroes: which one, hero XP, Father Mercy's path and souls, and when each ability is ready again (run clock, s). */
-  hero?: HeroId; hxp?: number; path?: HeroPath; souls?: number; ready?: [number, number] }
+  hero?: HeroId; hxp?: number; path?: HeroPath; souls?: number; ready?: [number, number];
+  /** Where its aimed move lands (napalm, traps, mines, …): a road position the player picked. Unset: the road nearest to it. */
+  aim?: { path: number; p: number; l: number } }
 /** A gadget on the street at road position p (0 = where zombies come in, 1 = the barricade) and lane l (−1…1). */
 export interface Gadget { id: number; kind: GadgetId; p: number; l: number; owner: string; spent: number;
   /** Maze maps with several roads: which road it's on. */
@@ -384,6 +386,13 @@ export class Run {
     this.statsCache.clear();
     this.save();
     this.emit('sell', u); this.emit('change');
+  }
+  /** Point a soldier's aimed move at a spot on the road (the scene checks it's within reach before asking). */
+  setAim(id: number, aim: { path: number; p: number; l: number }, by = this.me) {
+    if (this.mirror) { this.forward?.('aim', { id, aim }); return; }
+    const u = this.soldier(id);
+    if (!u || u.owner !== by || !(aim.p >= 0 && aim.p <= 1)) return;
+    u.aim = { path: Math.max(0, Math.round(aim.path) || 0), p: aim.p, l: Math.max(-1, Math.min(1, aim.l || 0)) }; this.save(); this.emit('change');
   }
   setTarget(id: number, t: Targeting, by = this.me) {
     if (this.mirror) { this.forward?.('target', { id, t }); return; }

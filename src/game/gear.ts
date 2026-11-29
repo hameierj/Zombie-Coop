@@ -29,7 +29,7 @@ export function gearBody(cls: ClassId, tiers: readonly number[], frame: number):
   if (!tiers.some((t) => t > 0)) return null;
   const key = `hero-${cls}-${frame}-g${tiers.join('')}`;
   let c = bodies.get(key);
-  if (!c) { c = drawGearHero(cls, frame, [tiers[0], tiers[1], tiers[2]], accentsOf(cls)); bodies.set(key, c); }
+  if (!c) { c = drawGearHero(cls, frame, tiers); bodies.set(key, c); }
   return { key, canvas: c };
 }
 /** The picture of a soldier with its gear and gun, for the DOM. */

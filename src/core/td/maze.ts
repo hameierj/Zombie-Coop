@@ -11,7 +11,7 @@ export const MW = 1000, MH = 1600;
 /** Half a road's width. */
 export const ROAD_HW = 46;
 /** A soldier's footprint (no two closer than twice this). */
-export const SPOT_R = 24;
+export const SPOT_R = 30;
 /** Range: a soldier's range stat × this many map units is the radius of its circle (0.95 and up covers the map). */
 export const RANGE_UNITS = 600;
 /** Splash and multi-hit distances were fractions of the straight road; on a maze they're this many map units each. */

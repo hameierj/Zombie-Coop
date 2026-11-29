@@ -45,6 +45,10 @@ export function fxTextures(): Record<string, HTMLCanvasElement> {
   return {
     'fx-glow': glow(32),
     'fx-fire0': puff(24, '255,246,214', 0.95, 7), 'fx-fire1': puff(24, '255,196,90', 0.9, 7), 'fx-fire2': puff(24, '255,120,36', 0.85, 7), 'fx-fire3': puff(24, '196,52,18', 0.8, 7),
+    // coloured fire: blue (hot gas), white (plasma), green (toxic)
+    'fx-fireb0': puff(24, '120,185,255', 0.6, 7), 'fx-fireb1': puff(24, '40,110,255', 0.55, 7), 'fx-fireb2': puff(24, '16,50,230', 0.5, 7), 'fx-fireb3': puff(24, '10,16,130', 0.45, 7),
+    'fx-firew0': puff(24, '200,230,255', 0.65, 7), 'fx-firew1': puff(24, '110,170,255', 0.55, 7), 'fx-firew2': puff(24, '50,100,250', 0.5, 7), 'fx-firew3': puff(24, '20,34,170', 0.45, 7),
+    'fx-fireg0': puff(24, '240,255,220', 0.95, 7), 'fx-fireg1': puff(24, '170,255,110', 0.9, 7), 'fx-fireg2': puff(24, '90,210,60', 0.85, 7), 'fx-fireg3': puff(24, '40,120,40', 0.8, 7),
     'fx-smoke0': puff(28, '58,54,52', 0.75, 9), 'fx-smoke1': puff(28, '86,82,78', 0.65, 9), 'fx-smoke2': puff(28, '40,38,40', 0.8, 9),
     'fx-gas': puff(28, '120,255,90', 0.5, 8),
     'fx-spark': spark(),
