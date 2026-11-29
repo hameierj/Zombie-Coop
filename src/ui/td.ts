@@ -7,7 +7,7 @@ import { game } from '../core/state.ts';
 import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT_RANGE , TOWER_SLOT, towerSlots , TOWER_RANGE } from '../core/td/run.ts';
 import { ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
-import { armedIcon, iconUrl, zombieIcon } from '../game/art.ts';
+import { armedIcon, iconUrl, zombieIcon, tdZombieIcon } from '../game/art.ts';
 import { gearIcon } from '../game/gear.ts';
 import { mapPreview, zonePreview } from '../game/mapart.ts';
 import { mazeDef, isSpot, TIERS } from '../core/td/maze.ts';
@@ -29,7 +29,7 @@ import { fpsMeter } from './ui.ts';
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
-type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdRallied(owner: string): number; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number } | null; tdSideOf(slot: number): number; tdSideOfRoad(p: number, l: number, path?: number): number };
+type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdRallied(owner: string): number; tdAiming: number; tdAimOk(u: Placed, st: ReturnType<typeof run.stats>, r: { path?: number; p: number; l: number }): boolean; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number } | null; tdSideOf(slot: number): number; tdSideOfRoad(p: number, l: number, path?: number): number };
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const TARGET_NAME: Record<Targeting, string> = { first: 'First', last: 'Last', strong: 'Strong', close: 'Close', 'all-first': 'All · First', 'all-last': 'All · Last', 'all-strong': 'All · Strong', 'all-close': 'All · Close' };
 const TARGET_DESC: Record<Targeting, string> = { first: 'The one furthest along the road', last: 'The one furthest back', strong: 'The one with the most health', close: 'The one nearest this soldier',
@@ -57,6 +57,8 @@ function boostsHtml(u: Placed) {
 }
 /** The targeting picker is open in the soldier panel. */
 let targetPick = false;
+/** Picking where the selected soldier's aimed move lands: the next tap on the road sets it. */
+let aiming = false;
 
 /** The selected rooftop slot (-1: none) and the soldier picked in the shop before a slot (null: none). */
 let sel = -1;
@@ -218,6 +220,15 @@ export function initTD() {
 function tapRoad(r: { p: number; l: number; path?: number }) {
   if (!run.active || menuUp) return;
   targetPick = false;
+  if (aiming) {   // the road tap is the new aim spot for the selected soldier, if it can reach that far
+    const u = sel >= 0 ? run.soldierAt(sel) : undefined, sc = scene();
+    aiming = false;
+    if (u && sc) {
+      if (sc.tdAimOk(u, run.stats(u), r)) { run.setAim(u.id, { path: r.path ?? 0, p: r.p, l: r.l }); sfx.buy(); flashNote('Aim set'); }
+      else { flashNote('Too far: pick a spot inside the ring'); sfx.denied(); aiming = true; }
+      dockSig = ''; tick(); return;
+    }
+  }
   // a tap on a Watch Tower: its slots work like rooftop slots (place what's picked, or select who stands there)
   const tower = run.gadgets.find((g) => g.kind === 'tower' && Math.abs(g.p - r.p) < 0.06 && Math.abs(g.l - r.l) < 0.4);
   if (tower && !gPending) {
@@ -242,7 +253,7 @@ function tapRoad(r: { p: number; l: number; path?: number }) {
 }
 function tapSlot(i: number) {
   if (!run.active || menuUp) return;
-  targetPick = false;
+  targetPick = false; aiming = false;
   if (i < 0) { sel = -1; pending = null; hPending = null; }
   else if (run.soldierAt(i)) { sel = sel === i ? -1 : i; pending = null; hPending = null; sfx.click(); }
   // a placement that can't happen says why and lets go of the picked soldier: staying in "place" mode turned every
@@ -284,6 +295,7 @@ function onClick(e: Event) {
     }
     case 'up': if (u && run.upgrade(u.id, Number(arg))) sfx.buy(); else sfx.denied(); break;
     case 'target': targetPick = !targetPick; sfx.click(); break;
+    case 'aim': aiming = !aiming; if (aiming) flashNote('Tap the road where it should land'); sfx.click(); break;
     case 'tgt-prev': case 'tgt-next': if (u) { const i = TARGETING.indexOf(u.target), n = TARGETING.length; run.setTarget(u.id, TARGETING[(i + (a === 'tgt-next' ? 1 : n - 1)) % n]); sfx.click(); } break;
     case 'hsel': { const h = run.myHero(); if (h) { sel = h.slot; gsel = -1; targetPick = false; sfx.click(); } break; }
     case 'target-set': if (u) { run.setTarget(u.id, arg as Targeting); sfx.click(); } targetPick = false; break;
@@ -386,7 +398,8 @@ function tick() {
   const sc = scene();
   if (gsel >= 0 && !run.gadgets.some((g) => g.id === gsel)) gsel = -1;
   if (sc) {
-    sc.tdSel = sel; sc.tdGsel = gsel; sc.tdPlacing = !!pending || !!hPending || (sel >= 0 && !run.soldierAt(sel));
+    if (sel < 0) aiming = false;
+    sc.tdSel = sel; sc.tdGsel = gsel; sc.tdAiming = aiming && sel >= 0 ? run.soldierAt(sel)?.id ?? -1 : -1; sc.tdPlacing = !!pending || !!hPending || (sel >= 0 && !run.soldierAt(sel));
     const pc = pending ?? (hPending ? heroDef(hPending).look : null);
     sc.tdPend = run.s && pc ? { cls: pc, range: pending ? run.ownStats({ cls: pending, tiers: [0, 0, 0], slot: 0 } as Placed).range : run.ownStats({ cls: pc, tiers: [0, 0, 0], slot: 0, hero: hPending! } as Placed).range } : null;
   }
@@ -608,6 +621,25 @@ function tierPic(cls: ClassId, m: Mods) {
   const f = tierFx(m)[0];
   return f ? (f.img ? `<img class="px tp-ic" src="${f.icon}" alt="">` : `<span class="tp-em">${f.icon}</span>`) : '';
 }
+/** A soldier as it looks with path `p` taken to tier `t` (default: one more than it has): what an upgrade button buys. */
+function fitPic(cls: ClassId, tiers: readonly number[], p: number, t = tiers[p] + 1) {
+  const n = [tiers[0], tiers[1], tiers[2]] as [number, number, number]; n[p] = Math.min(5, t);
+  return `<img class="px tp-gun" src="${unitPic(cls, n)}" alt="">`;
+}
+const ZONE_ICON: Record<string, string> = { fire: '🔥', frost: '❄️', trap: '🪤', mine: '💣', gas: '☣️', shock: '⚡', bomb: '✈️' };
+/** The soldier's signature moves, and the Aim button for the ones the player points. */
+function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
+  const out: string[] = [], z = st.zone;
+  if (z) {
+    const what = z.kind === 'bomb' ? `${z.dmg} hits` : z.kind === 'trap' || z.kind === 'mine' ? `${z.dmg} hits` : z.dps ? `${z.dps} hits a second` : `slows ${Math.round((z.slow ?? 0) * 100)}%`;
+    out.push(`<i class="bz-sig" data-help="${esc(`${z.name}: every ${z.every} seconds, ${what}. ${z.aimed ? 'Lands on the spot you pick: tap Aim, then the road.' : 'Lands where it is shooting.'}`)}">${ZONE_ICON[z.kind]} ${esc(z.name)} · ${z.every}s</i>`);
+    if (z.aimed && mine) out.push(`<button class="bz-aim ${aiming ? 'on' : ''}" data-td="aim" data-help="Pick where it lands: tap this, then tap the road inside the ring.">🎯 ${aiming ? 'Tap the road…' : 'Aim'}</button>`);
+  }
+  if (st.burst) out.push(`<i class="bz-sig" data-help="Fan fire: every ${st.burst.every} seconds it fires ${st.burst.shots} extra shots at once.">🔫 Fan fire · ${st.burst.shots} shots / ${st.burst.every}s</i>`);
+  if (st.power) out.push(`<i class="bz-sig" data-help="Called shot: every ${st.power.every} seconds one shot hits ×${st.power.mult}.">🎯 Called shot ×${st.power.mult} / ${st.power.every}s</i>`);
+  if (st.spin) out.push(`<i class="bz-sig" data-help="Spin-up: fires up to ${Math.round(st.spin * 100)}% faster the longer it keeps shooting.">🌀 Spin-up +${Math.round(st.spin * 100)}%</i>`);
+  return out.length ? `<div class="bz">${out.join('')}</div>` : '';
+}
 /** A soldier's picture with the gun of its furthest path. */
 const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined);
 function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla' } as Record<ClassId, string>)[cls]; }
@@ -647,17 +679,17 @@ function soldierPanel(u: Placed) {
     const rule = canUpgrade(u.tiers, i), nt = p.tiers[Math.min(tier, 4)], prev = tier ? p.tiers[tier - 1] : null;
     let btn: string, help = `${nt.name}: ${nt.desc}`;
     if (tier >= 5) { btn = `<button class="up-btn done" disabled><b>Maxed</b></button>`; help = `${p.name} is maxed.`; }
-    else if (!rule.ok) { btn = `<button class="up-btn locked" disabled>${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>🔒</span></button>`; help += ` (${rule.why})`; }
+    else if (!rule.ok) { btn = `<button class="up-btn locked" disabled>${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><span>🔒</span></button>`; help += ` (${rule.why})`; }
     else if (!run.tierOpen(u.cls, i, tier)) {
       const c = unlockXp(u.cls, tier), ready = mine && xp >= c && run.tierOpen(u.cls, i, tier - 1);
       help += ready ? ` Unlock it for ${c.toLocaleString('en-US')} XP.` : ` Needs ${c.toLocaleString('en-US')} ${name(u.cls)} XP (${run.maze ? 'earned by its own kills' : 'every kill is shared between your kinds of soldier'}).`;
-      btn = ready ? `<button class="up-btn unlock" data-td="unlock-here" data-arg="${u.cls}:${i}:${tier}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>⭐ Unlock</span></button>`
-        : `<button class="up-btn locked xp" disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>⭐${short(xp)}/${short(c)}</span></button>`;
-    } else { const c = run.upgradeCost(u, i), can = run.canAfford(c) && mine; btn = `<button class="up-btn ${can ? 'can' : ''} ${tier === 4 ? 'ult' : ''}" data-td="up" data-arg="${i}" ${can ? '' : 'disabled'}>${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>${money(c)}</span></button>`; }
+      btn = ready ? `<button class="up-btn unlock" data-td="unlock-here" data-arg="${u.cls}:${i}:${tier}">${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><span>⭐ Unlock</span></button>`
+        : `<button class="up-btn locked xp" disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%">${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><span>⭐${short(xp)}/${short(c)}</span></button>`;
+    } else { const c = run.upgradeCost(u, i), can = run.canAfford(c) && mine; btn = `<button class="up-btn ${can ? 'can' : ''} ${tier === 4 ? 'ult' : ''}" data-td="up" data-arg="${i}" ${can ? '' : 'disabled'}>${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><span>${money(c)}</span></button>`; }
     const have = prev ? `${tierPic(u.cls, prev.mods)}<b>${esc(prev.name)}</b>` : `<em>Not upgraded</em>`;
     return `<div class="up-row ${rule.ok || tier ? '' : 'shut'}"><div class="up-have" data-help="${esc(prev ? `${prev.name}: ${prev.desc}` : `${p.name}: not upgraded yet.`)}">${have}<span class="up-pips">${pips}</span></div><div class="up-next" data-help="${esc(help)}">${btn}</div></div>`;
   }).join('');
-  return frame(`${boostsHtml(u)}${rows}`);
+  return frame(`${sigHtml(u, st, mine)}${boostsHtml(u)}${rows}`);
 }
 
 // ---------- menus ----------
@@ -776,8 +808,8 @@ function showRoster() {
 function showZombies() {
   menuKind = 'soon';
   const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-  const pic = (look: string, tint: number) => `<i class="zg-pic" style="--zc:${hex(tint)}"><img class="px" src="${zombieIcon(look as Parameters<typeof zombieIcon>[0])}" alt=""></i>`;
-  const items: [string, string, string][] = ZTYPES.map((z) => [pic(z.look, z.tint), `${z.name} · wave ${z.from}+ · ${z.id === 'green' ? '1–5' : rbe(z.id)} hits`, z.desc]);
+  const pic = (look: string, tint: number, kind = 'old') => `<i class="zg-pic" style="--zc:${hex(tint)}55"><img src="${kind === 'old' ? zombieIcon(look as Parameters<typeof zombieIcon>[0]) : tdZombieIcon(kind, look, 3)}" alt=""></i>`;
+  const items: [string, string, string][] = ZTYPES.map((z) => [pic(z.look, z.tint, z.id), `${z.name} · wave ${z.from}+ · ${z.id === 'green' ? '1–5' : rbe(z.id)} hits`, z.desc]);
   items.push(['👻', `Stealth · wave ${CAMO.from}+`, "Any zombie can be a stealth one (see-through). Only soldiers that can see stealth will aim at it, but explosions still hit it. A Floodlight shows it to everyone."]);
   items.push(['🌸', `Regrowing · wave ${REGROW.from}+`, 'Pulses pink. A green that goes 2.5 seconds without being hit grows back a level, up to level 5. Finish them off quickly.']);
   openMenu(`<h2>Zombies</h2><p class="sub">Every hit knocks levels off; each level knocked off pays $1. A zombie that gets through costs a life for every hit it had left, including everything it would have broken into.</p>
@@ -1008,7 +1040,7 @@ function showInfo(cls: ClassId) {
     const t = d.paths![p].tiers[k], unlocked = run.tierOpen(cls, p, k), canBuy = !unlocked && run.tierOpen(cls, p, k - 1) && xp >= unlockXp(cls, k);
     const on = sel && sel[0] === p && sel[1] === k;
     return `<button class="tt ${unlocked ? 'open' : 'shut'} ${canBuy ? 'can' : ''} ${k === 4 ? 'ult' : ''} ${on ? 'sel' : ''}" data-td="tier" data-arg="${cls}:${p}:${k}">
-      <span class="tt-ic">${tierPic(cls, t.mods)}${unlocked ? '' : `<i class="tt-lock">${canBuy ? '⭐' : '🔒'}</i>`}</span><b>${esc(t.name)}</b>${unlocked ? '' : `<em>${short(unlockXp(cls, k))} XP</em>`}</button>`;
+      <span class="tt-ic">${fitPic(cls, [0, 0, 0], p, k + 1)}${unlocked ? '' : `<i class="tt-lock">${canBuy ? '⭐' : '🔒'}</i>`}</span><b>${esc(t.name)}</b>${unlocked ? '' : `<em>${short(unlockXp(cls, k))} XP</em>`}</button>`;
   };
   // the bubble under the row of the tapped tier, pointing at its column
   const bubble = (p: number) => {
@@ -1020,7 +1052,7 @@ function showInfo(cls: ClassId) {
   };
   const grid = d.paths ? d.paths.map((p, i) => `<div class="tt-row" data-help="${esc(p.name)}">${[0, 1, 2, 3, 4].map((k) => tile(i, k)).join('')}</div>${bubble(i)}`).join('') : '';
   const portrait = selT
-    ? `<span class="tp-big">${tierPic(cls, selT.mods)}</span><b>${esc(selT.name)}</b><span class="${run.tierOpen(cls, sel![0], sel![1]) ? 'good' : 'muted'}">${run.tierOpen(cls, sel![0], sel![1]) ? 'Unlocked' : 'Locked'}</span><small>In-game cost ${money(price(selT.cost, diff))}</small>`
+    ? `<span class="tp-big">${fitPic(cls, [0, 0, 0], sel![0], sel![1] + 1)}</span><b>${esc(selT.name)}</b><span class="${run.tierOpen(cls, sel![0], sel![1]) ? 'good' : 'muted'}">${run.tierOpen(cls, sel![0], sel![1]) ? 'Unlocked' : 'Locked'}</span><small>In-game cost ${money(price(selT.cost, diff))}</small>`
     : `<img class="px tp-unit" src="${unitPic(cls)}" alt=""><b>${esc(name(cls))}</b><span class="${open ? 'good' : 'muted'}">${open ? 'Unlocked' : `🔒 Account level ${d.level}`}</span><small>In-game cost ${money(price(d.cost, diff))}</small>`;
   openMenu(`<div class="tt-head"><button class="td-back" data-td="info-close" aria-label="Back">↩</button>
       <button class="tt-arrow" data-td="info" data-arg="${prev}" aria-label="Previous soldier">◀</button>

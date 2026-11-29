@@ -142,14 +142,26 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   set. Levels 1–20 from hero XP (every kill and wave cleared); two abilities with cooldowns on the run clock
   (`run.s.clock`, wave seconds). Kane (Rally, Airstrike), Chad (interest; Paperwork, Depreciation / Hostile Takeover),
   Ghost (Mark for Death, Overwatch), Father Mercy (souls; Heaven: Rapture, Sanctuary / Hell: Damnation, Hellfire).
-- **Upgrade gear** (owner 2026-11-29: every upgrade must change the unit's look, for every unit type):
-  - Drawing: `drawGearHero` in `art.ts`. Caching, colours, and icons: `src/game/gear.ts` (`gearBody`, `gearIcon`;
-    debug handle `zgear`). The scene's `gearTex` swaps in the geared body; panel pictures use `gearIcon` via `unitPic`.
-  - Path 1 is headgear: earpiece, band, scope eyepiece, crest, then a glowing ring.
-  - Path 2 is armour: shoulder pad, chest emblem, arm guard + second pad, knee pads, then a cape.
-  - Path 3 is kit: belt pouch, pouch + canister, backpack, chevrons, then a banner.
-  - Each piece takes its path's accent colour (`pathAccent`, from its mods: fire orange, slow blue, stun violet,
-    blast khaki, …). Tier 5 adds a glow. The ultimate gun swap (`evo`) is unchanged.
+- **Upgrade outfits** (owner 2026-11-29: every upgrade must change the unit's look, obviously, building up along a path):
+  - `OUTFITS` in `art.ts`: per soldier, per path, five patches to its `HeroLook` (shirt colour, hats like cowboy / hard
+    hat / mohawk / crown / officer / horned, coats, capes, armour, masks, packs, banners, a glow at tier 5). `outfit()`
+    applies them tier by tier across the paths; `paintHero` draws any look. Tiers 1–2 add one piece, tier 3 re-dresses
+    the soldier, tier 4 adds armour or a coat, tier 5 is the legend.
+  - `gear.ts` caches the pictures (`gearBody`, `gearIcon`; debug handle `zgear`); the scene's `gearTex` swaps them in.
+    Upgrade buttons and the tree page show the outfit a tier gives (`fitPic` in `td.ts`).
+- **Signature moves** (owner 2026-11-29: specialised things per unit; `zone`/`burst`/`power`/`spin` in `Mods`):
+  - `zone` (`ZoneDef`): something left on the road every few seconds. Aimed at a spot the player picks (panel 🎯 Aim,
+    then tap the road; `Placed.aim`, `run.setAim`, reach `AIM_REACH`): Pyro napalm patch, Rifleman frost patch, Hunter
+    spike traps, Grenadier mines, Mortar gas cloud, Tesla shock field, Drone Op bombing run. Not aimed (lands where it
+    shoots): Shotgunner scorched road, Railgunner ion field. Scene: `tdZoneAimed`, `tdDrop`, `tdZones`, `tdAimSpot`.
+  - `burst` Pistoleer fan fire, `power` Sniper called shot, `spin` Machine Gunner spin-up (all in `tdFire`).
+  - The balance sim does not model these.
+- **Shots and sizes:** soldiers turn to face their target and the gun swings right round (`Shooter.face`, `KICK`,
+  `shotExtras`: recoil lean, spent cases, smoke). `shotFx` colours shots by upgrades (Pyro Blue Flame = blue fire
+  `hue: 'b'`, Cutting Beam = a beam, slows = icy tracers…). Units and zombies are drawn bigger (`tdFit`, `zK`).
+- **Zombie art:** `tdZombie(kind, look, lv, frame)` in `art.ts`: 8-step shamble (`paintZombie`), each kind its own
+  outfit (`TD_KINDS`: Red riot armour, Black blast suit, White parka, Purple cultist, Grey welder), greens wear one
+  layer per level (`TD_GREEN`) and lose one per hit. No tint for kinds any more (big ones and bosses keep theirs).
 - **Soldier XP** (1 + wave/10 a kill): on maze maps each soldier earns it for its own kills (`ownXp`); on Rooftop
   Classic every kill is shared equally between the kinds of soldier you've placed (`shareXp`).
 - **Zombies & damage (layers, owner 2026-11-29):** health is counted in hits. A soldier's `dmg` is how many levels one

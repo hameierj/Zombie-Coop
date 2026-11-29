@@ -1,7 +1,7 @@
 // Tower defense rules that work on the data: a soldier's stats after its upgrades, the "one path to 5, a second to 2"
 // rule, prices and sell value, and the waves (set by hand-written rules, the same every run).
 import type { ClassId } from '../model.ts';
-import { AURA_SLOTS, CAMO, REGROW, SELL_BACK, ZTYPES, rbe, soldierDef, ztype, type DiffDef, type Mods, type ZType } from './data.ts';
+import { AURA_SLOTS, CAMO, REGROW, SELL_BACK, ZTYPES, rbe, soldierDef, ztype, type DiffDef, type Mods, type ZType, type ZoneDef } from './data.ts';
 
 export type Tiers = [number, number, number];
 
@@ -13,6 +13,8 @@ export interface Stats {
   /** Sees stealth zombies; explosive hits (break armour, black zombies ignore them). */
   detect: boolean; blast: boolean;
   aura: { rate: number; range: number; dmg: number; detect?: boolean } | null;
+  /** Signature moves from the highest tier that has one (see Mods). */
+  zone?: ZoneDef; burst?: { every: number; shots: number }; power?: { every: number; mult: number }; spin?: number;
 }
 /** Upgrades bought on a soldier, in path order. */
 export function mods(cls: ClassId, tiers: Tiers): Mods[] {
@@ -34,6 +36,7 @@ export function baseStats(cls: ClassId, tiers: Tiers): Stats {
     s.knock = Math.max(s.knock, m.knock ?? 0); s.mark = Math.max(s.mark, m.mark ?? 0); if (m.ap) s.ap = true;
     s.execute = Math.max(s.execute, m.execute ?? 0); s.bossDmg = Math.max(s.bossDmg, m.bossDmg ?? 1);
     if (m.detect) s.detect = true; if (m.blast) s.blast = true;
+    if (m.zone) s.zone = m.zone; if (m.burst) s.burst = m.burst; if (m.power) s.power = m.power; if (m.spin) s.spin = Math.max(s.spin ?? 0, m.spin);
     if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect) };
   }
   if (evoPath >= 0) s.evo = soldierDef(cls).paths?.[evoPath as 0 | 1]?.tiers.find((x) => x.mods.evo !== undefined)?.mods.evo;

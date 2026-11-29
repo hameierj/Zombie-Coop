@@ -175,7 +175,18 @@ export interface Mods {
   detect?: boolean; blast?: boolean;
   /** Boosts soldiers within AURA_SLOTS slots (this one included). */
   aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean };
+  /** Signature moves (the highest tier's wins). zone: something left on the road. burst: extra shots fired all at once
+   * every few seconds. power: one much harder shot every few seconds. spin: fires up to this much faster the longer it
+   * keeps firing. */
+  zone?: ZoneDef; burst?: { every: number; shots: number }; power?: { every: number; mult: number }; spin?: number;
 }
+/** Something a soldier leaves on the road every `every` seconds, for `dur` seconds, `r` across (like splash).
+ * fire burns (dps), frost slows, a trap or mine goes off under the zombies that step on it (`uses` times), gas slows and
+ * chokes, a shock field stuns, a bomb is one blast. `aimed`: at a spot the player picks; otherwise where it's shooting. */
+export type ZoneKind = 'fire' | 'frost' | 'trap' | 'mine' | 'gas' | 'shock' | 'bomb';
+export interface ZoneDef { kind: ZoneKind; name: string; every: number; dur: number; r: number; dps?: number; dmg?: number; slow?: number; stun?: number; uses?: number; aimed?: boolean }
+/** How far from the soldier an aimed spot can be, as a multiple of its range (never less than MIN_AIM of the map). */
+export const AIM_REACH = 1.6, MIN_AIM = 0.45;
 export interface Tier { name: string; desc: string; cost: number; mods: Mods }
 export interface Path { name: string; tiers: [Tier, Tier, Tier, Tier, Tier] }
 export interface SoldierDef {
@@ -200,9 +211,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Rapid', tiers: [
         t('Hair Trigger', 140, 'Fires 30% faster.', { rate: 1.3 }),
         t('Extended Mags', 220, 'Fires 30% faster again.', { rate: 1.3 }),
-        t('Akimbo', 650, 'A pistol in each hand: ×1.8 shots.', { rate: 1.8, evo: 1 }),
-        t('Machine Pistols', 2400, 'Two machine pistols: ×2.2 shots, +1 pierce.', { rate: 2.2, targets: 1, evo: 1 }),
-        t('Bullet Storm', 16000, 'A hose of lead: ×2.6 shots, +1 damage, +3 pierce.', { rate: 2.6, dmg: 1, targets: 3, evo: 1 }),
+        t('Akimbo', 650, 'A pistol in each hand: ×1.8 shots. Every 7 s it fans off 6 extra shots at once.', { rate: 1.8, evo: 1, burst: { every: 7, shots: 6 } }),
+        t('Machine Pistols', 2400, 'Two machine pistols: ×2.2 shots, +1 pierce. The fan is 12 shots.', { rate: 2.2, targets: 1, evo: 1, burst: { every: 7, shots: 12 } }),
+        t('Bullet Storm', 16000, 'A hose of lead: ×2.6 shots, +1 damage, +3 pierce. The fan is 24 shots every 5 s.', { rate: 2.6, dmg: 1, targets: 3, evo: 1, burst: { every: 5, shots: 24 } }),
       ] },
       { name: 'Heavy', tiers: [
         t('Hollow Points', 160, '+1 damage a shot.', { dmg: 1 }),
@@ -239,9 +250,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Trapper', tiers: [
         t('Keen Eye', 150, 'Sees stealth zombies.', { detect: true }),
         t('Barbed Arrows', 400, 'Zombies bleed: 0.5 hits a second for a few seconds.', { burn: 0.5 }),
-        t('Poison Arrows', 1500, 'Poison: 1.5 hits a second.', { burn: 1.5 }),
-        t("Tracker's Mark", 4000, 'Marked zombies take 30% more damage; +10% range.', { mark: 0.3, range: 0.1 }),
-        t('Master Huntsman', 16000, '40% crits that hit ×4; soldiers next to it get +10% range.', { crit: 0.4, critx: 2, aura: { range: 0.1 } }),
+        t('Poison Arrows', 1500, 'Poison: 1.5 hits a second. Sets spike traps at a spot you pick: each one catches 4 zombies (6 hits and a stun).', { burn: 1.5, zone: { kind: 'trap', name: 'Spike trap', every: 7, dur: 40, r: 0.035, dmg: 6, stun: 1, uses: 4, aimed: true } }),
+        t("Tracker's Mark", 4000, 'Marked zombies take 30% more damage; +10% range. Traps catch 6 zombies for 15 hits.', { mark: 0.3, range: 0.1, zone: { kind: 'trap', name: 'Bear trap', every: 6, dur: 40, r: 0.035, dmg: 15, stun: 1.5, uses: 6, aimed: true } }),
+        t('Master Huntsman', 16000, '40% crits that hit ×4; soldiers next to it get +10% range. Traps catch 10 zombies for 40 hits.', { crit: 0.4, critx: 2, aura: { range: 0.1 }, zone: { kind: 'trap', name: 'Dead-fall', every: 5, dur: 40, r: 0.04, dmg: 40, stun: 2, uses: 10, aimed: true } }),
       ] },
     ] },
   // Shotgunner: very short range, a spread that hits a crowd. Incendiary = burning shells; Full Auto = rate; Breacher = slugs and stuns.
@@ -250,9 +261,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: "Dragon's Breath", tiers: [
         t('Hot Shells', 200, 'Sets zombies on fire: 0.6 hits a second.', { burn: 0.6 }),
         t('Dragon Shells', 600, 'Hotter fire (1.2 a second), +3% range.', { burn: 1.2, range: 0.03 }),
-        t("Dragon's Breath", 1700, 'Fire 2.5 a second, +3 pierce.', { burn: 2.5, targets: 3, evo: 0 }),
-        t('Phosphor Rounds', 4800, 'Fire 5 a second; burning zombies take 15% more damage.', { burn: 5, mark: 0.15, evo: 0 }),
-        t('Inferno Cannon', 19000, 'Fire 12 a second, and the flames spread to zombies nearby.', { burn: 12, splash: 0.06, evo: 0 }),
+        t("Dragon's Breath", 1700, 'Fire 2.5 a second, +3 pierce. Leaves the road burning where it shoots.', { burn: 2.5, targets: 3, evo: 0, zone: { kind: 'fire', name: 'Scorched road', every: 4, dur: 3, r: 0.05, dps: 2.5 } }),
+        t('Phosphor Rounds', 4800, 'Fire 5 a second (the road too); burning zombies take 15% more damage.', { burn: 5, mark: 0.15, evo: 0, zone: { kind: 'fire', name: 'Scorched road', every: 4, dur: 3.5, r: 0.055, dps: 5 } }),
+        t('Inferno Cannon', 19000, 'Fire 12 a second on the zombies and the road, and the flames spread to zombies nearby.', { burn: 12, splash: 0.06, evo: 0, zone: { kind: 'fire', name: 'Inferno', every: 3, dur: 4, r: 0.07, dps: 12 } }),
       ] },
       { name: 'Full Auto', tiers: [
         t('Wide Choke', 150, '+2 pierce.', { targets: 2 }),
@@ -282,9 +293,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Cryo', tiers: [
         t('Chilled Rounds', 200, 'Slows zombies by 15%.', { slow: 0.15 }),
         t('Frost Mag', 450, 'Slows by 25%, fires 20% faster.', { slow: 0.25, rate: 1.2 }),
-        t('Cryo Rounds', 1300, 'Slows by 50%.', { slow: 0.5, evo: 1 }),
-        t('Flash Freeze', 4000, 'Freezes 15% of the zombies it hits solid; +1 damage.', { stun: 0.15, dmg: 1, evo: 1 }),
-        t('Absolute Zero', 16000, 'Slows by 70%, freezes 30%, ×1.5 fire rate, +4 pierce.', { slow: 0.7, stun: 0.3, rate: 1.5, targets: 4, evo: 1 }),
+        t('Cryo Rounds', 1300, 'Slows by 50%. Throws a cryo canister at a spot you pick: zombies crossing the frost crawl at 40% speed.', { slow: 0.5, evo: 1, zone: { kind: 'frost', name: 'Frost patch', every: 8, dur: 5, r: 0.07, slow: 0.6, aimed: true } }),
+        t('Flash Freeze', 4000, 'Freezes 15% of the zombies it hits solid; +1 damage. The frost patch freezes a quarter of what steps on it.', { stun: 0.15, dmg: 1, evo: 1, zone: { kind: 'frost', name: 'Frost patch', every: 8, dur: 6, r: 0.08, slow: 0.6, stun: 0.25, aimed: true } }),
+        t('Absolute Zero', 16000, 'Slows by 70%, freezes 30%, ×1.5 fire rate, +4 pierce. A wide ice field freezes half of what steps on it.', { slow: 0.7, stun: 0.3, rate: 1.5, targets: 4, evo: 1, zone: { kind: 'frost', name: 'Ice field', every: 7, dur: 6, r: 0.1, slow: 0.8, stun: 0.5, aimed: true } }),
       ] },
       { name: 'Squad Leader', tiers: [
         t('Quick Reload', 150, 'Fires 25% faster.', { rate: 1.25 }),
@@ -300,9 +311,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Anti-Materiel', tiers: [
         t('Full Metal Jacket', 300, '+2 damage and breaks armour.', { dmg: 2, ap: true }),
         t('Large Calibre', 1000, '+3 damage.', { dmg: 3 }),
-        t('Deadly Precision', 2600, '+8 damage, double damage to big zombies.', { dmg: 8, bossDmg: 2, evo: 0 }),
-        t('Maim', 5000, '+6 damage; knocks 25% of targets down (stunned).', { dmg: 6, stun: 0.25, evo: 0 }),
-        t('Cripple', 22000, '+25 damage, triple damage to big zombies, and marks them (+30% damage taken).', { dmg: 25, bossDmg: 3, mark: 0.3, evo: 0 }),
+        t('Deadly Precision', 2600, '+8 damage, double damage to big zombies. Every 8 s a called shot hits ×4.', { dmg: 8, bossDmg: 2, evo: 0, power: { every: 8, mult: 4 } }),
+        t('Maim', 5000, '+6 damage; knocks 25% of targets down (stunned). The called shot hits ×6.', { dmg: 6, stun: 0.25, evo: 0, power: { every: 8, mult: 6 } }),
+        t('Cripple', 22000, '+25 damage, triple damage to big zombies, and marks them (+30% damage taken). A ×8 called shot every 6 s.', { dmg: 25, bossDmg: 3, mark: 0.3, evo: 0, power: { every: 6, mult: 8 } }),
       ] },
       { name: 'Marksman', tiers: [
         t('Fast Cycle', 300, 'Fires 40% faster.', { rate: 1.4 }),
@@ -325,9 +336,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Napalm', tiers: [
         t('Bigger Tank', 250, '+4% range.', { range: 0.04 }),
         t('Sticky Fuel', 500, 'Burns 1 hit a second more.', { burn: 2 }),
-        t('Napalm Lobber', 1600, 'Burning napalm splashes nearby zombies; fire 4 a second.', { splash: 0.06, burn: 4, evo: 0 }),
-        t('Firebomb', 5000, 'Bigger splashes, fire 8 a second.', { splash: 0.03, burn: 8, evo: 0 }),
-        t('Hellstorm', 21000, 'Fire 20 a second over a wide area.', { burn: 20, splash: 0.05, evo: 0 }),
+        t('Napalm Lobber', 1600, 'Burning napalm splashes nearby zombies; fire 4 a second. Lobs napalm at a spot you pick on the road: the patch burns everything that steps on it.', { splash: 0.06, burn: 4, evo: 0, zone: { kind: 'fire', name: 'Napalm patch', every: 6, dur: 5, r: 0.07, dps: 4, aimed: true } }),
+        t('Firebomb', 5000, 'Bigger splashes, fire 8 a second. A bigger napalm patch that burns 8 a second.', { splash: 0.03, burn: 8, evo: 0, zone: { kind: 'fire', name: 'Napalm patch', every: 6, dur: 6, r: 0.09, dps: 8, aimed: true } }),
+        t('Hellstorm', 21000, 'Fire 20 a second over a wide area. The patch is a lake of fire that never goes out.', { burn: 20, splash: 0.05, evo: 0, zone: { kind: 'fire', name: 'Lake of fire', every: 5, dur: 6, r: 0.12, dps: 20, aimed: true } }),
       ] },
       { name: 'Plasma', tiers: [
         t('Hotter Flame', 300, '+1 damage.', { dmg: 1 }),
@@ -364,9 +375,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Demolition', tiers: [
         t('Stun Grenades', 300, 'Stuns 15% of the zombies in a blast.', { stun: 0.15 }),
         t('Shockwave', 600, 'Blasts shove zombies back.', { knock: 0.01 }),
-        t('Concussion Shells', 1800, 'Stuns 30% of the zombies in a blast.', { stun: 0.3 }),
-        t('Tank Buster', 3500, '+2 damage, triple damage to big zombies.', { dmg: 2, bossDmg: 3 }),
-        t('Juggernaut Cracker', 22000, '+6 damage, six times the damage to big zombies.', { dmg: 6, bossDmg: 6 }),
+        t('Concussion Shells', 1800, 'Stuns 30% of the zombies in a blast. Tosses mines onto a spot you pick: 8 hits each to everything nearby.', { stun: 0.3, zone: { kind: 'mine', name: 'Minefield', every: 6, dur: 60, r: 0.08, dmg: 8, uses: 1, aimed: true } }),
+        t('Tank Buster', 3500, '+2 damage, triple damage to big zombies. Mines hit for 20.', { dmg: 2, bossDmg: 3, zone: { kind: 'mine', name: 'Minefield', every: 5, dur: 60, r: 0.09, dmg: 20, uses: 1, aimed: true } }),
+        t('Juggernaut Cracker', 22000, '+6 damage, six times the damage to big zombies. Mines hit for 60.', { dmg: 6, bossDmg: 6, zone: { kind: 'mine', name: 'Minefield', every: 4, dur: 60, r: 0.1, dmg: 60, uses: 1, aimed: true } }),
       ] },
     ] },
   // Machine Gunner: a stream of bullets. Minigun = rate; Heavy MG = armour-piercing and explosive rounds; Suppression = slows, spotting.
@@ -375,9 +386,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Minigun', tiers: [
         t('Faster Spin', 400, 'Fires 30% faster.', { rate: 1.3 }),
         t('Twin Barrels', 800, 'Fires 40% faster.', { rate: 1.4 }),
-        t('Minigun', 3000, '×1.8 fire rate.', { rate: 1.8, evo: 0 }),
-        t('Bullet Hose', 6500, '×1.8 fire rate, +1 pierce.', { rate: 1.8, targets: 1, evo: 0 }),
-        t('Death Machine', 30000, '×2.2 fire rate, +2 damage, +2 pierce.', { rate: 2.2, dmg: 2, targets: 2, evo: 0 }),
+        t('Minigun', 3000, '×1.8 fire rate. Spins up: fires up to 50% faster the longer it keeps shooting.', { rate: 1.8, evo: 0, spin: 0.5 }),
+        t('Bullet Hose', 6500, '×1.8 fire rate, +1 pierce. Spins up to 75% faster.', { rate: 1.8, targets: 1, evo: 0, spin: 0.75 }),
+        t('Death Machine', 30000, '×2.2 fire rate, +2 damage, +2 pierce. Spins up to twice as fast.', { rate: 2.2, dmg: 2, targets: 2, evo: 0, spin: 1 }),
       ] },
       { name: 'Heavy MG', tiers: [
         t('AP Belt', 300, 'Breaks armour.', { ap: true }),
@@ -400,9 +411,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Kamikaze', tiers: [
         t('Missiles', 500, 'Fires small explosive missiles.', { splash: 0.04, blast: true }),
         t('Hellfire', 1200, '+2 damage, 50% more to big zombies.', { dmg: 2, bossDmg: 1.5 }),
-        t('Strike Drone', 3600, '+2 damage, bigger blasts.', { dmg: 2, splash: 0.03, evo: 0 }),
-        t('Bunker Buster', 8000, '+4 damage, bigger blasts.', { dmg: 4, splash: 0.03, evo: 0 }),
-        t('Carrier Wing', 30000, '+8 damage, triple damage to big zombies.', { dmg: 8, bossDmg: 3, evo: 0 }),
+        t('Strike Drone', 3600, '+2 damage, bigger blasts. Every 5 s a bomb drops on a spot you pick (10 hits).', { dmg: 2, splash: 0.03, evo: 0, zone: { kind: 'bomb', name: 'Bombing run', every: 5, dur: 0, r: 0.09, dmg: 10, aimed: true } }),
+        t('Bunker Buster', 8000, '+4 damage, bigger blasts. The bombing run hits for 25.', { dmg: 4, splash: 0.03, evo: 0, zone: { kind: 'bomb', name: 'Bombing run', every: 5, dur: 0, r: 0.1, dmg: 25, aimed: true } }),
+        t('Carrier Wing', 30000, '+8 damage, triple damage to big zombies. A 70-hit bombing run every 4 s.', { dmg: 8, bossDmg: 3, evo: 0, zone: { kind: 'bomb', name: 'Carpet bombing', every: 4, dur: 0, r: 0.12, dmg: 70, aimed: true } }),
       ] },
       { name: 'Laser', tiers: [
         t('Faster Rotors', 350, 'Fires 30% faster.', { rate: 1.3 }),
@@ -439,9 +450,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Overcharge', tiers: [
         t('Arc Coils', 900, '+2 pierce.', { targets: 2 }),
         t('Static Field', 2000, 'Slows zombies by 20%.', { slow: 0.2 }),
-        t('Ion Storm', 6000, 'Slugs burst in a small area.', { splash: 0.05 }),
-        t('Overload', 15000, 'Stuns 25% of the zombies it hits.', { stun: 0.25 }),
-        t('Storm God', 60000, '+5 damage; soldiers next to it fire 30% faster.', { dmg: 5, aura: { rate: 1.3 } }),
+        t('Ion Storm', 6000, 'Slugs burst in a small area and leave a crackling ion field that shocks and stuns.', { splash: 0.05, zone: { kind: 'shock', name: 'Ion field', every: 5, dur: 3, r: 0.06, dps: 4, stun: 0.3 } }),
+        t('Overload', 15000, 'Stuns 25% of the zombies it hits. The ion field shocks for 8 a second.', { stun: 0.25, zone: { kind: 'shock', name: 'Ion field', every: 5, dur: 3.5, r: 0.07, dps: 8, stun: 0.5 } }),
+        t('Storm God', 60000, '+5 damage; soldiers next to it fire 30% faster. The ion field shocks for 20 a second.', { dmg: 5, aura: { rate: 1.3 }, zone: { kind: 'shock', name: 'Ion storm', every: 4, dur: 4, r: 0.09, dps: 20, stun: 0.6 } }),
       ] },
     ] },
   // Mortar: huge reach, explosive shells. Heavy Artillery = bigger shells; Rocket Barrage = rate and fire; Gas Shells = spotting and marks.
@@ -465,8 +476,8 @@ export const SOLDIERS: SoldierDef[] = [
         t('Signal Flare', 300, 'Sees stealth zombies.', { detect: true }),
         t('Spotter Team', 600, '15% crits.', { crit: 0.15 }),
         t('White Phosphorus', 2400, 'Fire 2 a second; marks zombies (+15% damage).', { burn: 2, mark: 0.15 }),
-        t('Nerve Gas', 5000, 'Gas slows zombies by 30%.', { slow: 0.3 }),
-        t('Fire Mission', 18000, 'Soldiers next to it see stealth zombies and do +1 damage.', { aura: { detect: true, dmg: 1 } }),
+        t('Nerve Gas', 5000, 'Gas slows zombies by 30%. Every 9 s a gas shell lands on a spot you pick: the cloud slows and chokes (2 a second).', { slow: 0.3, zone: { kind: 'gas', name: 'Gas cloud', every: 9, dur: 6, r: 0.1, dps: 2, slow: 0.35, aimed: true } }),
+        t('Fire Mission', 18000, 'Soldiers next to it see stealth zombies and do +1 damage. A bigger gas cloud that chokes 6 a second.', { aura: { detect: true, dmg: 1 }, zone: { kind: 'gas', name: 'Gas cloud', every: 8, dur: 7, r: 0.13, dps: 6, slow: 0.45, aimed: true } }),
       ] },
     ] },
   // Tesla: lightning that chains between zombies. Storm Caller = more chains; Arc Lancer = big bolts; Power Grid = slows, stuns, boosts.
@@ -489,9 +500,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Power Grid', tiers: [
         t('Static Charge', 400, 'Slows zombies by 15%.', { slow: 0.15 }),
         t('Ion Field', 1000, '+8% range.', { range: 0.08 }),
-        t('Pulse', 3000, 'Soldiers next to it fire 20% faster.', { aura: { rate: 1.2 } }),
-        t('EMP Burst', 8000, 'Stuns 25%; marks zombies (+20% damage).', { stun: 0.25, mark: 0.2 }),
-        t('Storm Tower', 30000, 'Soldiers next to it do +2 damage and fire 40% faster.', { aura: { dmg: 2, rate: 1.4 } }),
+        t('Pulse', 3000, 'Soldiers next to it fire 20% faster. Charges a shock field on a spot you pick: it zaps and stuns what walks through.', { aura: { rate: 1.2 }, zone: { kind: 'shock', name: 'Shock field', every: 7, dur: 4, r: 0.07, dps: 2, stun: 0.3, aimed: true } }),
+        t('EMP Burst', 8000, 'Stuns 25%; marks zombies (+20% damage). The shock field zaps for 5 a second.', { stun: 0.25, mark: 0.2, zone: { kind: 'shock', name: 'Shock field', every: 7, dur: 4.5, r: 0.08, dps: 5, stun: 0.5, aimed: true } }),
+        t('Storm Tower', 30000, 'Soldiers next to it do +2 damage and fire 40% faster. A wide shock field zaps for 12 a second.', { aura: { dmg: 2, rate: 1.4 }, zone: { kind: 'shock', name: 'Storm field', every: 6, dur: 5, r: 0.1, dps: 12, stun: 0.6, aimed: true } }),
       ] },
     ] },
 ];
