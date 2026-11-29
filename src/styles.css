@@ -2051,3 +2051,15 @@ body.td #modal { z-index: 70; }   /* Report a problem opens over the settings ca
 .jk-now, .jk-pl, .st-sec, .jk-cols { text-align: left; }
 .st-sec .td-namebox { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .st-sec .td-namebox input { flex: 1; min-width: 0; }
+
+/* The hub (and every menu opened from it) sits on its own night-sky backdrop: no battlefield showing through before a game. */
+#tdhub { background:
+    radial-gradient(ellipse 70% 45% at 50% 40%, rgba(90, 255, 150, .13), transparent 70%),
+    radial-gradient(circle at 82% 14%, #f4f1d8 0 2.2%, rgba(244, 241, 216, .18) 2.6%, transparent 9%),
+    linear-gradient(180deg, #0b1020 0%, #121a2e 45%, #1a1f2a 72%, #0c0f14 100%); }
+#tdhub { --skyline: polygon(0 40%, 6% 40%, 6% 22%, 13% 22%, 13% 48%, 18% 48%, 18% 10%, 21% 10%, 21% 4%, 23% 4%, 23% 10%, 26% 10%, 26% 44%, 32% 44%, 32% 28%, 39% 28%, 39% 52%, 45% 52%,
+    45% 18%, 52% 18%, 52% 36%, 58% 36%, 58% 8%, 64% 8%, 64% 46%, 70% 46%, 70% 24%, 76% 24%, 76% 14%, 79% 14%, 79% 24%, 84% 24%, 84% 50%, 90% 50%, 90% 30%, 96% 30%, 96% 42%, 100% 42%, 100% 100%, 0 100%); }
+#tdhub::before, #tdhub::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 34%; z-index: -1; pointer-events: none; clip-path: var(--skyline); }
+#tdhub::before { background: #070a0e; }
+#tdhub::after { opacity: .45; background: radial-gradient(circle, #ffd76a 0 1px, transparent 1.6px) 0 0 / 23px 19px;
+  mask-image: linear-gradient(to top, transparent 0 8%, #000 30%); -webkit-mask-image: linear-gradient(to top, transparent 0 8%, #000 30%); }
