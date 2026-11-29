@@ -9,7 +9,7 @@ import { CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, mode
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl } from '../game/art.ts';
 import { mapPreview, zonePreview } from '../game/mapart.ts';
-import { mazeDef, isSpot } from '../core/td/maze.ts';
+import { mazeDef, isSpot, TIERS } from '../core/td/maze.ts';
 import type { Mods, GadgetId } from '../core/td/data.ts';
 import { GADGETS as GADGET_DEFS, gadgetDef } from '../core/td/data.ts';
 import { titleUp } from './title.ts';
@@ -142,7 +142,7 @@ export function initTD() {
   document.addEventListener('pointercancel', release, { passive: true, capture: true });
   // a list that is still scrolling (a flick keeps going after the finger lifts) isn't redrawn until it settles
   document.addEventListener('scroll', (e) => { if ((e.target as Element).closest?.('#tddock')) pressUntil = Math.max(pressUntil, performance.now() + 300); }, { passive: true, capture: true });
-  game.on((evt, data) => { if (evt === 'td-slot') { gPending = null; gsel = -1; tapSlot(data as number); } else if (evt === 'td-road') tapRoad(data as { p: number; l: number }); });
+  game.on((evt, data) => { if (evt === 'td-slot') { gPending = null; gsel = -1; tapSlot(data as number); } else if (evt === 'td-road') tapRoad(data as { p: number; l: number; path?: number }); });
   coop.init();
   friends.onChange(() => { hubSig = ''; if (menuUp && menuKind === 'friends') showFriends(); });
   window.setTimeout(() => { void friends.sync(myName(), run.level); }, 1500);
@@ -166,7 +166,7 @@ export function initTD() {
 
 // ---------- taps ----------
 /** A tap on the street: place the picked gadget there, or select (or let go of) a gadget. */
-function tapRoad(r: { p: number; l: number }) {
+function tapRoad(r: { p: number; l: number; path?: number }) {
   if (!run.active || menuUp) return;
   targetPick = false;
   // a tap on a Watch Tower: its slots work like rooftop slots (place what's picked, or select who stands there)
@@ -182,7 +182,7 @@ function tapRoad(r: { p: number; l: number }) {
     const k = gPending;
     if (run.gadgetCount(k) >= gadgetDef(k).max) { flashNote(`You can have ${gadgetDef(k).max} ${gadgetDef(k).name}${gadgetDef(k).max === 1 ? '' : 's'} out at once`); sfx.denied(); }
     else if (!run.canAfford(run.gadgetCost(k))) { flashNote('Not enough cash'); sfx.denied(); }
-    else { run.placeGadget(k, r.p, r.l); sfx.buy(); if (!run.canAfford(run.gadgetCost(k)) || run.gadgetCount(k) + 1 >= gadgetDef(k).max) gPending = null; }
+    else { run.placeGadget(k, r.p, r.l, run.me, r.path ?? 0); sfx.buy(); if (!run.canAfford(run.gadgetCost(k)) || run.gadgetCount(k) + 1 >= gadgetDef(k).max) gPending = null; }
   } else {
     let best = -1, bd = Infinity;
     for (const g of run.gadgets) { const d = gadgetDef(g.kind), v = ((g.p - r.p) / Math.max(0.05, d.rp)) ** 2 + ((g.l - r.l) / Math.max(0.35, d.rl)) ** 2; if (v < bd && v <= 1.6) { bd = v; best = g.id; } }
@@ -236,6 +236,8 @@ function onClick(e: Event) {
     case 'close': sel = -1; pending = null; targetPick = false; sfx.click(); break;
     case 'menu': showRunMenu(); break;
     case 'solo': pick = { for: 'solo', map: pickedMap, diff: 'medium' }; showMapPick(); break;
+    case 'pick-tier': mapTier = arg; sfx.click(); showMapPick(); break;
+    case 'maps-tier': mapTier = arg; sfx.click(); showMaps(); break;
     case 'pick-map': pick.map = arg as MapId; pickedMap = pick.map; sfx.click(); showDiffPick(); break;
     case 'pick-diff': pick.diff = arg as DiffId; sfx.click(); showModePick(); break;
     case 'pick-back': if (arg === 'map') showMapPick(); else if (arg === 'diff') showDiffPick(); else if (pick.for === 'lobby') showLobby(); else renderHub(), closeMenu(); break;
@@ -750,7 +752,8 @@ function showMaps() {
   menuKind = 'maps';
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="main" aria-label="Back">↩</button><h2>Maps</h2></div>
     <p class="sub">Pick a map when you start a game. Each one is its own battleground; City Tour moves to a new one after every boss.</p>
-    <div class="td-maplist">${MAPS.map((m) => { const won = new Set(medalsOn(m.id).map((k) => k.split(':')[1]));
+    ${tierTabs('maps-tier')}
+    <div class="td-maplist">${MAPS.filter((m) => tierOf(m.id) === mapTier).map((m) => { const won = new Set(medalsOn(m.id).map((k) => k.split(':')[1]));
       return `<div class="td-mapi" style="--mc:${m.color}"><img class="td-mapimg" src="${mapPreview(m.id)}" alt=""><div><b>${esc(m.name)}</b><span class="td-maptags">${(m.mazeTags ?? m.tags).map((t) => `<i>${esc(t)}</i>`).join('')}</span><p>${esc(m.blurb)}</p>
         <span class="td-medals">${DIFFS.map((d) => `<i class="${won.has(d.id) ? `on m-${d.id}` : ''}" title="${d.name}">${MEDAL_TAG[d.id]}</i>`).join('')}</span></div></div>`; }).join('')}</div>`);
 }
@@ -816,10 +819,17 @@ let pick: { for: 'solo' | 'lobby'; map: MapId; diff: DiffId } = { for: 'solo', m
 const MEDAL_TAG: Record<DiffId, string> = { easy: 'E', medium: 'M', hard: 'H', harder: 'H+', hardest: 'H³', insane: '!' };
 const medalsOn = (map: MapId, d?: DiffId) => run.wins.filter((k) => { const [m, dd] = k.split(':'); return m === map && (!d || dd === d); });
 const partySide = () => pick.for === 'lobby' && coop.peers.length ? `<div class="td-party">${coop.peers.map((p, i) => `<div style="--pc:${PLAYER_COLORS[i] ?? '#888'}"><i></i><b>${esc(p.name)}</b></div>`).join('')}</div>` : '';
+/** The map lists show one level at a time: Beginner, Intermediate, Advanced, Expert, or Classic (the rooftop). */
+let mapTier = 'Beginner';
+const tierOf = (id: string) => mazeDef(id)?.tier ?? 'Classic';
+const TIER_TABS = [...TIERS, 'Classic'];
+const tierTabs = (act: string) => `<div class="mp-tiers">${TIER_TABS.map((t) => `<button class="${mapTier === t ? 'on' : ''} t-${t.toLowerCase()}" data-td="${act}" data-arg="${t}">${t}<em>${MAPS.filter((m) => tierOf(m.id) === t).length}</em></button>`).join('')}</div>`;
 function showMapPick() {
   menuKind = 'pick';
+  if (!TIER_TABS.includes(mapTier)) mapTier = 'Beginner';
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="pick-back" data-arg="${pick.for === 'lobby' ? 'lobby' : 'hub'}" aria-label="Back">↩</button><h2>Choose a map</h2></div>
-    <div class="td-mapgrid">${MAPS.map((m) => {
+    ${tierTabs('pick-tier')}
+    <div class="td-mapgrid">${MAPS.filter((m) => tierOf(m.id) === mapTier).map((m) => {
       const won = new Set(medalsOn(m.id).map((k) => k.split(':')[1]));
       return `<button class="td-mapcard ${pick.map === m.id ? 'on' : ''}" data-td="pick-map" data-arg="${m.id}" style="--mc:${m.color}"><img class="td-mapimg" src="${mapPreview(m.id)}" alt="">
         <b>${esc(m.name)}</b><span class="td-mapdesc">${esc(m.desc)}</span><span class="td-maptags">${(m.mazeTags ?? m.tags).map((t) => `<i>${esc(t)}</i>`).join('')}</span>

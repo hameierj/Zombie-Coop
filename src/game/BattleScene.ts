@@ -18,7 +18,7 @@ import { log } from '../core/log.ts';
 import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist , TOWER_SLOT, towerOf, towerSlots , AURA_UNIT } from '../core/td/run.ts';
 import { ZTYPES, ztype , gadgetDef , AURA_SLOTS , JUNK_HP } from '../core/td/data.ts';
 import { heroDef, abilityName } from '../core/td/heroes.ts';
-import { MW, MH, ROAD_HW, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, along, roadPoint, nearest, zoneRects, type Road } from '../core/td/maze.ts';
+import { MW, MH, ROAD_HW, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze } from './mazeart.ts';
 import { spawnStats, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
@@ -88,7 +88,9 @@ interface Zombie {
   pay?: number; leak?: number;
   // tower defense: set health (hpMax; `hp` stays a 0–1 fraction), cash and lives, armour, who hit it last, status effects
   zid?: number;
-  hpMax?: number; slowT?: number; litT?: number; doomT?: number; pitT?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
+  hpMax?: number; slowT?: number; litT?: number; doomT?: number; pitT?: number;
+  /** Maze maps with several roads: which road this zombie walks. */
+  path?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
@@ -224,15 +226,15 @@ export class BattleScene extends Phaser.Scene {
   private newGround = false;
   /** The battleground matches the boss of the next horde. */
   private theme(): GroundTheme {
-    if (TD && run.s?.map && run.s.map !== 'tour' && run.s.map !== 'rooftop') return run.s.map;   // a chosen map stays put
+    if (TD && run.s?.map && run.s.map !== 'tour' && run.s.map !== 'rooftop') return mazeDef(run.s.map)?.theme ?? 'street';   // a chosen map stays put
     return M.BOSSES[M.hordeDef(TD ? Math.max(1, Math.ceil((run.s?.wave ?? 1) / 10)) : game.nextHorde).boss].ground as GroundTheme;
   }
   /** Maze maps: the road, and how map units become screen pixels (k per unit; `rot` = turned sideways to fit a wide field). */
-  mz: { r: Road; k: number; rot: boolean; ox: number; oy: number } | null = null;
-  /** One straight-road unit of road position on this map (gadget sizes, blasts): 1 on the rooftop map. */
-  private pU = 1;
-  /** Road position per second for a zombie of speed 1 (a maze is longer, so the same walking speed covers less of it). */
-  private pK = 1;
+  mz: { m: Maze; k: number; rot: boolean; ox: number; oy: number } | null = null;
+  /** One straight-road unit of road position on road `path` (gadget sizes, blasts): 1 on the rooftop map. */
+  private pU(path = 0) { return this.mz ? 1000 / (this.mz.m.roads[path] ?? this.mz.m.roads[0]).len : 1; }
+  /** Road position per second for a zombie of speed 1 on its road (a longer road takes longer to walk). */
+  private pK(path = 0) { return this.mz ? MAZE_WALK / (this.mz.m.roads[path] ?? this.mz.m.roads[0]).len : 1; }
   /** Map point → screen pixel. */
   mzScreen(x: number, y: number): [number, number] { const m = this.mz!; return m.rot ? [m.ox + y * m.k, m.oy + x * m.k] : [m.ox + x * m.k, m.oy + y * m.k]; }
   /** Screen pixel → map point. */
@@ -249,13 +251,12 @@ export class BattleScene extends Phaser.Scene {
     const maze = TD ? run.maze : undefined;
     if (maze) {
       const rot = this.W > this.H * 1.05, k = rot ? Math.min(this.W / MH, this.H / MW) : Math.min(this.W / MW, this.H / MH);
-      this.mz = { r: maze, k, rot, ox: Math.round((this.W - (rot ? MH : MW) * k) / 2), oy: Math.round((this.H - (rot ? MW : MH) * k) / 2) };
-      this.pU = 1000 / maze.len; this.pK = MAZE_WALK / maze.len;
-    } else { this.mz = null; this.pU = 1; this.pK = 1; }
+      this.mz = { m: maze, k, rot, ox: Math.round((this.W - (rot ? MH : MW) * k) / 2), oy: Math.round((this.H - (rot ? MW : MH) * k) / 2) };
+    } else this.mz = null;
     for (const o of [this.housing, this.teeth, this.capTop, this.capBot]) o.setVisible(!this.mz);
     const key = this.mz ? `maze-${maze!.def.id}-${theme}-${this.W}x${this.H}` : `ground-${theme}-${this.AW}x${this.AH}@${px.toFixed(3)}`;
     if (key !== this.groundKey) {
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, this.mz ? drawMaze(maze!, theme, this.W, this.H, this.mz) : drawCity({ w: this.AW, h: this.AH, roadTop, roadBot, bunkerRight: bunkerRight - 1 }, px, theme));
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, this.mz ? drawMaze(maze!, this.W, this.H, this.mz, run.s?.map === 'tour' ? theme : undefined) : drawCity({ w: this.AW, h: this.AH, roadTop, roadBot, bunkerRight: bunkerRight - 1 }, px, theme));
       const old = this.groundKey;
       if (this.ground) this.ground.setTexture(key); else this.ground = this.add.image(0, 0, key).setOrigin(0, 0).setDepth(0);
       this.groundKey = key;
@@ -278,8 +279,8 @@ export class BattleScene extends Phaser.Scene {
     this.sub.setFontSize(px * 7).setStroke('#140c1c', px * 1.5);
   }
 
-  private toScreen(p: number, l: number): [number, number] {
-    if (this.mz) { const [x, y] = roadPoint(this.mz.r, p, l), [sx, sy] = this.mzScreen(x, y); return [Math.round(sx), Math.round(sy)]; }
+  private toScreen(p: number, l: number, path = 0): [number, number] {
+    if (this.mz) { const [x, y] = roadPoint(this.mz.m, path, p, l), [sx, sy] = this.mzScreen(x, y); return [Math.round(sx), Math.round(sy)]; }
     const { spawnX, stopX, laneTop, laneBot } = this.lay;
     return [Math.round(spawnX + (stopX - spawnX) * p) * this.px, Math.round(laneTop + (laneBot - laneTop) * ((l + 1) / 2)) * this.px];
   }
@@ -441,7 +442,7 @@ export class BattleScene extends Phaser.Scene {
   /** A wave zombie reached the barricade: it's pulled into the blades and the base takes its damage. */
   private leak(z: Zombie) {
     z.alive = false;
-    const [x, y] = this.toScreen(1, z.l);
+    const [x, y] = this.toScreen(1, z.l, z.path ?? 0);
     this.bloodSpray(x - 6 * this.px, y - 10 * this.px, z.boss ? 30 : 10, -1);
     const s = z.sprite; z.sprite = undefined;
     if (s && fxLevel >= 2) s.destroy(); else if (s) this.tweens.add({ targets: s, x: this.mz ? s.x : this.lay.shredX * this.px + 8 * this.px, scaleX: 0.2, alpha: 0, duration: 260, ease: 'Quad.easeIn', onComplete: () => s.destroy() });
@@ -547,8 +548,8 @@ export class BattleScene extends Phaser.Scene {
         let hit = -1, hd = 40;
         for (const u of run.s?.soldiers ?? []) if (isSpot(u.slot)) { const [ux, uy] = slotSpot(u.slot), d = Math.hypot(ux - x, uy - (y + 8)); if (d < hd) { hd = d; hit = u.slot; } }
         if (hit >= 0) { game.emit('td-slot', hit); return; }
-        const n = nearest(this.mz.r, x, y);
-        if (n.d <= ROAD_HW + 6) { game.emit('td-road', { p: n.p, l: n.l }); return; }
+        const n = nearest(this.mz.m, x, y);
+        if (n.d <= ROAD_HW + 6) { game.emit('td-road', { p: n.p, l: n.l, path: n.path }); return; }
         game.emit('td-slot', x < 0 || y < 0 || x > MW || y > MH ? -1 : spotSlot(x, y));
         return;
       }
@@ -567,7 +568,7 @@ export class BattleScene extends Phaser.Scene {
   inReach(u: Placed, st: Stats, z: Zombie) {
     if (this.mz && isSpot(u.slot)) {
       if (st.range >= 0.95) return z.p > 0.01;   // snipers: the whole map
-      const [sx, sy] = slotSpot(u.slot), [zx, zy] = roadPoint(this.mz.r, z.p, z.l);
+      const [sx, sy] = slotSpot(u.slot), [zx, zy] = roadPoint(this.mz.m, z.path ?? 0, z.p, z.l);
       return Math.hypot(zx - sx, zy - sy) <= st.range * RANGE_UNITS;
     }
     if (u.slot >= TOWER_SLOT) { const g = run.gadgets.find((x) => x.id === towerOf(u.slot)); return !!g && z.p >= g.p - st.range * 0.6 && z.p <= g.p + st.range * 0.4; }
@@ -610,12 +611,13 @@ export class BattleScene extends Phaser.Scene {
       case 'kane:0': this.rally.set(u.owner, now + 8); break;
       case 'kane:1': {
         // the busiest lane: count zombies near each of 5 lane lines
-        let lane = 0, most = -1;
-        for (const l of [-0.8, -0.4, 0, 0.4, 0.8]) { const c = alive.filter((z) => Math.abs(z.l - l) < 0.3).length; if (c > most) { most = c; lane = l; } }
+        let lane = 0, most = -1, road = 0;
+        if (this.mz) { const cnt = this.mz.m.roads.map((_, i) => alive.filter((z) => (z.path ?? 0) === i).length); road = cnt.indexOf(Math.max(...cnt)); }
+        for (const l of [-0.8, -0.4, 0, 0.4, 0.8]) { const c = alive.filter((z) => (z.path ?? 0) === road && Math.abs(z.l - l) < 0.3).length; if (c > most) { most = c; lane = l; } }
         const dmg = (60 + 25 * lv) * (lv >= 20 ? 2 : 1);
-        for (let i = 0; i < 9; i++) this.time.delayedCall(i * 90, () => { const [x, y] = this.toScreen(0.08 + i * 0.11, lane); this.explode(x, y, 1.2); if (i % 3 === 0) this.shake(120, 0.006); });
+        for (let i = 0; i < 9; i++) this.time.delayedCall(i * 90, () => { const [x, y] = this.toScreen(0.08 + i * 0.11, lane, road); this.explode(x, y, 1.2); if (i % 3 === 0) this.shake(120, 0.006); });
         sfx.boom();
-        for (const z of alive) if (Math.abs(z.l - lane) < 0.35) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, u.id, true);
+        for (const z of alive) if ((z.path ?? 0) === road && Math.abs(z.l - lane) < 0.35) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, u.id, true);
         break;
       }
       case 'chad:0': {
@@ -632,7 +634,7 @@ export class BattleScene extends Phaser.Scene {
       case 'mercy:0':
         if (u.path === 'hell') {
           const front = alive.sort((a, b) => b.p - a.p)[0];
-          if (front) for (const z of alive) if (Math.abs(z.p - front.p) < 0.09 * this.pU) { z.pitT = 4; const [x, y] = this.zScreen(z); this.burst(x, y, 0xff4020, 5); }
+          if (front) for (const z of alive) if ((z.path ?? 0) === (front.path ?? 0) && Math.abs(z.p - front.p) < 0.09 * this.pU(front.path)) { z.pitT = 4; const [x, y] = this.zScreen(z); this.burst(x, y, 0xff4020, 5); }
         } else {
           const weak = alive.filter((z) => !z.boss).sort((a, b) => a.hp * (a.hpMax ?? 1) - b.hp * (b.hpMax ?? 1)).slice(0, 4 + Math.floor(lv / 4));
           for (const z of weak) { const [x, y] = this.zScreen(z); this.light(x, y - 10 * px, 30, 0xfff6c0, 1, 0.5); this.tdHit(z, (z.hpMax ?? 1) * 10, null, false, u.id); }
@@ -656,7 +658,7 @@ export class BattleScene extends Phaser.Scene {
     return { p: Math.max(0, Math.min(1, (ax - spawnX) / (stopX - spawnX))), l: Math.max(-1, Math.min(1, ((ay - laneTop) / (laneBot - laneTop)) * 2 - 1)) };
   }
   /** Screen spot of a road position (for the UI). */
-  roadXY(p: number, l: number) { return this.toScreen(p, l); }
+  roadXY(p: number, l: number, path = 0) { return this.toScreen(p, l, path); }
   // ---------- street gadgets ----------
   private gadgetG?: Phaser.GameObjects.Graphics;
   private gadgetIcons = new Map<number, Phaser.GameObjects.Text>();
@@ -671,15 +673,15 @@ export class BattleScene extends Phaser.Scene {
     for (const [id, t] of this.gadgetIcons) if (!gs.some((x) => x.id === id)) { t.destroy(); this.gadgetIcons.delete(id); this.wireHit.delete(id); }
     const wave = this.phase === 'wave' && !run.mirror, n = run.s?.wave ?? 1;
     for (const gd of gs) {
-      const d = gadgetDef(gd.kind), rp = d.rp * this.pU, [cx, cy] = this.toScreen(gd.p, gd.l);
-      const [ex, ey] = this.toScreen(gd.p + rp, gd.l), [lx, ly] = this.toScreen(gd.p, Math.max(-1, Math.min(1, gd.l + d.rl)));
+      const gp = gd.path ?? 0, pu = this.pU(gp), d = gadgetDef(gd.kind), rp = d.rp * pu, [cx, cy] = this.toScreen(gd.p, gd.l, gp);
+      const [ex, ey] = this.toScreen(gd.p + rp, gd.l, gp), [lx, ly] = this.toScreen(gd.p, Math.max(-1, Math.min(1, gd.l + d.rl)), gp);
       let rx = Math.hypot(ex - cx, ey - cy), ry = this.mz ? Math.hypot(lx - cx, ly - cy) : ((this.lay.laneBot - this.lay.laneTop) / 2) * d.rl * px;
       if (this.mz) rx = ry = Math.max(rx, ry, 10 * px);
       const sel = gd.id === this.tdGsel;
       // the zone
       if (gd.kind === 'wire' && this.mz) {   // coils across the road, whichever way it runs here
         g.lineStyle(1.4 * px, 0x9aa0a8, 0.95);
-        for (const off of [-0.45, 0.45]) { g.beginPath(); for (let i = 0; i <= 10; i++) { const [wx, wy] = this.toScreen(gd.p + rp * (off + (i % 2 ? 0.35 : -0.35)), gd.l - d.rl + (2 * d.rl * i) / 10); if (i) g.lineTo(wx, wy); else g.moveTo(wx, wy); } g.strokePath(); }
+        for (const off of [-0.45, 0.45]) { g.beginPath(); for (let i = 0; i <= 10; i++) { const [wx, wy] = this.toScreen(gd.p + rp * (off + (i % 2 ? 0.35 : -0.35)), gd.l - d.rl + (2 * d.rl * i) / 10, gp); if (i) g.lineTo(wx, wy); else g.moveTo(wx, wy); } g.strokePath(); }
       } else if (gd.kind === 'wire') {
         g.lineStyle(1.4 * px, 0x9aa0a8, 0.95);
         for (let k = -1; k <= 1; k += 2) { g.beginPath(); const steps = 10; for (let i = 0; i <= steps; i++) { const yy = cy - ry + (2 * ry * i) / steps, xx = cx + k * rx * 0.45 + (i % 2 ? rx * 0.35 : -rx * 0.35); if (i) g.lineTo(xx, yy); else g.moveTo(xx, yy); } g.strokePath(); }
@@ -709,7 +711,7 @@ export class BattleScene extends Phaser.Scene {
         g.lineStyle(k * 0.5, 0x4a3a28, 1); for (let i = -10; i <= 10; i += 5) g.lineBetween(cx + i * k, cy - 4 * k, cx + i * k, cy + k);
       } else if (gd.kind === 'sandbag') {
         const left = gd.uses ?? 0;
-        if (this.mz) { for (let i = 0; i < 9; i++) { const [bx, by] = this.toScreen(gd.p, -1 + (2 * (i + 0.5)) / 9); g.fillStyle(i < Math.ceil((left / 5) * 9) ? 0xb89a62 : 0x5a4a32, 1); g.fillRoundedRect(bx - 4 * px, by - 3 * px, 8 * px, 6 * px, 2 * px); } }
+        if (this.mz) { for (let i = 0; i < 9; i++) { const [bx, by] = this.toScreen(gd.p, -1 + (2 * (i + 0.5)) / 9, gp); g.fillStyle(i < Math.ceil((left / 5) * 9) ? 0xb89a62 : 0x5a4a32, 1); g.fillRoundedRect(bx - 4 * px, by - 3 * px, 8 * px, 6 * px, 2 * px); } }
         else for (let i = 0; i < 9; i++) { const yy = this.lay.laneTop * px + ((this.lay.laneBot - this.lay.laneTop) * px * (i + 0.5)) / 9; g.fillStyle(i < Math.ceil((left / 5) * 9) ? 0xb89a62 : 0x5a4a32, 1); g.fillRoundedRect(cx - 4 * px, yy - 3 * px, 8 * px, 6 * px, 2 * px); }
       }
       if (sel) { g.lineStyle(1.5 * px, 0xffd34d, 1); g.strokeEllipse(cx, cy, Math.max(rx * 2, 14 * px), Math.max(ry * 2, 14 * px)); }
@@ -719,7 +721,7 @@ export class BattleScene extends Phaser.Scene {
       if (gd.kind === 'oil' && gd.fire) { const was = gd.fire; gd.fire = gd.fire > 0 ? Math.max(0, gd.fire - dt) : Math.min(0, gd.fire + dt); if (was > 0 && gd.fire === 0) gd.fire = -8; }
       if (!wave) continue;
       // effects (the host / solo game only)
-      const inside = this.zombies.filter((z) => z.alive && z.p < 1 && (((z.p - gd.p) / rp) ** 2 + ((z.l - gd.l) / d.rl) ** 2) <= 1);
+      const inside = this.zombies.filter((z) => z.alive && z.p < 1 && (z.path ?? 0) === gp && (((z.p - gd.p) / rp) ** 2 + ((z.l - gd.l) / d.rl) ** 2) <= 1);
       if (gd.kind === 'wire') {
         const seen = this.wireHit.get(gd.id) ?? new Set<Zombie>(); this.wireHit.set(gd.id, seen);
         for (const z of inside) {
@@ -731,8 +733,8 @@ export class BattleScene extends Phaser.Scene {
       } else if (gd.kind === 'mine' && inside.length) {
         const dmg = 40 + n * n * 0.9 + n * 10;
         this.explode(cx, cy, 1.1); this.shake(160, 0.006); sfx.boom();
-        for (const z of this.zombies) if (z.alive && Math.abs(z.p - gd.p) < 0.07 * this.pU && Math.abs(z.l - gd.l) < 0.3) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, undefined, true);
-        for (const o of gs) if (o.kind === 'oil' && !o.fire && Math.abs(o.p - gd.p) < 0.12 * this.pU) o.fire = 6;   // the blast lights nearby oil
+        for (const z of this.zombies) if (z.alive && (z.path ?? 0) === gp && Math.abs(z.p - gd.p) < 0.07 * pu && Math.abs(z.l - gd.l) < 0.3) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, undefined, true);
+        for (const o of gs) if (o.kind === 'oil' && !o.fire && (o.path ?? 0) === gp && Math.abs(o.p - gd.p) < 0.12 * pu) o.fire = 6;   // the blast lights nearby oil
         run.removeGadget(gd.id);
       } else if (gd.kind === 'oil') {
         for (const z of inside) {
@@ -744,7 +746,7 @@ export class BattleScene extends Phaser.Scene {
       else if (gd.kind === 'junk') {
         // zombies coming up to the pile steer round it; Brutes and bosses barge through and wear it down
         for (const z of this.zombies) {
-          if (!z.alive || z.p >= 1 || z.p < gd.p - 0.1 * this.pU || z.p > gd.p + rp || Math.abs(z.l - gd.l) > d.rl + 0.05) continue;
+          if (!z.alive || (z.path ?? 0) !== gp || z.p >= 1 || z.p < gd.p - 0.1 * pu || z.p > gd.p + rp || Math.abs(z.l - gd.l) > d.rl + 0.05) continue;
           if (z.boss || z.strain === 'brute') { if (z.p >= gd.p - rp) gd.uses = (gd.uses ?? JUNK_HP) - dt * (z.boss ? 12 : 4); continue; }
           let dir = z.l >= gd.l ? 1 : -1;
           if (Math.abs(gd.l + dir * (d.rl + 0.1)) > 1) dir = -dir;   // no room on that side
@@ -906,6 +908,7 @@ export class BattleScene extends Phaser.Scene {
     while (w.i < def.spawns.length && def.spawns[w.i].at <= w.t) {
       const sp = def.spawns[w.i++], zt = ztype(sp.type), st = spawnStats(sp, def.hpMult);
       const z = this.makeZombie(zt.look, 1, 0, false, false, sp.armour ? 'armored' : null, sp.variety ?? 0);
+      if (this.mz) z.path = (w.i - 1) % this.mz.m.roads.length;
       this.tdStats(z, st.hp, st.cash, st.lives);
       z.armoured = !!sp.armour; z.announced = true;
       z.speed = (zt.speed * (0.92 + Math.random() * 0.16)) / C.walkSec;
@@ -916,6 +919,7 @@ export class BattleScene extends Phaser.Scene {
       w.bossOut = true;
       const h = M.hordeDef(def.boss!.kind), bd = M.BOSSES[h.boss], look = bd.look;
       const boss = this.makeZombie(look, 1, 0, true, true);
+      if (this.mz) boss.path = Math.floor(Math.random() * this.mz.m.roads.length);
       this.tdStats(boss, def.boss!.hp, Math.round(def.boss!.hp / 40), Math.ceil(run.diff.lives * 0.8));
       boss.bossKind = h.boss; boss.look = bd.look; boss.scale = bd.scale; boss.tint = bd.tint; boss.speed *= bd.speed;
       if (h.boss === 'juggernaut') boss.armour = 0.6 / bd.hp;
@@ -1066,7 +1070,7 @@ export class BattleScene extends Phaser.Scene {
     const z: SnapZ[] = [];
     for (const q of this.zombies) {
       if (!q.alive || !q.wave) continue;
-      const flags = (q.boss ? 1 : 0) | (q.armoured ? 2 : 0) | (q.variety << 2) | (q.fog ? 16 : 0);
+      const flags = (q.boss ? 1 : 0) | (q.armoured ? 2 : 0) | (q.variety << 2) | (q.fog ? 16 : 0) | ((q.path ?? 0) << 5);
       z.push([q.zid ?? 0, q.look ?? q.strain, Math.round(q.p * 1000), Math.round(q.l * 100), Math.round(q.hp * 1000), flags, Math.round(q.hpMax ?? 1), q.bossKind ? BOSS_KINDS.indexOf(q.bossKind) : -1]);
     }
     return { ph: this.phase, sp: run.speed, w: { n: w.n, i: w.i, t: Math.round(w.t * 10) / 10, bo: w.bossOut, bd: w.bossDown }, z };
@@ -1097,7 +1101,7 @@ export class BattleScene extends Phaser.Scene {
       }
       const tp = p / 1000;
       q.p = Math.abs(tp - q.p) > 0.05 ? tp : q.p + (tp - q.p) * 0.5;
-      q.l = l / 100; q.hp = hp / 1000; q.hpMax = hpMax;
+      q.l = l / 100; q.hp = hp / 1000; q.hpMax = hpMax; q.path = (flags >> 5) & 3;
     }
     for (const [id, q] of have) {
       if (seen.has(id) || !q.wave) continue;
@@ -1251,8 +1255,9 @@ export class BattleScene extends Phaser.Scene {
         const boost = (screamers.some((s) => s !== z && this.dist(z, s) < 0.16) ? 1.4 : 1) * (king && z.horde && !z.boss ? 1.35 : 1);
         let sp = z.speed * (1 - z.slow) * boost;
         if (z.stun && z.stun > 0) { z.stun -= dt; sp = 0; }
-        if (z.bossKind === 'leaper') this.leap(z, sp * this.pK, dt);
-        else { z.p = Math.min(1, z.p + sp * this.pK * dt); z.phase += dt * 6 * sp * C.walkSec; }
+        const pk = this.pK(z.path ?? 0);
+        if (z.bossKind === 'leaper') this.leap(z, sp * pk, dt);
+        else { z.p = Math.min(1, z.p + sp * pk * dt); z.phase += dt * 6 * sp * C.walkSec; }
         if (z.bossKind === 'titan' && z.p > 0 && (z.stepT = (z.stepT ?? 0.9) - dt) <= 0) { z.stepT = 0.9; this.shake(140, 0.004); const [tx, ty] = this.zScreen(z); this.burst(tx, ty, 0x8a7a60, 5); }
         if (z.bossKind === 'brood' && z.p > 0.02 && (z.spawnT = (z.spawnT ?? 2.5) - dt) <= 0) { z.spawnT = 2.5; this.broodSpawn(z, 2, 0.3, 1.2); }
         if (z.burn > 0 && z.burnDps) this.tdHit(z, z.burnDps * dt, null, false, z.burnBy);
@@ -1474,7 +1479,7 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < n; i++) {
       const c = this.makeZombie('crawler', boss.tier, 0, true);
       if (boss.bossKind) c.lnHp = boss.lnHp - Math.log(C.bossHpMult) - Math.log(M.BOSSES[boss.bossKind].hp) + Math.log(hpFrac);
-      c.p = Math.max(0, boss.p - 0.02 + (Math.random() - 0.5) * 0.06); c.l = Math.max(-1, Math.min(1, boss.l + (Math.random() - 0.5) * 1.4));
+      c.path = boss.path; c.p = Math.max(0, boss.p - 0.02 + (Math.random() - 0.5) * 0.06); c.l = Math.max(-1, Math.min(1, boss.l + (Math.random() - 0.5) * 1.4));
       c.speed = (M.strainById('crawler').speed * speed) / C.walkSec;
       if (boss.wave) { c.horde = true; c.wave = true; c.pay = ((boss.pay ?? 1) / BOSS_PAY) * hpFrac; c.leak = W.LEAK_DMG[0]; }
       if (TD) { const hp = ztype('crawler').hp * (this.tdw.def?.hpMult ?? 1) * (boss.boss ? 3 : 1); this.tdStats(c, hp, ztype('crawler').cash, 1); c.speed = (ztype('crawler').speed * speed) / C.walkSec; }
@@ -1482,13 +1487,13 @@ export class BattleScene extends Phaser.Scene {
     }
   }
   private dist(a: Zombie, b: Zombie) {
-    if (this.mz) { const [ax, ay] = roadPoint(this.mz.r, a.p, a.l), [bx, by] = roadPoint(this.mz.r, b.p, b.l); return Math.hypot(ax - bx, ay - by) / DIST_UNITS; }
+    if (this.mz) { const [ax, ay] = roadPoint(this.mz.m, a.path ?? 0, a.p, a.l), [bx, by] = roadPoint(this.mz.m, b.path ?? 0, b.p, b.l); return Math.hypot(ax - bx, ay - by) / DIST_UNITS; }
     return Math.hypot(a.p - b.p, (a.l - b.l) * 0.5);
   }
 
   /** Where a zombie is drawn: its road position plus its place in the queue at the shredder. */
   private zScreen(z: Zombie): [number, number] {
-    const [x, y] = this.toScreen(z.p, z.l);
+    const [x, y] = this.toScreen(z.p, z.l, z.path ?? 0);
     return [x + (z.back ?? 0) * this.px, y];
   }
   private zombieCenter(z: Zombie): [number, number] {
@@ -1990,7 +1995,7 @@ export class BattleScene extends Phaser.Scene {
       const crouch = z.bossKind === 'leaper' && !(z.air && z.air > 0);
       const frame = z.p >= 1 || crouch ? (Math.floor(z.phase) % 2) * 2 : Math.floor(z.phase) % ZOMBIE_FRAMES;
       const sc = (z.scale ?? (z.boss ? 2 : 1 + 0.12 * z.variety)) * (this.mz ? this.mzZ() : 1);
-      if (this.mz) { const [ax, ay] = this.toScreen(Math.max(0, z.p - 0.004), 0), [bx, by] = this.toScreen(Math.min(1, z.p + 0.004), 0); if (Math.abs(bx - ax) > 0.5 || Math.abs(by - ay) > 0.5) z.sprite.setFlipX(bx > ax); }
+      if (this.mz) { const [ax, ay] = this.toScreen(Math.max(0, z.p - 0.004), 0, z.path ?? 0), [bx, by] = this.toScreen(Math.min(1, z.p + 0.004), 0, z.path ?? 0); if (Math.abs(bx - ax) > 0.5 || Math.abs(by - ay) > 0.5) z.sprite.setFlipX(bx > ax); }
       z.sprite.setTexture(`z-${look}-${frame}`).setPosition(x, y).setScale(sc * this.S, sc * this.S * (crouch && (z.hopT ?? 1) < 0.5 ? 0.85 : 1)).setDepth(y0)
         .setAlpha(z.fog && z.p < 0.5 ? 0.22 : 1);
       if (z.flash > 0) z.sprite.setTintFill(0xffffff);

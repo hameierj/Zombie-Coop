@@ -2227,3 +2227,17 @@ body.td:has(#app.wide) #tdabil { right: calc(var(--dock-w) + 12px); bottom: calc
 body.td #app.wide #tddock .td-shop .td-card { touch-action: pan-y; }
 /* card pictures must not start the browser's own image drag (it swallows the drag onto the field) */
 #tddock img, #tdabil img { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+/* ---------- map levels ---------- */
+.mp-tiers { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; padding-bottom: 2px; }
+.mp-tiers::-webkit-scrollbar { display: none; }
+.mp-tiers button { flex: none; padding: 8px 12px; border-radius: 12px; border: 2px solid #2a3140; background: #141a22; color: var(--muted); font: 400 15px var(--display); }
+.mp-tiers button em { font-style: normal; font: 700 10px Inter, system-ui, sans-serif; margin-left: 5px; opacity: .7; }
+.mp-tiers button.on { color: #fff; }
+.mp-tiers button.on.t-beginner { background: #2a7a3a; border-color: #4fd27a; }
+.mp-tiers button.on.t-intermediate { background: #2a5a9a; border-color: #5ab4ff; }
+.mp-tiers button.on.t-advanced { background: #7a4a1a; border-color: #ffb43c; }
+.mp-tiers button.on.t-expert { background: #8a1a2a; border-color: #ff5a5a; }
+.mp-tiers button.on.t-classic { background: #3a404a; border-color: #9aa4b2; }
+.mp-tiers { flex-wrap: wrap; overflow: visible; justify-content: center; }
+.mp-tiers button { padding: 6px 10px; font-size: 14px; }
