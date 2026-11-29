@@ -86,7 +86,7 @@ export interface Profile {
   sxp?: Partial<Record<ClassId, number>>;
   unl?: Partial<Record<ClassId, string[]>>;
   /** Command Knowledge bought, and whether it's switched on. */
-  know?: string[]; knowOff?: boolean;
+  know?: string[]; knowOff?: boolean; tipsOff?: boolean;
 }
 export const winKey = (map: MapId, d: DiffId, m: ModeId) => `${map}:${d}:${m}`;
 /** XP for clearing wave n on a difficulty: harder difficulties pay more. Account levels come from total XP. */
@@ -143,6 +143,9 @@ export class Run {
   get knowOwned() { return (this.profile.know ?? []).filter((id) => KNOWLEDGE.some((k) => k.id === id)); }
   get knowPoints() { return Math.max(0, this.level - 1 - this.knowOwned.length); }
   get knowOn() { return !this.profile.knowOff; }
+  /** Helpful tips between waves (what's coming): on unless switched off. */
+  get tipsOn() { return !this.profile.tipsOff; }
+  set tipsOn(v: boolean) { this.profile.tipsOff = !v; this.saveProfile(); this.emit('change'); }
   set knowOn(v: boolean) { this.profile.knowOff = !v; this.knowCache = null; this.statsCache.clear(); this.saveProfile(); this.emit('change'); }
   private knowCache: KnowEffects | null = null;
   /** Knowledge in effect for this game: solo games only (co-op stays even), and only while switched on. */
@@ -598,7 +601,7 @@ export class Run {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
       if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: false, map: p.map,   // a reload turns AUTO off: the game waits between waves until Start is pressed
         xp: p.xp ?? 0, bounty: p.bounty ?? 0,
-        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {}, know: (p.know ?? []).filter((id) => KNOWLEDGE.some((k) => k.id === id)), knowOff: p.knowOff };
+        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {}, know: (p.know ?? []).filter((id) => KNOWLEDGE.some((k) => k.id === id)), knowOff: p.knowOff, tipsOff: p.tipsOff };
       const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as (RunSave | RunSaveV1) & { over?: boolean } | null;
       if (!r || r.over) return;
       let s = r as RunSave;

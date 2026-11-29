@@ -115,7 +115,7 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
 /** The light a coloured fire throws. */
 const HUE_LIGHT: Record<string, number> = { '': 0xff9a40, b: 0x4a9aff, w: 0xbfe0ff, g: 0x8aff5a };
 /** How a soldier's upgrades change the look of its shots: fire colour, a cutting beam, the colour of its tracers, frost or embers where they land. */
-interface ShotFx { hue?: string; beam?: boolean; col?: number; frost?: boolean; ember?: boolean; big?: boolean;
+interface ShotFx { hue?: string; beam?: boolean; col?: number; frost?: boolean; ember?: boolean; big?: boolean; stun?: boolean; mark?: boolean; gold?: boolean;
   /** Farmer: a jab, a sweep of the fork or scythe, or a charge on the tractor. Aircraft: rockets. */
   style?: 'stab' | 'sweep' | 'tractor'; rocket?: boolean }
 /** A companion (an animal or a drone): where it is on screen, where it's been sent, and how long it stays there. */
@@ -1673,7 +1673,7 @@ export class BattleScene extends Phaser.Scene {
         const pk = this.pK(z.path ?? 0);
         if (z.bossKind === 'leaper') this.leap(z, sp * pk, dt);
         else { z.p = Math.min(1, z.p + sp * pk * dt); z.phase += dt * 6 * sp * C.walkSec; }
-        if (z.bossKind === 'titan' && z.p > 0 && (z.stepT = (z.stepT ?? 0.9) - dt) <= 0) { z.stepT = 0.9; this.shake(140, 0.004); const [tx, ty] = this.zScreen(z); this.burst(tx, ty, 0x8a7a60, 5); }
+        if (z.bossKind === 'titan' && z.p > 0 && (z.stepT = (z.stepT ?? 0.9) - dt) <= 0) { z.stepT = 0.9; this.shake(140, 0.004, true); const [tx, ty] = this.zScreen(z); this.burst(tx, ty, 0x8a7a60, 5); }
         if (z.bossKind === 'brood' && z.p > 0.02 && (z.spawnT = (z.spawnT ?? 2.5) - dt) <= 0) { z.spawnT = 2.5; this.broodSpawn(z, 2, 0.3, 1.2); }
         if (z.burn > 0 && z.burnDps) this.tdHit(z, z.burnDps * dt, null, false, z.burnBy, false, 'fire');
         if (z.burn > 0) { z.burn -= dt; if (z.burn <= 0) z.vuln = 0; if (Math.random() < dt * 14) { const [bx, by] = this.zombieCenter(z); this.part('fire', bx + (Math.random() - 0.5) * 6 * this.px, by + (Math.random() - 0.3) * 10 * this.px, { vy: -24 * this.px, life: 0.3 + Math.random() * 0.2, s0: (3 * this.px) / 48, s1: (6 * this.px) / 48, rise: -8 * this.px }); } }
@@ -2026,6 +2026,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const [mx, my] = this.muzzle(s);
     if (TD && !s.shade) this.shotExtras(s, cls, mx, my);
+    if (TD && fx) this.hitStatusFx(hits, fx);
     sfx.shot(SHOT_SFX[cls] ?? cls);
     if (cls !== 'bow' && cls !== 'drone' && cls !== 'farmer' && cls !== 'chemist' && cls !== 'banker' && cls !== 'zoo' && cls !== 'comms' && Math.random() < 0.35) this.light(mx, my, 22, 0xffc080, 0.5, 0.05);
     const fly = (key: string, x2: number, y2: number, ms: number, after?: () => void) => {
@@ -2279,11 +2280,25 @@ export class BattleScene extends Phaser.Scene {
     if (Math.random() < dt * 10) this.light(mx + ux * d * 0.6, my + uy * d * 0.6, 60, HUE_LIGHT[hue], 0.4, 0.1);
     if (Math.random() < dt * 5) this.part('smoke', tx, ty - 4 * px, { vy: -14 * px, life: 0.8 + Math.random() * 0.5, s0: (5 * px) / 56, s1: (14 * px) / 56, rise: -10 * px, v: 2, a: 0.35 });
   }
+  /** What a shot's upgrades do, shown on every zombie it hits (owner 2026-11-29: Chilled Rounds must look chilled): a
+   * puff of frost for slows, a lick of flame for burns, a crackle for stuns, a red flash for marks, a glint for bounties. */
+  private hitStatusFx(hits: Zombie[], fx: ShotFx) {
+    const px = this.px, R0 = Math.random;
+    for (const z of hits.slice(0, 6)) {
+      const [x, y] = this.zombieCenter(z);
+      if (fx.frost) { this.burst(x, y, 0xdff6ff, 4); this.light(x, y, 16, 0x9fe4ff, 0.7, 0.22); for (let i = 0; i < 3; i++) this.part('glow', x + (R0() - 0.5) * 10 * px, y + (R0() - 0.5) * 8 * px, { vx: (R0() - 0.5) * 30 * px, vy: -14 * px, life: 0.45, s0: (5 * px) / 64, s1: (11 * px) / 64, a: 0.5, tint: 0xcfefff }); }
+      if (fx.ember && !fx.hue) this.part('fire', x + (R0() - 0.5) * 6 * px, y, { vy: -26 * px, life: 0.35, s0: (3 * px) / 48, s1: (8 * px) / 48, rise: -8 * px });
+      if (fx.stun) { this.spark(x, y - 6 * px); this.light(x, y, 12, 0xc8a0ff, 0.6, 0.12); }
+      if (fx.mark) this.light(x, y, 12, 0xff4a3a, 0.55, 0.14);
+      if (fx.gold && R0() < 0.5) this.burst(x, y, 0xffd23f, 2);
+    }
+  }
   /** How this soldier's upgrades colour its shots. */
   private shotFx(u: Placed, st: Stats): ShotFx | undefined {
     if (u.hero) return undefined;
     if (u.cls === 'flamer') { const pl = u.tiers[1]; return pl >= 2 ? { hue: pl >= 5 ? 'w' : 'b', beam: pl >= 4 } : undefined; }
-    const tint: ShotFx | undefined = st.slow > 0 ? { col: 0x9fe4ff, frost: true } : st.burn > 0 ? { col: 0xff8a3a, ember: true } : st.stun > 0 ? { col: 0xc8a0ff } : undefined;
+    const frost = st.slow > 0, ember = st.burn > 0, stun = st.stun > 0, mark = st.mark > 0, gold = (st.bounty ?? 0) > 0;
+    const tint: ShotFx | undefined = frost || ember || stun || mark || gold ? { col: frost ? 0x9fe4ff : ember ? 0xff8a3a : stun ? 0xc8a0ff : gold ? 0xffd23f : undefined, frost, ember, stun, mark, gold } : undefined;
     // the Farmer jabs until Wide Sweep (or the scythe) makes it a sweep; on the tractor it charges
     if (u.cls === 'farmer') return { ...tint, style: u.tiers[1] >= 3 ? 'tractor' : u.tiers[0] >= 2 ? 'sweep' : 'stab' };
     if ((u.cls === 'heli' || u.cls === 'plane') && st.blast) return { ...tint, rocket: true };
@@ -2580,7 +2595,7 @@ export class BattleScene extends Phaser.Scene {
   }
   /** A soft light that brightens everything around it for a moment (drawn over the dusk grade). */
   /** Screen shake, skipped at FPS Stability level 2 and above. */
-  private shake(ms: number, amt: number) { if (fxLevel < 2) this.cameras.main.shake(ms, amt); }
+  private shake(ms: number, amt: number, force = false) { if (TD && !force) return; if (fxLevel < 2) this.cameras.main.shake(ms, amt); }
   private light(x: number, y: number, r: number, tint: number, a = 0.8, life = 0.12) { const s = (r * this.px) / 64; this.part('glow', x, y, { s0: s, s1: s * 1.15, a, life, tint }); }
   private stampAt(key: string, x: number, y: number, scale: number, alpha = 1, angle = 0, tint = 0xffffff) {
     if (fxLevel >= 2 && Math.random() > FX_STAMP[fxLevel]) return;
@@ -2829,7 +2844,13 @@ export class BattleScene extends Phaser.Scene {
       }
       if (z.flash > 0) z.sprite.setTintFill(0xffffff);
       else if (z.boss) z.sprite.setTint(z.tint ?? 0xff9a9a);
-      else if (z.kind) z.sprite.setTint(z.regrow && Math.floor(this.time.now / 500 + z.phase) % 3 === 0 ? 0xff8ad0 : (z.stun ?? 0) > 0 ? 0xc8d8ff : z.big ? z.tint ?? 0xffffff : 0xffffff);
+      else if (z.kind) z.sprite.setTint(z.regrow && Math.floor(this.time.now / 500 + z.phase) % 3 === 0 ? 0xff8ad0 : (z.stun ?? 0) > 0 ? 0xc8d8ff : z.slow > 0.05 ? 0x7fbcff : z.burn > 0 ? 0xffb07a : z.big ? z.tint ?? 0xffffff : 0xffffff);
+      if (TD && z.alive && !z.under) {
+        if (z.slow > 0.05 && Math.random() < 0.04) this.part('glow', x + (Math.random() - 0.5) * 8 * px, y - 10 * px * this.zK(), { vy: -10 * px, life: 0.5, s0: (3 * px) / 64, s1: (7 * px) / 64, a: 0.45, tint: 0xcfefff });
+        if ((z.mark ?? 0) > 0) { sh.lineStyle(1.2 * px, 0xff4a3a, 0.85).strokeEllipse(x, y0 - px, 13 * px * this.zK(), 4.4 * px * this.zK()); sh.lineBetween(x - 9 * px * this.zK(), y0 - px, x - 5 * px * this.zK(), y0 - px).lineBetween(x + 5 * px * this.zK(), y0 - px, x + 9 * px * this.zK(), y0 - px); }
+        if ((z.bounty ?? 0) > 0) sh.lineStyle(px, 0xffd23f, 0.8).strokeEllipse(x, y0 - px, 16 * px * this.zK(), 5.4 * px * this.zK());
+        sh.fillStyle(0x000000, 0.34);
+      }
       else if (z.special) z.sprite.setTint(M.specialById(z.special).tint);
       else if (z.variety === 1) z.sprite.setTint(0xffb4a4);
       else if (z.variety === 2) z.sprite.setTint(0xc8b8ff);

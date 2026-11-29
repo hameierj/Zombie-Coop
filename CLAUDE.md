@@ -211,6 +211,13 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   Two perk-only mods: `vet` (stronger for every wave since it was placed, `Placed.w0`) and `pzone` (a zone left where
   it shoots, as well as any zone from its tiers). Descriptions are generated (`describe`). Changing perk ids returns
   the points spent on them.
+- **Status shows on the zombie** (owner 2026-11-29: Chilled Rounds must look chilled): `hitStatusFx` adds a frost
+  puff, flame, crackle, red flash or gold glint to every hit by a soldier whose stats slow, burn, stun, mark or raise
+  bounty (`shotFx` flags); in `drawZombies` a slowed zombie is tinted blue, a burning one orange, a marked one gets a
+  red ring and a bounty one a gold ring.
+- **Helpful tips** (on by default, `run.tipsOn`, toggle in the in-game menu): `waveTip` in `td.ts` warns between waves
+  about what's coming (a new zombie kind this wave or in 5, stealth, regrowing, bosses).
+- **No screen shake** in tower defense (`shake` is a no-op there; only the Titan's footfalls force it).
 - **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
   are placed at `l` 0 and their lane is ignored when checking who's on them.
 - **Burrower** (`ZTYPES`, wave 13+): digs under for 1.5 s at a time (`z.under`: can't be hit, moves faster, drawn as

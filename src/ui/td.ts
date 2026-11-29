@@ -202,8 +202,10 @@ export function initTD() {
     if (menuUp && menuKind === 'lobby') showLobby(); else if (menuUp && menuKind === 'players') showPlayers(); else if (menuUp && menuKind === 'main') showMain();
   });
   document.addEventListener('change', (e) => { const el = e.target as HTMLInputElement; if (el.id === 'td-name') setMyName(el.value.trim() || 'Player'); });
-  run.on((evt) => {
+  run.on((evt, data) => {
     if (evt === 'start') closeMenu();
+    // a heads-up about what's coming, between waves (owner 2026-11-29: on by default)
+    if (run.tipsOn && run.s && (evt === 'wave-cleared' || evt === 'start')) { const tip = waveTip(evt === 'start' ? run.s.wave : (data as number) + 1); if (tip) flashNote(`💡 ${tip}`, 10000); }
     if (evt === 'lost') window.setTimeout(showLost, 2400);
     if (evt === 'won') window.setTimeout(showWon, 1600);
     if (evt === 'sell' || evt === 'start' || evt === 'quit') { sel = -1; pending = null; targetPick = false; } if (evt === 'start' || evt === 'quit') { gPending = null; gsel = -1; }
@@ -296,6 +298,7 @@ function onClick(e: Event) {
     case 'up': if (u && run.upgrade(u.id, Number(arg))) sfx.buy(); else sfx.denied(); break;
     case 'target': targetPick = !targetPick; sfx.click(); break;
     case 'route': if (u) { run.setRoute(u.id, ((u.route ?? 0) + 1) % ROUTES.length); sfx.click(); } break;
+    case 'tips-toggle': run.tipsOn = !run.tipsOn; sfx.click(); showRunMenu(); break;
     case 'aim': aiming = !aiming; if (aiming) flashNote('Tap the road where it should land'); sfx.click(); break;
     case 'tgt-prev': case 'tgt-next': if (u) { const i = TARGETING.indexOf(u.target), n = TARGETING.length; run.setTarget(u.id, TARGETING[(i + (a === 'tgt-next' ? 1 : n - 1)) % n]); sfx.click(); } break;
     case 'hsel': { const h = run.myHero(); if (h) { sel = h.slot; gsel = -1; targetPick = false; sfx.click(); } break; }
@@ -631,6 +634,8 @@ function fitPic(cls: ClassId, tiers: readonly number[], p: number, t = tiers[p] 
   const n = [tiers[0], tiers[1], tiers[2]] as [number, number, number]; n[p] = Math.min(5, t);
   return `<img class="px tp-gun" src="${unitPic(cls, n)}" alt="">`;
 }
+/** Knowledge chains' colours on a soldier's tree: Gear steel, Training green, Tactics red, Supply gold. */
+const KN_CHAIN = ['#9fc4e8', '#6fe08f', '#ff8a6a', '#ffd34d'];
 const ROUTES = ['Circles its base', 'Circles the map', 'Figure 8 across', 'Figure 8 up and down'];
 const ZONE_ICON: Record<string, string> = { fire: '🔥', frost: '❄️', trap: '🪤', mine: '💣', gas: '☣️', shock: '⚡', bomb: '✈️', shredder: '⚙️' };
 /** The soldier's signature moves, and the Aim button for the ones the player points. */
@@ -790,10 +795,12 @@ function showKnowCat() {
   const camp = knowCat === 'camp', own = run.knowOwned;
   const color = camp ? CAMP.color : CATEGORIES.find((x) => x.cls.includes(knowCat as ClassId))?.color ?? '#8ef0a6';
   const chains = camp ? CAMP.chains : unitChains(knowCat as ClassId);
-  const node = (chain: number, step: number) => {
-    const k = KNOWLEDGE.find((x) => x.cat === knowCat && x.chain === chain && x.step === step)!;
+  const node = (ch: number, st: number) => {
+    const k = KNOWLEDGE.find((x) => x.cat === knowCat && x.chain === ch && x.step === st)!;
     const has = own.includes(k.id), open = knowOpen(k.id, own), can = open && run.knowPoints > 0;
-    return `<button class="kn-node ${has ? 'has' : can ? 'can' : open ? 'open' : 'shut'} ${knowSel === k.id ? 'sel' : ''}" data-td="know-node" data-arg="${k.id}" style="--cc:${color}"><span>${k.icon}</span><b>${esc(k.name)}</b></button>`;
+    const brief = k.desc.replace(/^[^ ]+( Specialist| Keeper| Op| Gunner)? /, '').replace(/\.$/, ''), short = brief.length > 44 ? `${brief.slice(0, 42).replace(/[ ,(]+[^ ,(]*$/, '')}…` : brief;
+    const tag = has ? '<i class="kn-tag ok">✓</i>' : can ? '<i class="kn-tag go">📘 1</i>' : open ? '' : '<i class="kn-tag lock">🔒</i>';
+    return `<button class="kn-node ch${ch} step${st} ${has ? 'has' : can ? 'can' : open ? 'open' : 'shut'} ${knowSel === k.id ? 'sel' : ''}" data-td="know-node" data-arg="${k.id}" style="--cc:${camp ? color : KN_CHAIN[ch] ?? color}"><span class="kn-medal"><em>${k.icon}</em></span>${tag}<b>${esc(k.name)}</b><small>${esc(short)}</small></button>`;
   };
   const sel = KNOWLEDGE.find((x) => x.id === knowSel && x.cat === knowCat);
   const selHtml = sel ? `<div class="ti-detail"><div><b>${sel.icon} ${esc(sel.name)}</b><span>${esc(sel.desc)}</span></div>${own.includes(sel.id) ? '<span class="good">Learned</span>' : knowOpen(sel.id, own) ? (run.knowPoints ? `<button class="btn" data-td="know-node" data-arg="${sel.id}">Learn · 📘1</button>` : '<span class="sub small">No points left</span>') : `<span class="sub small">${esc(knowLock(sel.id))}</span>`}</div>`
@@ -1076,11 +1083,27 @@ function showInfo(cls: ClassId) {
       <div class="tt-grid">${grid}</div></div>
     <p class="sub small">Tiers 1–2 are always open; ${esc(name(cls))} XP unlocks tiers 3–5 (${run.maze ? 'each soldier earns XP for its own kills' : 'on maze maps each soldier earns XP for its own kills; on Rooftop Classic kills are shared'}). In a game, take one path to tier 5 and a second to tier 2.</p>`, 'wide tt');
 }
+/** What to warn about before wave n: something new this wave first, then what's five waves off, then bosses. */
+function waveTip(n: number): string | null {
+  const how = (z: (typeof ZTYPES)[number]) => (z.armour ? 'only armour-piercing, explosive or fire hits hurt them' : z.id === 'grey' ? 'explosions and slows do nothing to them' : z.blastProof ? 'explosions do nothing to them' : z.frostProof ? 'slows and freezing do nothing to them' : z.immune ? 'burns, slows, stuns and marks do nothing to them' : z.id === 'burrower' ? "they dig under the road and can't be hit underground" : z.id === 'yellow' ? 'they are very fast' : z.big ? 'they take a huge number of hits' : z.id === 'bloater' ? 'they burst into more zombies' : '');
+  const now = ZTYPES.find((z) => z.id !== 'green' && z.from === n);
+  if (now) return `New this wave: ${now.name} zombies${how(now) ? ` (${how(now)})` : ''}.`;
+  if (n === CAMO.from) return 'Stealth zombies start this wave: only soldiers that can see stealth (or a Floodlight) can target them.';
+  if (n === REGROW.from) return 'Regrowing zombies start this wave: they heal if you leave them alone, so finish them off.';
+  if (n % 10 === 0) return 'Boss this wave.';
+  const soon = ZTYPES.find((z) => z.id !== 'green' && z.from === n + 5);
+  if (soon) return `${soon.name} zombies arrive in 5 waves (wave ${soon.from})${how(soon) ? `: ${how(soon)}` : ''}.`;
+  if (n + 5 === CAMO.from) return `Stealth zombies arrive in 5 waves (wave ${CAMO.from}): get a soldier that sees stealth ready.`;
+  if (n + 5 === REGROW.from) return `Regrowing zombies arrive in 5 waves (wave ${REGROW.from}).`;
+  if ((n + 1) % 10 === 0) return 'A boss arrives next wave.';
+  return null;
+}
 function showRunMenu() {
   if (!run.s) return;
   menuKind = 'run'; menuReopen = showRunMenu;
   openMenu(`<h2>${run.diff.name}${run.mode.id !== "standard" ? ` · ${esc(run.mode.name)}` : ""}</h2><p class="sub">${esc(MAPS.find((m) => m.id === (run.s!.map ?? "tour"))!.name)} · wave ${run.s.wave} · ${run.s.lives} lives · ${money(run.myCash)}</p>
     <div class="td-mbtns"><button class="btn" data-td="resume">Resume</button>${run.coop ? `<button class="btn ghost" data-td="players">👥 Players</button>` : ''}${run.mirror ? '' : `<button class="btn ghost" data-td="restart">Restart</button>`}<button class="btn ghost danger" data-td="quit">${run.coop ? 'Leave game' : 'Quit to menu'}</button></div>
+    <div class="td-mrow"><button class="td-chip ${run.tipsOn ? 'on-g' : ''}" data-td="tips-toggle">${run.tipsOn ? '✅ Helpful tips on' : '⬜ Helpful tips off'}</button></div>
     ${jukebox()}`);
 }
 function showLost() {
