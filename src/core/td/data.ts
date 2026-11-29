@@ -183,6 +183,9 @@ export interface Mods {
   /** Money: zombies it hits pay this much more per hit (takes the max); cash paid at the end of every wave (adds up);
    * a share of the owner's cash paid every wave, up to a cap (the best one counts). */
   bounty?: number; income?: number; interest?: { pct: number; cap: number };
+  /** Knowledge perks only. vet: gets this much stronger (as a share; income in $) for every wave it has been on the
+   * field, for up to `cap` waves. pzone: something it leaves where it's shooting, on top of any zone from its tiers. */
+  vet?: { dmg?: number; rate?: number; range?: number; income?: number; cap: number }; pzone?: ZoneDef;
 }
 /** Something a soldier leaves on the road every `every` seconds, for `dur` seconds, `r` across (like splash).
  * fire burns (dps), frost slows, a trap or mine goes off under the zombies that step on it (`uses` times), gas slows and

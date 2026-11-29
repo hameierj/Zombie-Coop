@@ -17,6 +17,8 @@ export interface Stats {
   zone?: ZoneDef; burst?: { every: number; shots: number }; power?: { every: number; mult: number }; spin?: number;
   /** Money (see Mods). */
   bounty?: number; income?: number; interest?: { pct: number; cap: number };
+  /** A Knowledge perk's zone (left where it shoots, as well as any zone from its tiers). */
+  pzone?: ZoneDef;
 }
 /** Upgrades bought on a soldier, in path order. */
 export function mods(cls: ClassId, tiers: Tiers): Mods[] {
@@ -40,7 +42,7 @@ export function baseStats(cls: ClassId, tiers: Tiers, extra: Mods[] = []): Stats
     s.execute = Math.max(s.execute, m.execute ?? 0); s.bossDmg = Math.max(s.bossDmg, m.bossDmg ?? 1);
     if (m.detect) s.detect = true; if (m.blast) s.blast = true;
     if (m.bounty) s.bounty = Math.max(s.bounty ?? 0, m.bounty); if (m.income) s.income = (s.income ?? 0) + m.income; if (m.interest && m.interest.pct >= (s.interest?.pct ?? 0)) s.interest = m.interest;
-    if (m.zone) s.zone = m.zone; if (m.burst) s.burst = m.burst; if (m.power) s.power = m.power; if (m.spin) s.spin = Math.max(s.spin ?? 0, m.spin);
+    if (m.zone) s.zone = m.zone; if (m.pzone) s.pzone = m.pzone; if (m.burst) s.burst = m.burst; if (m.power) s.power = m.power; if (m.spin) s.spin = Math.max(s.spin ?? 0, m.spin);
     if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect) };
   }
   if (evoPath >= 0) s.evo = soldierDef(cls).paths?.[evoPath as 0 | 1]?.tiers.find((x) => x.mods.evo !== undefined)?.mods.evo;

@@ -776,7 +776,7 @@ function showKnowledge() {
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="main" aria-label="Back">↩</button><h2>Command Knowledge</h2></div>
     <div class="kn-bar"><span class="kn-pts">📘 <b>${run.knowPoints}</b> point${run.knowPoints === 1 ? '' : 's'} to spend</span><span class="sub small">1 per account level · level ${run.level}</span></div>
     <button class="kn-camp" data-td="know-cat" data-arg="camp" style="--cc:${CAMP.color}"><span>${CAMP.icon}</span><div><b>Camp</b><small>General: starting cash, kill pay, selling, lives and bosses</small></div><em>📘 ${count('camp')}/${campN}</em></button>
-    <h4 class="kn-h">Soldiers <small>Each soldier's own tree: a chain for each of its upgrade paths, and combos for mixing two</small></h4>
+    <h4 class="kn-h">Soldiers <small>Each soldier's own tree: Gear, Training, Tactics and Supply</small></h4>
     <div class="kn-units">${KNOW_UNITS.map((c) => `<button class="kn-unit ${count(c) ? 'some' : ''}" data-td="know-cat" data-arg="${c}" style="--cc:${catColor(c)}"><img class="px" src="${unitPic(c)}" alt=""><b>${esc(name(c))}</b><em>📘 ${count(c)}/${UNIT_PERK_COUNT}</em></button>`).join('')}</div>
     <div class="kn-foot"><button class="td-chip ${run.knowOn ? 'on-g' : ''}" data-td="know-toggle">${run.knowOn ? '✅ Knowledge on' : '⬜ Knowledge off'}</button><span class="sub small">Applies in solo games.</span>
       <button class="td-chip" data-td="know-respec" ${own.length && run.bounty >= RESPEC_BOUNTY ? '' : 'disabled'}>♻️ Respec · 💰${RESPEC_BOUNTY}</button></div>`);
@@ -797,7 +797,7 @@ function showKnowCat() {
   const title = camp ? `${CAMP.icon} Camp` : `<img class="px kn-ti" src="${unitPic(knowCat as ClassId)}" alt=""> ${esc(name(knowCat as ClassId))}`;
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="know" aria-label="Back">↩</button><h2>${title} Knowledge</h2></div>
     <div class="kn-bar"><span class="kn-pts">📘 <b>${run.knowPoints}</b></span></div>
-    <div class="kn-tree four">${chains.map((label, ch) => `<div class="kn-chain"><span class="kn-clabel">${esc(label)}</span>${[0, 1, 2].map((st) => node(ch, st)).join(!camp && ch === 3 ? '<i class="kn-arrow">＋</i>' : '<i class="kn-arrow">▼</i>')}</div>`).join('')}</div>${selHtml}`);
+    <div class="kn-tree four">${chains.map((label, ch) => `<div class="kn-chain"><span class="kn-clabel">${esc(label)}</span>${[0, 1, 2].map((st) => node(ch, st)).join('<i class="kn-arrow">▼</i>')}</div>`).join('')}</div>${selHtml}`);
 }
 let rosterTab = 'infantry';
 function showRoster() {

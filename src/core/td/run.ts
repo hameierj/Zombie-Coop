@@ -9,7 +9,7 @@ import { myId, REJOIN_MS } from './net.ts';
 import { MAZE_SLOT, RANGE_UNITS, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf } from './maze.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
-import { SELL_BACK, AURA_SLOTS, AURA_MAX } from './data.ts';
+import { SELL_BACK, AURA_SLOTS, AURA_MAX, type Mods } from './data.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
 export const TD = true;
@@ -41,7 +41,9 @@ export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; 
   /** Where its aimed move lands (napalm, traps, mines, …): a road position the player picked. Unset: the road nearest to it. */
   aim?: { path: number; p: number; l: number };
   /** Planes: which route it flies (0 round its base, 1 round the map, 2 a figure of eight across, 3 up and down). */
-  route?: number }
+  route?: number;
+  /** The wave it was placed in (Knowledge training perks make it stronger for every wave since). */
+  w0?: number }
 /** A gadget on the street at road position p (0 = where zombies come in, 1 = the barricade) and lane l (−1…1). */
 export interface Gadget { id: number; kind: GadgetId; p: number; l: number; owner: string; spent: number;
   /** Maze maps with several roads: which road it's on. */
@@ -280,6 +282,7 @@ export class Run {
     const regen = this.know.liveRegen;
     if (regen && s.lives < (s.maxLives ?? s.lives)) s.lives = Math.min(s.maxLives ?? s.lives, s.lives + regen);
     s.wave = n + 1;
+    this.statsCache.clear();   // (soldiers with training perks just got a wave more experienced)
     for (const g of s.gadgets ?? []) if (g.kind === 'sandbag') g.uses = SANDBAG_LEAKS;
     // Bankers (and anything else with an income) pay their owner at the end of the wave
     if (!this.mode.noIncome) for (const u of s.soldiers) if (!u.hero) {
@@ -340,7 +343,7 @@ export class Run {
     if (!s || s.over || soldierDef(cls).soon || !this.allowed(cls) || (by === this.me && !this.levelOk(cls)) || !this.slotOk(slot) || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
     const c = this.placeCost(cls);
     if (!this.pay(c, by)) return null;
-    const u: Placed = { id: s.nextId++, cls, slot, tiers: [0, 0, 0], spent: c, target: 'first', kills: 0, owner: by };
+    const u: Placed = { id: s.nextId++, cls, slot, tiers: [0, 0, 0], spent: c, target: 'first', kills: 0, owner: by, w0: s.wave };
     s.soldiers.push(u);
     this.statsCache.clear();
     this.save();
@@ -433,9 +436,16 @@ export class Run {
     const u = this.soldier(id); if (u && u.owner === by && TARGETING.includes(t)) { u.target = t; this.save(); this.emit('change'); }
   }
   /** A soldier's or hero's own stats (before neighbours' auras). */
-  ownStats(u: Placed) { return u.hero ? heroStats(u.hero, this.heroLevel(u), u.path) : baseStats(u.cls, u.tiers, this.knowMods(u.cls, u.tiers)); }
+  ownStats(u: Placed) { return u.hero ? heroStats(u.hero, this.heroLevel(u), u.path) : baseStats(u.cls, u.tiers, this.knowMods(u.cls, u.tiers, Math.max(0, (this.s?.wave ?? 0) - (u.w0 ?? this.s?.wave ?? 0)))); }
   /** Knowledge perks this soldier qualifies for with the tiers it has. */
-  knowMods(cls: ClassId, tiers: Tiers) { const l = this.know.mods[cls]; return l ? l.filter((x) => tiers[0] >= x.need[0] && tiers[1] >= x.need[1] && tiers[2] >= x.need[2]).map((x) => x.mod) : []; }
+  knowMods(cls: ClassId, tiers: Tiers, waves = 0): Mods[] {
+    const l = this.know.mods[cls]; if (!l) return [];
+    return l.filter((x) => tiers[0] >= x.need[0] && tiers[1] >= x.need[1] && tiers[2] >= x.need[2]).map((x) => {
+      const v = x.mod.vet; if (!v) return x.mod;
+      const n = Math.min(v.cap, waves);   // training that grows with every wave on the field
+      return { ...x.mod, dmgMul: 1 + (v.dmg ?? 0) * n, rate: 1 + (v.rate ?? 0) * n, range: (v.range ?? 0) * n, income: Math.round((v.income ?? 0) * n) };
+    });
+  }
 
   // ---------- heroes ----------
   heroLevel(u: Placed) { return heroLevelOf(u.hxp ?? 0); }
