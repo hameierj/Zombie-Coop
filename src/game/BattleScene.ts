@@ -15,8 +15,8 @@ import type { ClassId, Gun, SpecialId, VarietyId, ZombieId } from '../core/model
 import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
-import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed } from '../core/td/run.ts';
-import { ZTYPES, ztype , gadgetDef } from '../core/td/data.ts';
+import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist } from '../core/td/run.ts';
+import { ZTYPES, ztype , gadgetDef , AURA_SLOTS } from '../core/td/data.ts';
 import { heroDef, abilityName } from '../core/td/heroes.ts';
 import { spawnStats, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
@@ -476,6 +476,8 @@ export class BattleScene extends Phaser.Scene {
   private overwatch = new Map<number, number>();
   private takeover = 0;
   private depreciate: { id: number; until: number }[] = [];
+  /** Seconds of Rally left for a player's soldiers (for the panel). */
+  tdRallied(owner: string) { return Math.max(0, (this.rally.get(owner) ?? 0) - (run.s?.clock ?? 0)); }
   private heroTag(u: Placed, x: number, y: number) {
     let t = this.heroTags.get(u.id);
     const txt = `${heroDef(u.hero!).icon} ${run.heroLevel(u)}`;
@@ -660,8 +662,26 @@ export class BattleScene extends Phaser.Scene {
       g.lineStyle(px * (sel ? 1 : 0.6), sel ? 0xffd34d : 0xffffff, a).strokeRoundedRect(b.x, b.y, b.w, b.h, 3 * px);
       if (!used && (brk || this.tdPlacing || sel)) { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; g.lineStyle(px * 0.8, sel ? 0xffd34d : 0xffffff, a).lineBetween(cx - 3 * px, cy, cx + 3 * px, cy).lineBetween(cx, cy - 3 * px, cx, cy + 3 * px); }
     }
+    // auras: a soft ring under every aura soldier; the selected one also tints the slots it covers.
+    // Boosted soldiers (by an aura, or by Rally) wear a small arrow.
+    const AURA = 0xb77bff, now = run.s.clock ?? 0;
+    const selU = this.tdSel >= 0 ? run.soldierAt(this.tdSel) : undefined;
+    for (const o of run.s.soldiers) {
+      const b = this.slotBox(o.slot), cx = b.x + b.w / 2, fy = b.y + b.h * 0.86;
+      if (run.ownStats(o).aura) {
+        g.lineStyle(px * 0.9, AURA, 0.35 + 0.3 * pulse).strokeEllipse(cx, fy, b.w * 1.05, b.h * 0.34);
+        if (selU === o) for (let i = 0; i < SLOTS; i++) if (slotDist(i, o.slot) <= AURA_SLOTS) { const c = this.slotBox(i); g.fillStyle(AURA, 0.14).fillRoundedRect(c.x, c.y, c.w, c.h, 3 * px); g.lineStyle(px * 0.6, AURA, 0.5).strokeRoundedRect(c.x, c.y, c.w, c.h, 3 * px); }
+      }
+      const bz = run.boostsOf(o), rallied = !o.hero && (this.rally.get(o.owner) ?? 0) > now;
+      const auraHit = bz.auras.some((a) => a.src.id !== o.id);
+      if (auraHit || rallied) {
+        const ax = b.x + b.w * 0.86, ay = b.y + b.h * 0.18, s2 = 2.4 * px, col = rallied ? 0x6fe08f : 0xffd34d, hi = selU && bz.auras.some((a) => a.src === selU);
+        g.fillStyle(col, hi ? 1 : 0.85).fillTriangle(ax - s2, ay + s2 * 0.6, ax + s2, ay + s2 * 0.6, ax, ay - s2 * 0.9);
+        if (hi) g.lineStyle(px * 0.8, AURA, 0.9).strokeRoundedRect(b.x, b.y, b.w, b.h, 3 * px);
+      }
+    }
     // the selected soldier's reach: a band up the road
-    const u = this.tdSel >= 0 ? run.soldierAt(this.tdSel) : undefined;
+    const u = selU;
     if (u) {
       const st = run.stats(u), [rx] = this.toScreen(1 - st.range, 0), top = this.lay.roadTop * px, bot = this.lay.roadBot * px, x0 = this.lay.stopX * px;
       g.fillStyle(0xffd34d, 0.07).fillRect(x0, top, rx - x0, bot - top);
