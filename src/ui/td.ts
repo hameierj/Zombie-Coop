@@ -28,7 +28,7 @@ import { fpsMeter } from './ui.ts';
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
-type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdRallied(owner: string): number; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number } };
+type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdRallied(owner: string): number; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number } | null };
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const TARGET_NAME: Record<Targeting, string> = { first: 'First', last: 'Last', strong: 'Strong', close: 'Close', 'all-first': 'All · First', 'all-last': 'All · Last', 'all-strong': 'All · Strong', 'all-close': 'All · Close' };
 const TARGET_DESC: Record<Targeting, string> = { first: 'The one furthest along the road', last: 'The one furthest back', strong: 'The one with the most health', close: 'The one nearest this soldier',
@@ -98,6 +98,11 @@ export function initTD() {
   const hub = document.createElement('div');
   hub.id = 'tdhub'; hub.hidden = true;
   document.body.appendChild(hub);
+  // the boss's health: a long bar across the top of the battlefield while a boss is on the road
+  const bossBar = document.createElement('div');
+  bossBar.id = 'tdboss'; bossBar.hidden = true;
+  bossBar.innerHTML = '<b class="tb-name"></b><div class="tb-bar"><i></i></div><span class="tb-pct"></span>';
+  document.getElementById('field')?.appendChild(bossBar);
   const abil = document.createElement('div');
   abil.id = 'tdabil'; abil.hidden = true;
   document.body.appendChild(abil);
@@ -356,6 +361,7 @@ function tick() {
   $('#th-lives').textContent = String(s?.lives ?? 0);
   $('#th-wave').textContent = s ? (s.won ? `${s.wave} ∞` : `${s.wave}/${run.diff.waves}`) : '–';
   $('#tdhud').classList.toggle('low', !!s && s.lives <= run.diff.lives * 0.25);
+  bossBarTick(sc);
   if (s && !run.mode.sandbox) unlockReady();
   const dock = $('#tddock');
   const info = sc?.tdInfo();
@@ -369,6 +375,22 @@ function tick() {
   }
   const ab = abilityBar(), bar = $('#tdabil');
   if (bar && ab !== abSig && !held()) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }
+}
+/** The boss health bar: name, a long bar and the % left (whole numbers, 1% while a sliver is left). */
+let bossSig = '';
+function bossBarTick(sc: Scene | null | undefined) {
+  const el = document.getElementById('tdboss'); if (!el) return;
+  const b = run.s && sc ? sc.tdBoss() : null;
+  if (!b) { if (!el.hidden) { el.hidden = true; bossSig = ''; } return; }
+  const pct = b.frac <= 0 ? 0 : Math.max(1, Math.round(b.frac * 100));
+  const sig = `${b.name}|${pct}|${b.frac.toFixed(3)}`;
+  if (sig === bossSig) return;
+  bossSig = sig;
+  el.hidden = false;
+  el.querySelector('.tb-name')!.textContent = b.name;
+  (el.querySelector('.tb-bar i') as HTMLElement).style.width = `${(b.frac * 100).toFixed(1)}%`;
+  el.querySelector('.tb-pct')!.textContent = `${pct}%`;
+  el.classList.toggle('low', b.frac < 0.25);
 }
 function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
   const s = run.s!, brk = info?.phase === 'break', over = info?.phase === 'over';

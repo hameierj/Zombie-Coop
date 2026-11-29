@@ -947,6 +947,13 @@ export class BattleScene extends Phaser.Scene {
     if (m !== 1) { def.hpMult *= m; if (def.boss) def.boss.hp *= m; }
     return def;
   }
+  /** The boss on the road (for the health bar at the top), or null. Co-op guests read the host's health. */
+  tdBoss(): { name: string; frac: number; tint: number } | null {
+    const z = this.zombies.find((q) => q.alive && q.boss && q.wave);
+    if (!z) return null;
+    const bd = z.bossKind ? M.BOSSES[z.bossKind] : null;
+    return { name: bd?.name ?? 'Boss', frac: Math.max(0, Math.min(1, z.hp)), tint: z.tint ?? 0xff5a5a };
+  }
   /** Live info for the UI. */
   tdInfo() {
     const left = (this.tdw.def ? this.tdw.def.spawns.length - this.tdw.i + (this.tdw.bossOut ? 0 : 1) : 0) + this.zombies.filter((z) => z.alive && z.wave).length;
