@@ -180,6 +180,14 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   an arc) and `Shooter.dash` (a lunge at the target), set in `shoot`. Farmer: a jab, a sweep from Wide Sweep on
   (`ShotFx.style`), a tractor charge. Banker: no gun; it flicks spinning `coin` sprites (it holds a coin, a gold bar
   or a roll of notes). Chemist throws overarm; aircraft with explosive rounds fire rockets.
+- **Pure support units** (owner 2026-11-29): Banker and Comms Specialist never attack (`SoldierDef.passive`; `tdField`
+  in the scene). Their marks and bounties apply to every zombie in their range. The Comms unit has a boost from the
+  start (`SoldierDef.aura`).
+- **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
+  Rooftop Classic keeps `AURA_SLOTS`). While a unit is dragged, `drawGhost` draws a purple line from every soldier
+  whose boost would reach it, and `buffMarks` rings every soldier a dragged (or selected) booster would reach.
+- **Companions** (`tdPets`, `petStrike`): the Zoo Keeper's animals and the Drone Op's drone stay out around their
+  owner and go for zombies inside the owner's range; nothing is thrown.
 - **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
   are placed at `l` 0 and their lane is ignored when checking who's on them.
 - **Burrower** (`ZTYPES`, wave 13+): digs under for 1.5 s at a time (`z.under`: can't be hit, moves faster, drawn as

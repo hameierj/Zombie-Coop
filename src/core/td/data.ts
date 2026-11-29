@@ -202,13 +202,16 @@ export interface SoldierDef {
   level: number;
   cost: number; dmg: number; rate: number; range: number; targets: number; crit: number;
   splash?: number; knock?: number; ap?: boolean; burn?: number; blast?: boolean; detect?: boolean; income?: number;
+  /** Never attacks: its marks and bounties apply to every zombie in its range instead. A boost it gives from the start. */
+  passive?: boolean; aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean };
   desc: string;
   /** Not playable yet (its paths come in a later update). */
   soon?: boolean;
   paths?: [Path, Path, Path];
 }
-/** Soldiers within this many slots of an aura soldier get its boost. */
-export const AURA_SLOTS = 1.5;
+/** Rooftop Classic: soldiers within this many slots of an aura soldier get its boost. On maze maps a boost reaches as
+ * far as the soldier's own range (owner 2026-11-29), up to AURA_MAX. */
+export const AURA_SLOTS = 1.5, AURA_MAX = 0.6;
 const t = (name: string, cost: number, desc: string, mods: Mods): Tier => ({ name, cost, desc, mods });
 
 export const SOLDIERS: SoldierDef[] = [
@@ -234,7 +237,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Night Vision', 200, 'Sees stealth zombies; +4% range.', { detect: true, range: 0.04 }),
         t('Ricochet', 700, '+3 pierce and 10% crits.', { targets: 3, crit: 0.1 }),
         t('Marked Target', 3000, 'Zombies it hits take 25% more damage from everyone.', { mark: 0.25 }),
-        t('Quickdraw Legend', 14000, 'Soldiers next to it fire 30% faster; 30% crits that hit ×4.', { aura: { rate: 1.3 }, crit: 0.3, critx: 2 }),
+        t('Quickdraw Legend', 14000, 'Soldiers in its range fire 30% faster; 30% crits that hit ×4.', { aura: { rate: 1.3 }, crit: 0.3, critx: 2 }),
       ] },
     ] },
   // Hunter: long range, arrows pierce a line. Blast bolts = explosive heavy bolts; Repeater = volleys; Trapper = stealth, bleeding, marks.
@@ -259,7 +262,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Barbed Arrows', 400, 'Zombies bleed: 0.5 hits a second for a few seconds.', { burn: 0.5 }),
         t('Poison Arrows', 1500, 'Poison: 1.5 hits a second. Sets spike traps at a spot you pick: each one catches 4 zombies (6 hits and a stun).', { burn: 1.5, zone: { kind: 'trap', name: 'Spike trap', every: 7, dur: 40, r: 0.035, dmg: 6, stun: 1, uses: 4, aimed: true } }),
         t("Tracker's Mark", 4000, 'Marked zombies take 30% more damage; +10% range. Traps catch 6 zombies for 15 hits.', { mark: 0.3, range: 0.1, zone: { kind: 'trap', name: 'Bear trap', every: 6, dur: 40, r: 0.035, dmg: 15, stun: 1.5, uses: 6, aimed: true } }),
-        t('Master Huntsman', 16000, '40% crits that hit ×4; soldiers next to it get +10% range. Traps catch 10 zombies for 40 hits.', { crit: 0.4, critx: 2, aura: { range: 0.1 }, zone: { kind: 'trap', name: 'Dead-fall', every: 5, dur: 40, r: 0.04, dmg: 40, stun: 2, uses: 10, aimed: true } }),
+        t('Master Huntsman', 16000, '40% crits that hit ×4; soldiers in its range get +10% range. Traps catch 10 zombies for 40 hits.', { crit: 0.4, critx: 2, aura: { range: 0.1 }, zone: { kind: 'trap', name: 'Dead-fall', every: 5, dur: 40, r: 0.04, dmg: 40, stun: 2, uses: 10, aimed: true } }),
       ] },
     ] },
   // Shotgunner: very short range, a spread that hits a crowd. Incendiary = burning shells; Full Auto = rate; Breacher = slugs and stuns.
@@ -306,10 +309,10 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
       { name: 'Squad Leader', tiers: [
         t('Quick Reload', 150, 'Fires 25% faster.', { rate: 1.25 }),
-        t('Comms', 350, 'Soldiers next to it get +5% range.', { aura: { range: 0.05 } }),
-        t('Squad Leader', 1200, 'Soldiers next to it fire 15% faster and see stealth zombies.', { aura: { rate: 1.15, detect: true }, detect: true }),
-        t('Fire Discipline', 4500, 'Soldiers next to it do +1 damage and fire 25% faster.', { aura: { dmg: 1, rate: 1.25 } }),
-        t('Legendary Sergeant', 15000, 'Soldiers next to it do +2 damage and fire 40% faster.', { aura: { dmg: 2, rate: 1.4 } }),
+        t('Comms', 350, 'Soldiers in its range get +5% range.', { aura: { range: 0.05 } }),
+        t('Squad Leader', 1200, 'Soldiers in its range fire 15% faster and see stealth zombies.', { aura: { rate: 1.15, detect: true }, detect: true }),
+        t('Fire Discipline', 4500, 'Soldiers in its range do +1 damage and fire 25% faster.', { aura: { dmg: 1, rate: 1.25 } }),
+        t('Legendary Sergeant', 15000, 'Soldiers in its range do +2 damage and fire 40% faster.', { aura: { dmg: 2, rate: 1.4 } }),
       ] },
     ] },
   // Sniper: the whole map in range, one target at a time. Anti-Materiel = huge hits; Marksman = fire rate; Overwatch = shrapnel, crits.
@@ -327,12 +330,12 @@ export const SOLDIERS: SoldierDef[] = [
         t('Night Scope', 350, 'Sees stealth zombies; 10% more crits.', { detect: true, crit: 0.1 }),
         t('Semi-Auto', 2800, '×2.5 fire rate.', { rate: 2.5, evo: 1 }),
         t('Full Auto', 6000, '×2.2 fire rate.', { rate: 2.2, evo: 1 }),
-        t('Elite Defender', 15000, '×2 fire rate; soldiers next to it fire 20% faster.', { rate: 2, aura: { rate: 1.2 }, evo: 1 }),
+        t('Elite Defender', 15000, '×2 fire rate; soldiers in its range fire 20% faster.', { rate: 2, aura: { rate: 1.2 }, evo: 1 }),
       ] },
       { name: 'Overwatch', tiers: [
         t('Shrapnel', 400, 'Each shot sprays shrapnel: +3 pierce.', { targets: 3 }),
         t('Bouncing Bullet', 1200, 'Bounces through 4 more zombies.', { targets: 4 }),
-        t('Spotter', 3500, 'Soldiers next to it see stealth zombies.', { aura: { detect: true } }),
+        t('Spotter', 3500, 'Soldiers in its range see stealth zombies.', { aura: { detect: true } }),
         t('Overwatch', 6500, '30% crits that hit ×4.', { crit: 0.3, critx: 2 }),
         t('Cerberus', 20000, '+10 damage, +10 pierce.', { dmg: 10, targets: 10 }),
       ] },
@@ -359,7 +362,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Heat Wave', 600, 'Pushes zombies back.', { knock: 0.006 }),
         t('Fire Wall', 1800, 'Burning zombies take 20% more damage.', { mark: 0.2 }),
         t('Smoke Screen', 3800, 'Smoke slows zombies by 20%.', { slow: 0.2 }),
-        t('Wildfire', 16000, 'Fire 6 a second; soldiers next to it do +1 damage.', { burn: 6, aura: { dmg: 1 } }),
+        t('Wildfire', 16000, 'Fire 6 a second; soldiers in its range do +1 damage.', { burn: 6, aura: { dmg: 1 } }),
       ] },
     ] },
   // Grenadier: explosions (break armour, but black zombies shrug them off). Thumper = bigger blasts; Auto Launcher = rate; Demolition = stuns and big zombies.
@@ -409,7 +412,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Suppressive Fire', 700, 'Slows zombies by 15%.', { slow: 0.15 }),
         t('Tracer Belt', 2000, 'Sees stealth zombies; marks them (+10% damage taken).', { detect: true, mark: 0.1 }),
         t('Overheat', 5000, 'Hot rounds burn 2 hits a second.', { burn: 2 }),
-        t('Bunker Gunner', 20000, '×1.5 fire rate; soldiers next to it fire 20% faster.', { rate: 1.5, aura: { rate: 1.2 } }),
+        t('Bunker Gunner', 20000, '×1.5 fire rate; soldiers in its range fire 20% faster.', { rate: 1.5, aura: { rate: 1.2 } }),
       ] },
     ] },
   // Drone Op: long reach. Kamikaze = explosive strikes; Laser = rapid gunship; Recon = stealth detection, EMP, boosts.
@@ -432,9 +435,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Recon', tiers: [
         t('Thermal Camera', 300, 'Sees stealth zombies.', { detect: true }),
         t('Long Range', 600, '+15% range.', { range: 0.15 }),
-        t('Spotter Link', 2000, 'Soldiers next to it see stealth zombies and get +5% range.', { aura: { detect: true, range: 0.05 } }),
+        t('Spotter Link', 2000, 'Soldiers in its range see stealth zombies and get +5% range.', { aura: { detect: true, range: 0.05 } }),
         t('EMP', 6000, 'Stuns 20% of the zombies it hits.', { stun: 0.2 }),
-        t('Recon Network', 18000, 'Marks zombies (+20% damage); soldiers next to it fire 25% faster.', { mark: 0.2, aura: { rate: 1.25 } }),
+        t('Recon Network', 18000, 'Marks zombies (+20% damage); soldiers in its range fire 25% faster.', { mark: 0.2, aura: { rate: 1.25 } }),
       ] },
     ] },
   // Railgunner: expensive, pierces a whole line and breaks armour. Gauss = damage; Pulse = rate; Overcharge = stuns, slows, boosts.
@@ -459,7 +462,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Static Field', 2000, 'Slows zombies by 20%.', { slow: 0.2 }),
         t('Ion Storm', 6000, 'Slugs burst in a small area and leave a crackling ion field that shocks and stuns.', { splash: 0.05, zone: { kind: 'shock', name: 'Ion field', every: 5, dur: 3, r: 0.06, dps: 4, stun: 0.3 } }),
         t('Overload', 15000, 'Stuns 25% of the zombies it hits. The ion field shocks for 8 a second.', { stun: 0.25, zone: { kind: 'shock', name: 'Ion field', every: 5, dur: 3.5, r: 0.07, dps: 8, stun: 0.5 } }),
-        t('Storm God', 60000, '+5 damage; soldiers next to it fire 30% faster. The ion field shocks for 20 a second.', { dmg: 5, aura: { rate: 1.3 }, zone: { kind: 'shock', name: 'Ion storm', every: 4, dur: 4, r: 0.09, dps: 20, stun: 0.6 } }),
+        t('Storm God', 60000, '+5 damage; soldiers in its range fire 30% faster. The ion field shocks for 20 a second.', { dmg: 5, aura: { rate: 1.3 }, zone: { kind: 'shock', name: 'Ion storm', every: 4, dur: 4, r: 0.09, dps: 20, stun: 0.6 } }),
       ] },
     ] },
   // Mortar: huge reach, explosive shells. Heavy Artillery = bigger shells; Rocket Barrage = rate and fire; Gas Shells = spotting and marks.
@@ -484,7 +487,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Spotter Team', 600, '15% crits.', { crit: 0.15 }),
         t('White Phosphorus', 2400, 'Fire 2 a second; marks zombies (+15% damage).', { burn: 2, mark: 0.15 }),
         t('Nerve Gas', 5000, 'Gas slows zombies by 30%. Every 9 s a gas shell lands on a spot you pick: the cloud slows and chokes (2 a second).', { slow: 0.3, zone: { kind: 'gas', name: 'Gas cloud', every: 9, dur: 6, r: 0.1, dps: 2, slow: 0.35, aimed: true } }),
-        t('Fire Mission', 18000, 'Soldiers next to it see stealth zombies and do +1 damage. A bigger gas cloud that chokes 6 a second.', { aura: { detect: true, dmg: 1 }, zone: { kind: 'gas', name: 'Gas cloud', every: 8, dur: 7, r: 0.13, dps: 6, slow: 0.45, aimed: true } }),
+        t('Fire Mission', 18000, 'Soldiers in its range see stealth zombies and do +1 damage. A bigger gas cloud that chokes 6 a second.', { aura: { detect: true, dmg: 1 }, zone: { kind: 'gas', name: 'Gas cloud', every: 8, dur: 7, r: 0.13, dps: 6, slow: 0.45, aimed: true } }),
       ] },
     ] },
   // Tesla: lightning that chains between zombies. Storm Caller = more chains; Arc Lancer = big bolts; Power Grid = slows, stuns, boosts.
@@ -507,9 +510,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Power Grid', tiers: [
         t('Static Charge', 400, 'Slows zombies by 15%.', { slow: 0.15 }),
         t('Ion Field', 1000, '+8% range.', { range: 0.08 }),
-        t('Pulse', 3000, 'Soldiers next to it fire 20% faster. Charges a shock field on a spot you pick: it zaps and stuns what walks through.', { aura: { rate: 1.2 }, zone: { kind: 'shock', name: 'Shock field', every: 7, dur: 4, r: 0.07, dps: 2, stun: 0.3, aimed: true } }),
+        t('Pulse', 3000, 'Soldiers in its range fire 20% faster. Charges a shock field on a spot you pick: it zaps and stuns what walks through.', { aura: { rate: 1.2 }, zone: { kind: 'shock', name: 'Shock field', every: 7, dur: 4, r: 0.07, dps: 2, stun: 0.3, aimed: true } }),
         t('EMP Burst', 8000, 'Stuns 25%; marks zombies (+20% damage). The shock field zaps for 5 a second.', { stun: 0.25, mark: 0.2, zone: { kind: 'shock', name: 'Shock field', every: 7, dur: 4.5, r: 0.08, dps: 5, stun: 0.5, aimed: true } }),
-        t('Storm Tower', 30000, 'Soldiers next to it do +2 damage and fire 40% faster. A wide shock field zaps for 12 a second.', { aura: { dmg: 2, rate: 1.4 }, zone: { kind: 'shock', name: 'Storm field', every: 6, dur: 5, r: 0.1, dps: 12, stun: 0.6, aimed: true } }),
+        t('Storm Tower', 30000, 'Soldiers in its range do +2 damage and fire 40% faster. A wide shock field zaps for 12 a second.', { aura: { dmg: 2, rate: 1.4 }, zone: { kind: 'shock', name: 'Storm field', every: 6, dur: 5, r: 0.1, dps: 12, stun: 0.6, aimed: true } }),
       ] },
     ] },
   // Farmer: melee. Reaper = huge sweeps; Machinery = a tractor that runs crowds over; Homestead = slows, sight and a little income.
@@ -534,7 +537,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Farm Stand', 500, 'Sells produce: $25 at the end of every wave.', { income: 25 }),
         t('Guard Dogs', 1500, 'Sees stealth zombies, stuns 20%, +4% reach.', { detect: true, stun: 0.2, range: 0.04 }),
         t('Market Garden', 4000, '$160 more a wave; slows by 40%.', { income: 160, slow: 0.4 }),
-        t('Agri-Empire', 15000, '$700 more a wave; soldiers next to it do +1 damage.', { income: 700, aura: { dmg: 1 } }),
+        t('Agri-Empire', 15000, '$700 more a wave; soldiers in its range do +1 damage.', { income: 700, aura: { dmg: 1 } }),
       ] },
     ] },
   // Chemist: splashing flasks, all utility. Corrosion = zombies take more damage; Gel = slows and freezes; Alchemy = more cash.
@@ -562,8 +565,8 @@ export const SOLDIERS: SoldierDef[] = [
         t("Philosopher's Stone", 24000, 'They pay double, and it makes $600 at the end of every wave.', { bounty: 1, income: 600 }),
       ] },
     ] },
-  // Banker: income. Savings = cash every wave; Interest = a share of what you hold; Loan Shark = its coins make zombies pay more.
-  { cls: 'banker', level: 3, cost: 700, dmg: 1, rate: 0.5, range: 0.3, targets: 1, crit: 0, income: 40, desc: 'Pays you $40 at the end of every wave. Tosses the odd coin at zombies.',
+  // Banker: income, and it never fights. Savings = cash every wave; Interest = a share of what you hold; Loan Shark = zombies in its range pay more.
+  { cls: 'banker', level: 3, cost: 700, dmg: 0, rate: 1, range: 0.3, targets: 0, crit: 0, income: 40, passive: true, desc: "Pays you $40 at the end of every wave. Doesn't fight.",
     paths: [
       { name: 'Savings', tiers: [
         t('Piggy Bank', 350, '$30 more a wave.', { income: 30 }),
@@ -580,36 +583,36 @@ export const SOLDIERS: SoldierDef[] = [
         t('Too Big to Fail', 28000, '10% of your cash, up to $15,000.', { interest: { pct: 0.1, cap: 15000 }, evo: 1 }),
       ] },
       { name: 'Loan Shark', tiers: [
-        t('Coin Toss', 200, 'Throws coins twice as fast, +1 damage.', { rate: 2, dmg: 1 }),
-        t('Bounty', 600, 'Zombies it hits pay 20% more cash.', { bounty: 0.2 }),
-        t('Debt Collector', 2200, '+3 damage, +3 pierce; they pay 40% more.', { dmg: 3, targets: 3, bounty: 0.4 }),
-        t('Hostile Audit', 6500, 'Marks zombies (+25% damage from everyone); they pay 70% more.', { mark: 0.25, bounty: 0.7 }),
-        t('Golden Parachute', 22000, '+10 damage, ×2 fire rate; they pay double.', { dmg: 10, rate: 2, bounty: 1 }),
+        t('Protection Money', 300, 'Zombies in its range pay 10% more cash for every hit they take.', { bounty: 0.1 }),
+        t('Bigger Territory', 500, '+8% range.', { range: 0.08 }),
+        t('Debt Collector', 2200, 'They pay 30% more.', { bounty: 0.3 }),
+        t('Hostile Audit', 6500, 'They pay 50% more, and take 15% more damage from everyone.', { bounty: 0.5, mark: 0.15 }),
+        t('Golden Parachute', 22000, 'They pay double; +10% range.', { bounty: 1, range: 0.1 }),
       ] },
     ] },
-  // Comms Specialist: barely fights; makes its neighbours better. Recon = sight, range, marks; Tempo = fire rate; Firepower = damage and called-in shells.
-  { cls: 'comms', level: 4, cost: 500, dmg: 1, rate: 0.7, range: 0.4, targets: 1, crit: 0, desc: 'A radio operator. Barely fights, but every soldier next to it fights better.',
+  // Comms Specialist: never fights; makes everyone in its range better. Recon = sight, range, marked zombies; Tempo = fire rate; Firepower = damage.
+  { cls: 'comms', level: 4, cost: 500, dmg: 0, rate: 1, range: 0.4, targets: 0, crit: 0, passive: true, aura: { rate: 1.1 }, desc: "A radio operator. Doesn't fight: every soldier in its range fires 10% faster.",
     paths: [
       { name: 'Recon', tiers: [
-        t('Spotter Scope', 250, 'Sees stealth zombies, and so do the soldiers next to it.', { detect: true, aura: { detect: true } }),
-        t('Field Antenna', 450, 'Soldiers next to it get +6% range.', { aura: { range: 0.06, detect: true } }),
-        t('Target Designator', 1800, 'Marks what it shoots (+20% damage from everyone); neighbours get +10% range.', { mark: 0.2, aura: { range: 0.1, detect: true }, evo: 0 }),
-        t('Satellite Uplink', 5000, 'Marks for +30%; neighbours get +15% range.', { mark: 0.3, aura: { range: 0.15, detect: true }, evo: 0 }),
-        t('Eye in the Sky', 18000, 'Marks for +50%; neighbours get +22% range; its own reach covers most of the map.', { mark: 0.5, range: 0.4, aura: { range: 0.22, detect: true }, evo: 0 }),
+        t('Spotter Scope', 250, 'Soldiers in its range see stealth zombies.', { detect: true, aura: { detect: true } }),
+        t('Field Antenna', 450, 'They get +6% range.', { aura: { range: 0.06, detect: true } }),
+        t('Target Designator', 1800, 'Zombies in its range take 15% more damage from everyone; soldiers get +10% range.', { mark: 0.15, aura: { range: 0.1, detect: true }, evo: 0 }),
+        t('Satellite Uplink', 5000, 'Zombies take 25% more damage; soldiers get +15% range.', { mark: 0.25, aura: { range: 0.15, detect: true }, evo: 0 }),
+        t('Eye in the Sky', 18000, 'Zombies take 40% more damage; soldiers get +22% range; its own range grows by 20%.', { mark: 0.4, range: 0.2, aura: { range: 0.22, detect: true }, evo: 0 }),
       ] },
       { name: 'Tempo', tiers: [
-        t('Clear Channel', 300, 'Soldiers next to it fire 10% faster.', { aura: { rate: 1.1 } }),
-        t('Fire Orders', 700, 'They fire 18% faster.', { aura: { rate: 1.18 } }),
-        t('Battle Rhythm', 2400, 'They fire 30% faster.', { aura: { rate: 1.3 }, evo: 1 }),
-        t('Rapid Dispatch', 7000, 'They fire 45% faster.', { aura: { rate: 1.45 }, evo: 1 }),
-        t('War Drums', 24000, 'They fire 65% faster.', { aura: { rate: 1.65 }, evo: 1 }),
+        t('Clear Channel', 300, 'Soldiers in its range fire 18% faster.', { aura: { rate: 1.18 } }),
+        t('Fire Orders', 700, 'They fire 26% faster.', { aura: { rate: 1.26 } }),
+        t('Battle Rhythm', 2400, 'They fire 36% faster.', { aura: { rate: 1.36 }, evo: 1 }),
+        t('Rapid Dispatch', 7000, 'They fire 50% faster.', { aura: { rate: 1.5 }, evo: 1 }),
+        t('War Drums', 24000, 'They fire 70% faster.', { aura: { rate: 1.7 }, evo: 1 }),
       ] },
       { name: 'Firepower', tiers: [
-        t('Sidearm Drills', 200, 'Its own shots do +2 damage, 30% faster.', { dmg: 2, rate: 1.3 }),
-        t('Ammo Runner', 700, 'Soldiers next to it do +1 damage.', { aura: { dmg: 1 } }),
-        t('Fire Support', 2500, 'Calls a shell onto a spot you pick every 8 s (12 hits).', { zone: { kind: 'bomb', name: 'Fire support', every: 8, dur: 0, r: 0.09, dmg: 12, aimed: true } }),
-        t('Heavy Ordnance', 7000, 'Neighbours do +2 damage; the shell hits for 30 every 7 s.', { aura: { dmg: 2 }, zone: { kind: 'bomb', name: 'Fire support', every: 7, dur: 0, r: 0.1, dmg: 30, aimed: true } }),
-        t('Supreme Command', 26000, 'Neighbours do +4 damage; an 80-hit shell every 5 s.', { aura: { dmg: 4 }, zone: { kind: 'bomb', name: 'Barrage', every: 5, dur: 0, r: 0.12, dmg: 80, aimed: true } }),
+        t('Ammo Runner', 500, 'Soldiers in its range do +1 damage.', { aura: { dmg: 1 } }),
+        t('Signal Booster', 600, '+8% range.', { range: 0.08 }),
+        t('Fire Direction', 2600, 'They do +2 damage.', { aura: { dmg: 2 } }),
+        t('Heavy Ordnance', 7500, 'They do +3 damage.', { aura: { dmg: 3 } }),
+        t('Supreme Command', 26000, 'They do +5 damage and fire 20% faster.', { aura: { dmg: 5, rate: 1.2 } }),
       ] },
     ] },
   // Engineer: builds things on the road. Traps = spike traps; Shredder = a grinder that drags zombies in; Sentry = a fast gun of its own.
@@ -634,7 +637,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Scrap Collector', 500, 'Sells scrap: $20 at the end of every wave.', { income: 20 }),
         t('Sentry Gun', 1700, 'Sets up a sentry gun: ×2 fire rate, +1 pierce, sees stealth zombies.', { rate: 2, targets: 1, detect: true }),
         t('Twin Sentry', 5000, '×1.8 fire rate, +2 damage.', { rate: 1.8, dmg: 2 }),
-        t('Sentry Nest', 19000, '+6 damage, ×1.5 fire rate; soldiers next to it fire 20% faster.', { dmg: 6, rate: 1.5, aura: { rate: 1.2 } }),
+        t('Sentry Nest', 19000, '+6 damage, ×1.5 fire rate; soldiers in its range fire 20% faster.', { dmg: 6, rate: 1.5, aura: { rate: 1.2 } }),
       ] },
     ] },
   // Zoo Keeper: its attacks are animals. Birds = reach and many targets; Primates = heavy hits and stuns; Big Cats = crits and pounces.
@@ -658,7 +661,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Bobcat', 300, 'A bobcat: 15% crits.', { crit: 0.15 }),
         t('Lynx', 650, '+2 damage.', { dmg: 2 }),
         t('Tiger', 2400, 'A tiger: every 6 s it pounces for ×4.', { power: { every: 6, mult: 4 }, dmg: 2 }),
-        t('Lion Pride', 7000, '+5 damage, +4 targets; the roar gives soldiers next to it +1 damage.', { dmg: 5, targets: 4, aura: { dmg: 1 } }),
+        t('Lion Pride', 7000, '+5 damage, +4 targets; the roar gives soldiers in its range +1 damage.', { dmg: 5, targets: 4, aura: { dmg: 1 } }),
         t('Sabretooth', 25000, '+20 damage, 30% more crits, kills 8% of what it hits outright; the pounce hits ×8.', { dmg: 20, crit: 0.3, execute: 0.08, power: { every: 5, mult: 8 } }),
       ] },
     ] },
@@ -675,8 +678,8 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Support', tiers: [
         t('Searchlight', 400, 'Sees stealth zombies.', { detect: true }),
         t('Supply Drop', 900, 'Drops a crate worth $40 at the end of every wave.', { income: 40 }),
-        t('Command Chopper', 3000, 'A big twin-rotor: soldiers next to its pad fire 20% faster with +8% range.', { aura: { rate: 1.2, range: 0.08, detect: true }, evo: 1 }),
-        t('Air Lift', 8000, '$300 more a wave; soldiers next to its pad do +1 damage.', { income: 300, aura: { dmg: 1 }, evo: 1 }),
+        t('Command Chopper', 3000, 'A big twin-rotor: soldiers in range of its pad fire 20% faster with +8% range.', { aura: { rate: 1.2, range: 0.08, detect: true }, evo: 1 }),
+        t('Air Lift', 8000, '$300 more a wave; soldiers in range of its pad do +1 damage.', { income: 300, aura: { dmg: 1 }, evo: 1 }),
         t('Sky Fortress', 28000, '$900 more a wave; they fire 40% faster and do +2 damage.', { income: 900, aura: { rate: 1.4, dmg: 2 }, evo: 1 }),
       ] },
       { name: 'Pursuit', tiers: [

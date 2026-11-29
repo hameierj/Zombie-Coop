@@ -6,10 +6,10 @@ import type { ClassId } from '../model.ts';
 import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId , GADGETS, gadgetDef, WIRE_USES, SANDBAG_LEAKS, JUNK_HP, type GadgetId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
-import { MAZE_SLOT, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf } from './maze.ts';
+import { MAZE_SLOT, RANGE_UNITS, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf } from './maze.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
-import { SELL_BACK, AURA_SLOTS } from './data.ts';
+import { SELL_BACK, AURA_SLOTS, AURA_MAX } from './data.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
 export const TD = true;
@@ -104,6 +104,10 @@ export const towerSlots = (gadgetId: number) => [TOWER_SLOT + gadgetId * 2, TOWE
 export const slotDist = (a: number, b: number) => {
   if (isSpot(a) || isSpot(b)) { if (!isSpot(a) || !isSpot(b)) return 99; const [x1, y1] = slotSpot(a), [x2, y2] = slotSpot(b); return Math.hypot(x1 - x2, y1 - y2) / AURA_UNIT; }
   if (a >= TOWER_SLOT || b >= TOWER_SLOT) return towerOf(a) === towerOf(b) ? 1 : 99; const [r1, c1] = slotRC(a), [r2, c2] = slotRC(b); return Math.hypot(r1 - r2, c1 - c2); };
+/** How far a soldier's boost reaches, in map units: its own range (capped). */
+export const auraUnits = (st: Stats) => Math.min(st.range, AURA_MAX) * RANGE_UNITS;
+/** The same in slotDist units, from where it stands (rooftop slots keep the old fixed reach). */
+export const auraReach = (st: Stats, slot: number) => (isSpot(slot) ? auraUnits(st) / AURA_UNIT : AURA_SLOTS);
 const shuffle = <T>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export class Run {
@@ -470,8 +474,8 @@ export class Run {
   boostsOf(u: Placed) {
     const auras: { src: Placed; rate: number; range: number; dmg: number; dist: number }[] = [];
     for (const o of this.s?.soldiers ?? []) {
-      const a = this.ownStats(o).aura, dist = o.id === u.id ? 0 : slotDist(o.slot, u.slot);
-      if (a && dist <= AURA_SLOTS && (a.rate > 1 || a.range > 0 || a.dmg > 0)) auras.push({ src: o, rate: a.rate, range: a.range, dmg: a.dmg, dist });
+      const os = this.ownStats(o), a = os.aura, dist = o.id === u.id ? 0 : slotDist(o.slot, u.slot);
+      if (a && dist <= auraReach(os, o.slot) && (a.rate > 1 || a.range > 0 || a.dmg > 0)) auras.push({ src: o, rate: a.rate, range: a.range, dmg: a.dmg, dist });
     }
     const best = { rate: Math.max(1, ...auras.map((a) => a.rate)), range: Math.max(0, ...auras.map((a) => a.range)), dmg: Math.max(0, ...auras.map((a) => a.dmg)) };
     const k = this.know, c = u.cls;
@@ -490,7 +494,7 @@ export class Run {
   stats(u: Placed): Stats {
     let st = this.statsCache.get(u.id);
     if (st) return st;
-    const near = (this.s?.soldiers ?? []).filter((o) => o.id !== u.id).map((o) => ({ stats: this.ownStats(o), dist: slotDist(o.slot, u.slot) }));
+    const near = (this.s?.soldiers ?? []).filter((o) => o.id !== u.id).map((o) => { const os = this.ownStats(o); return { stats: os, dist: slotDist(o.slot, u.slot), reach: auraReach(os, o.slot) }; });
     const own = this.ownStats(u);
     st = withAuras(own.aura ? { ...own } : own, own.aura ? [...near, { stats: own, dist: 0 }] : near, u.cls);
     if (u.slot < SLOTS && u.slot % COLS === COLS - 1) st = { ...st, range: Math.min(u.cls === 'sniper' ? 1 : 0.95, st.range + FRONT_RANGE) };

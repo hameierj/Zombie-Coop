@@ -27,7 +27,7 @@ export function mods(cls: ClassId, tiers: Tiers): Mods[] {
 /** A soldier's own stats (before auras from its neighbours). */
 export function baseStats(cls: ClassId, tiers: Tiers): Stats {
   const d = soldierDef(cls);
-  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: 0, stun: 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, detect: !!d.detect, blast: !!d.blast, aura: null };
+  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: 0, stun: 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, detect: !!d.detect, blast: !!d.blast, aura: d.aura ? { rate: d.aura.rate ?? 1, range: d.aura.range ?? 0, dmg: d.aura.dmg ?? 0, detect: !!d.aura.detect } : null };
   if (d.income) s.income = d.income;
   let dmgMul = 1;
   // the gun art follows the path that's furthest along (tier 3+)
@@ -50,10 +50,10 @@ export function baseStats(cls: ClassId, tiers: Tiers): Stats {
   return s;
 }
 /** Stats with the auras of soldiers nearby (`near` = their stats and distance in slots). */
-export function withAuras(s: Stats, near: { stats: Stats; dist: number }[], cls: ClassId): Stats {
+export function withAuras(s: Stats, near: { stats: Stats; dist: number; reach?: number }[], cls: ClassId): Stats {
   const out = { ...s };
   let rate = 1, range = 0, dmg = 0;
-  for (const n of near) if (n.stats.aura && n.dist <= AURA_SLOTS) { rate = Math.max(rate, n.stats.aura.rate); range = Math.max(range, n.stats.aura.range); dmg = Math.max(dmg, n.stats.aura.dmg); if (n.stats.aura.detect) out.detect = true; }
+  for (const n of near) if (n.stats.aura && n.dist <= (n.reach ?? AURA_SLOTS)) { rate = Math.max(rate, n.stats.aura.rate); range = Math.max(range, n.stats.aura.range); dmg = Math.max(dmg, n.stats.aura.dmg); if (n.stats.aura.detect) out.detect = true; }
   out.rate *= rate; out.dmg += dmg; out.range = Math.min(cls === 'sniper' ? 1 : 0.95, out.range + range);
   return out;
 }

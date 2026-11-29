@@ -638,7 +638,7 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
   if (FLYERS[u.cls]) { out.push(`<i class="bz-sig" data-help="It flies: it fights from where it is in the air. Station it over any spot on the road (${FLYERS[u.cls]!.orbit ? 'it circles the spot' : 'it hovers there'}).">${u.cls === 'heli' ? '🚁' : '✈️'} Station</i>`); if (mine) out.push(`<button class="bz-aim ${aiming ? 'on' : ''}" data-td="aim" data-help="Send it somewhere: tap this, then tap the road.">🎯 ${aiming ? 'Tap the road…' : 'Move'}</button>`); }
   const cashNow = run.player(u.owner)?.cash ?? 0, wave = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, cashNow * st.interest.pct) : 0));
   if (wave > 0) out.push(`<i class="bz-sig" data-help="Pays its owner at the end of every wave${st.interest ? ` (${Math.round(st.interest.pct * 100)}% of your cash, up to $${st.interest.cap.toLocaleString('en-US')}${st.income ? `, plus $${st.income}` : ''})` : ''}.">💰 +$${wave.toLocaleString('en-US')} a wave</i>`);
-  if (st.bounty) out.push(`<i class="bz-sig" data-help="Zombies it hits pay ${Math.round(st.bounty * 100)}% more cash for every hit they take, from anyone.">🪙 +${Math.round(st.bounty * 100)}% cash</i>`);
+  if (st.bounty) out.push(`<i class="bz-sig" data-help="Zombies ${soldierDef(u.cls).passive ? 'in its range' : 'it hits'} pay ${Math.round(st.bounty * 100)}% more cash for every hit they take, from anyone.">🪙 +${Math.round(st.bounty * 100)}% cash</i>`);
   if (st.burst) out.push(`<i class="bz-sig" data-help="Fan fire: every ${st.burst.every} seconds it fires ${st.burst.shots} extra shots at once.">🔫 Fan fire · ${st.burst.shots} shots / ${st.burst.every}s</i>`);
   if (st.power) out.push(`<i class="bz-sig" data-help="Called shot: every ${st.power.every} seconds one shot hits ×${st.power.mult}.">🎯 Called shot ×${st.power.mult} / ${st.power.every}s</i>`);
   if (st.spin) out.push(`<i class="bz-sig" data-help="Spin-up: fires up to ${Math.round(st.spin * 100)}% faster the longer it keeps shooting.">🌀 Spin-up +${Math.round(st.spin * 100)}%</i>`);
@@ -675,7 +675,7 @@ function soldierPanel(u: Placed) {
   const d = soldierDef(u.cls), xp = run.soldierXp(u.cls), mine = u.owner === run.me, st = run.stats(u);
   const owner = run.coop && !mine ? ` · ${esc(run.player(u.owner)?.name ?? '')}'s` : '';
   const frame = (body: string) => upFrame({ title: esc(name(u.cls)), pic: `<img class="px" src="${unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
-    stat: `⚔ ${fmtDps(dpsOf(st))} · ${u.kills.toLocaleString('en-US')} kills${mine && !run.mode.sandbox ? ` · ⭐${short(xp)}` : ''}${owner}`,
+    stat: `${d.passive ? '🤝 Support' : `⚔ ${fmtDps(dpsOf(st))} · ${u.kills.toLocaleString('en-US')} kills`}${mine && !run.mode.sandbox ? ` · ⭐${short(xp)}` : ''}${owner}`,
     body, sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'sell') : '' });
   if (targetPick) return frame(targetPicker(u));
   const rows = d.paths!.map((p, i) => {
