@@ -1,62 +1,72 @@
-// Command Knowledge: permanent perks bought with knowledge points (one per account level). Five categories, each two
-// chains of three perks (a perk needs the one before it in its chain). Applies in solo games (co-op stays even).
+// Command Knowledge: permanent perks bought with knowledge points (one per account level). Every soldier has its own
+// tree (two chains of three perks: Firepower and Supply, each ending in something special to that soldier), plus the
+// general Camp tree (cash and base defences). A perk needs the one before it in its chain. Applies in solo games (co-op stays even).
 import type { ClassId } from '../model.ts';
 
-export type KnowCat = 'infantry' | 'heavy' | 'tech' | 'economy' | 'base';
+export type KnowCat = ClassId | 'camp';
 export interface KnowEffects {
-  /** Per soldier type: damage, fire rate, range, crit, extra targets, splash, burn (multipliers / adds). */
-  dmg: Partial<Record<ClassId, number>>; rate: Partial<Record<ClassId, number>>; range: Partial<Record<ClassId, number>>;
+  /** Per soldier type: extra damage (added), damage multiplier, fire rate, range, crit, extra targets, splash, burn. */
+  dmg: Partial<Record<ClassId, number>>; dmgMul: Partial<Record<ClassId, number>>; rate: Partial<Record<ClassId, number>>; range: Partial<Record<ClassId, number>>;
   crit: Partial<Record<ClassId, number>>; targets: Partial<Record<ClassId, number>>; splash: Partial<Record<ClassId, number>>; burn: Partial<Record<ClassId, number>>;
   bossDmg: Partial<Record<ClassId, number>>;
-  /** Price multipliers for placing a soldier type, and for its tier-1 upgrades. */
-  price: Partial<Record<ClassId, number>>; tier1: Partial<Record<ClassId, number>>;
+  /** Price multipliers for placing a soldier type, for its tier-1 upgrades, and for all its upgrades. */
+  price: Partial<Record<ClassId, number>>; tier1: Partial<Record<ClassId, number>>; upgrade: Partial<Record<ClassId, number>>;
   startCash: number; startLives: number; killCash: number; waveBonus: number; sellBack: number; bossLives: number; liveRegen: number; lastBreath: boolean;
 }
-export const noEffects = (): KnowEffects => ({ dmg: {}, rate: {}, range: {}, crit: {}, targets: {}, splash: {}, burn: {}, bossDmg: {}, price: {}, tier1: {}, startCash: 0, startLives: 0, killCash: 0, waveBonus: 0, sellBack: 0, bossLives: 0, liveRegen: 0, lastBreath: false });
-const INF: ClassId[] = ['pistol', 'bow', 'shotgun', 'rifle'], HEAVY: ClassId[] = ['sniper', 'grenade', 'mg', 'mortar'], TECH: ClassId[] = ['flamer', 'drone', 'rail', 'tesla'];
-const each = (cs: ClassId[], m: Partial<Record<ClassId, number>>, v: number, mul = true) => { for (const c of cs) m[c] = mul ? (m[c] ?? 1) * v : (m[c] ?? 0) + v; };
+export const noEffects = (): KnowEffects => ({ dmg: {}, dmgMul: {}, rate: {}, range: {}, crit: {}, targets: {}, splash: {}, burn: {}, bossDmg: {}, price: {}, tier1: {}, upgrade: {}, startCash: 0, startLives: 0, killCash: 0, waveBonus: 0, sellBack: 0, bossLives: 0, liveRegen: 0, lastBreath: false });
+const mul = (m: Partial<Record<ClassId, number>>, c: ClassId, v: number) => { m[c] = (m[c] ?? 1) * v; };
+const add = (m: Partial<Record<ClassId, number>>, c: ClassId, v: number) => { m[c] = (m[c] ?? 0) + v; };
 
-export interface KnowNode { id: string; cat: KnowCat; chain: 0 | 1; step: 0 | 1 | 2; name: string; icon: string; desc: string; apply: (e: KnowEffects) => void }
-const n = (id: string, cat: KnowCat, chain: 0 | 1, step: 0 | 1 | 2, icon: string, name: string, desc: string, apply: (e: KnowEffects) => void): KnowNode => ({ id, cat, chain, step, icon, name, desc, apply });
+export interface KnowNode { id: string; cat: KnowCat; chain: number; step: 0 | 1 | 2; name: string; icon: string; desc: string; apply: (e: KnowEffects) => void }
+const n = (id: string, cat: KnowCat, chain: number, step: 0 | 1 | 2, icon: string, name: string, desc: string, apply: (e: KnowEffects) => void): KnowNode => ({ id, cat, chain, step, icon, name, desc, apply });
+
+export const UNIT_NAMES: Record<ClassId, string> = { pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla' } as Record<ClassId, string>;
+/** Each soldier's two special perks: the end of its Firepower chain and of its Supply chain. */
+const SPECIAL: Record<string, [[string, string, string, (e: KnowEffects, c: ClassId) => void], [string, string, string, (e: KnowEffects, c: ClassId) => void]]> = {
+  pistol: [['🎯', 'Quick Draw', '+10% crit chance.', (e, c) => add(e.crit, c, 0.1)], ['💵', 'Surplus Sidearms', 'Costs another 15% less to place.', (e, c) => mul(e.price, c, 0.85)]],
+  bow: [['🏹', 'Broadheads', 'Arrows go through 1 more zombie.', (e, c) => add(e.targets, c, 1)], ['🪶', 'Fletcher', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  shotgun: [['💥', 'Buckshot', 'Hits 1 more zombie per blast.', (e, c) => add(e.targets, c, 1)], ['🔫', 'Pump Action', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  rifle: [['🎯', 'Marksman', '+10% crit chance.', (e, c) => add(e.crit, c, 0.1)], ['🔭', 'Long Barrel', '+6% more range.', (e, c) => add(e.range, c, 0.06)]],
+  sniper: [['👹', 'Boss Hunter', '+25% damage to bosses.', (e, c) => mul(e.bossDmg, c, 1.25)], ['🎯', 'Steady Aim', '+10% crit chance.', (e, c) => add(e.crit, c, 0.1)]],
+  flamer: [['🔥', 'Accelerant', 'Fire burns 25% hotter.', (e, c) => mul(e.burn, c, 1.25)], ['⛽', 'Bigger Tanks', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  grenade: [['🧨', 'Bigger Booms', 'Blasts are 20% bigger.', (e, c) => mul(e.splash, c, 1.2)], ['🎒', 'Bandolier', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  mg: [['⛓️', 'Belt Feed', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)], ['🔩', 'Tripod', '+10% damage.', (e, c) => mul(e.dmgMul, c, 1.1)]],
+  drone: [['📡', 'Long-Range Links', '+8% range.', (e, c) => add(e.range, c, 0.08)], ['🔋', 'Fast Charge', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  rail: [['⚡', 'Overcharge', 'Slugs go through 1 more zombie.', (e, c) => add(e.targets, c, 1)], ['🧊', 'Rail Cooling', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  mortar: [['💣', 'Heavy Shells', 'Blasts are 20% bigger.', (e, c) => mul(e.splash, c, 1.2)], ['👹', 'Bunker Buster', '+20% damage to bosses.', (e, c) => mul(e.bossDmg, c, 1.2)]],
+  tesla: [['⚡', 'Capacitors', 'Chains to 1 more zombie.', (e, c) => add(e.targets, c, 1)], ['🔌', 'Quick Discharge', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+};
+function unitTree(c: ClassId): KnowNode[] {
+  const nm = UNIT_NAMES[c], [s0, s1] = SPECIAL[c];
+  return [
+    n(`${c}-1`, c, 0, 0, '💥', 'Better Rounds', `${nm}s do 10% more damage.`, (e) => mul(e.dmgMul, c, 1.1)),
+    n(`${c}-2`, c, 0, 1, '🔭', 'Field Training', `${nm}s get +4% range.`, (e) => add(e.range, c, 0.04)),
+    n(`${c}-3`, c, 0, 2, s0[0], s0[1], `${nm}s: ${s0[2]}`, (e) => s0[3](e, c)),
+    n(`${c}-4`, c, 1, 0, '🏷️', 'Recruiting Deal', `${nm}s cost 10% less to place.`, (e) => mul(e.price, c, 0.9)),
+    n(`${c}-5`, c, 1, 1, '🧰', 'Spare Parts', `${nm} upgrades cost 8% less.`, (e) => mul(e.upgrade, c, 0.92)),
+    n(`${c}-6`, c, 1, 2, s1[0], s1[1], `${nm}s: ${s1[2]}`, (e) => s1[3](e, c)),
+  ];
+}
+const UNITS = Object.keys(SPECIAL) as ClassId[];
 export const KNOWLEDGE: KnowNode[] = [
-  n('i1', 'infantry', 0, 0, '🎯', 'Drill Instructors', 'Infantry soldiers get +5% range.', (e) => each(INF, e.range, 0.05, false)),
-  n('i2', 'infantry', 0, 1, '🏹', 'Fletching', 'Hunters do +1 damage.', (e) => { e.dmg.bow = (e.dmg.bow ?? 0) + 1; }),
-  n('i3', 'infantry', 0, 2, '🔫', 'Rifle Discipline', 'Riflemen and Pistoleers fire 10% faster.', (e) => each(['rifle', 'pistol'], e.rate, 1.1)),
-  n('i4', 'infantry', 1, 0, '💵', 'Cheap Sidearms', 'Pistoleers cost 10% less.', (e) => { e.price.pistol = (e.price.pistol ?? 1) * 0.9; }),
-  n('i5', 'infantry', 1, 1, '💥', 'Buckshot', 'Shotgunners hit 1 more zombie.', (e) => { e.targets.shotgun = (e.targets.shotgun ?? 0) + 1; }),
-  n('i6', 'infantry', 1, 2, '🎖️', 'Veteran Infantry', 'Infantry tier-1 upgrades cost 15% less.', (e) => each(INF, e.tier1, 0.85)),
-  n('h1', 'heavy', 0, 0, '🔭', 'Steady Aim', 'Snipers get +10% crit chance.', (e) => { e.crit.sniper = (e.crit.sniper ?? 0) + 0.1; }),
-  n('h2', 'heavy', 0, 1, '🧨', 'Bigger Booms', 'Grenadier and Mortar blasts are 15% bigger.', (e) => each(['grenade', 'mortar'], e.splash, 1.15)),
-  n('h3', 'heavy', 0, 2, '👹', 'Boss Breakers', 'Heavy soldiers do 15% more damage to bosses.', (e) => each(HEAVY, e.bossDmg, 1.15)),
-  n('h4', 'heavy', 1, 0, '⛓️', 'Belt Feed', 'Machine Gunners fire 10% faster.', (e) => { e.rate.mg = (e.rate.mg ?? 1) * 1.1; }),
-  n('h5', 'heavy', 1, 1, '🏷️', 'Heavy Discount', 'Heavy soldiers cost 8% less.', (e) => each(HEAVY, e.price, 0.92)),
-  n('h6', 'heavy', 1, 2, '💪', 'Heavy Drills', 'Heavy soldiers fire 8% faster.', (e) => each(HEAVY, e.rate, 1.08)),
-  n('t1', 'tech', 0, 0, '⚙️', 'Overclock', 'Tech soldiers fire 8% faster.', (e) => each(TECH, e.rate, 1.08)),
-  n('t2', 'tech', 0, 1, '🔥', 'Accelerant', 'Pyro fire burns 25% hotter.', (e) => { e.burn.flamer = (e.burn.flamer ?? 1) * 1.25; }),
-  n('t3', 'tech', 0, 2, '⚡', 'Capacitors', 'Teslas chain to 1 more zombie.', (e) => { e.targets.tesla = (e.targets.tesla ?? 0) + 1; }),
-  n('t4', 'tech', 1, 0, '📡', 'Long-Range Links', 'Drone Operators get +5% range.', (e) => { e.range.drone = (e.range.drone ?? 0) + 0.05; }),
-  n('t5', 'tech', 1, 1, '🧊', 'Rail Cooling', 'Railgunners fire 15% faster.', (e) => { e.rate.rail = (e.rate.rail ?? 1) * 1.15; }),
-  n('t6', 'tech', 1, 2, '🏷️', 'Tech Discount', 'Tech soldiers cost 8% less.', (e) => each(TECH, e.price, 0.92)),
-  n('e1', 'economy', 0, 0, '💰', 'Starting Funds', 'Start every game with $100 more.', (e) => { e.startCash += 100; }),
-  n('e2', 'economy', 0, 1, '📈', 'Better Bonus', 'Wave-clear bonuses pay 10% more.', (e) => { e.waveBonus += 0.1; }),
-  n('e3', 'economy', 0, 2, '🏦', 'Investments', 'Start every game with $200 more.', (e) => { e.startCash += 200; }),
-  n('e4', 'economy', 1, 0, '♻️', 'Salvage', 'Selling refunds 75% instead of 70%.', (e) => { e.sellBack += 0.05; }),
-  n('e5', 'economy', 1, 1, '🪙', 'Bounty Hunters', 'Kills pay 5% more.', (e) => { e.killCash += 0.05; }),
-  n('e6', 'economy', 1, 2, '🪙', 'War Profiteers', 'Kills pay another 5% more.', (e) => { e.killCash += 0.05; }),
-  n('b1', 'base', 0, 0, '🧱', 'Sandbags', 'Start with 10 more lives.', (e) => { e.startLives += 10; }),
-  n('b2', 'base', 0, 1, '🩹', 'Field Medic', 'Regain 1 life after every wave (up to your starting lives).', (e) => { e.liveRegen += 1; }),
-  n('b3', 'base', 0, 2, '🛡️', 'Reinforced Barricade', 'Start with 20 more lives.', (e) => { e.startLives += 20; }),
-  n('b4', 'base', 1, 0, '🪨', 'Boss Brace', 'A boss that gets through costs 15% fewer lives.', (e) => { e.bossLives += 0.15; }),
-  n('b5', 'base', 1, 1, '🪨', 'Boss Bunker', 'Bosses cost another 15% fewer lives.', (e) => { e.bossLives += 0.15; }),
-  n('b6', 'base', 1, 2, '❤️‍🩹', 'Last Breath', 'Once a game, a leak that would end it leaves you on 1 life instead.', (e) => { e.lastBreath = true; }),
+  ...UNITS.flatMap(unitTree),
+  n('e1', 'camp', 0, 0, '💰', 'Starting Funds', 'Start every game with $100 more.', (e) => { e.startCash += 100; }),
+  n('e2', 'camp', 0, 1, '📈', 'Better Bonus', 'Wave-clear bonuses pay 10% more.', (e) => { e.waveBonus += 0.1; }),
+  n('e3', 'camp', 0, 2, '🏦', 'Investments', 'Start every game with $200 more.', (e) => { e.startCash += 200; }),
+  n('e4', 'camp', 1, 0, '♻️', 'Salvage', 'Selling refunds 75% instead of 70%.', (e) => { e.sellBack += 0.05; }),
+  n('e5', 'camp', 1, 1, '🪙', 'Bounty Hunters', 'Kills pay 5% more.', (e) => { e.killCash += 0.05; }),
+  n('e6', 'camp', 1, 2, '🪙', 'War Profiteers', 'Kills pay another 5% more.', (e) => { e.killCash += 0.05; }),
+  n('b1', 'camp', 2, 0, '🧱', 'Sandbags', 'Start with 10 more lives.', (e) => { e.startLives += 10; }),
+  n('b2', 'camp', 2, 1, '🩹', 'Field Medic', 'Regain 1 life after every wave (up to your starting lives).', (e) => { e.liveRegen += 1; }),
+  n('b3', 'camp', 2, 2, '🛡️', 'Reinforced Barricade', 'Start with 20 more lives.', (e) => { e.startLives += 20; }),
+  n('b4', 'camp', 3, 0, '🪨', 'Boss Brace', 'A boss that gets through costs 15% fewer lives.', (e) => { e.bossLives += 0.15; }),
+  n('b5', 'camp', 3, 1, '🪨', 'Boss Bunker', 'Bosses cost another 15% fewer lives.', (e) => { e.bossLives += 0.15; }),
+  n('b6', 'camp', 3, 2, '❤️‍🩹', 'Last Breath', 'Once a game, a leak that would end it leaves you on 1 life instead.', (e) => { e.lastBreath = true; }),
 ];
-export const KNOW_CATS: { id: KnowCat; name: string; icon: string; color: string }[] = [
-  { id: 'infantry', name: 'Infantry', icon: '🪖', color: '#4fd27a' },
-  { id: 'heavy', name: 'Heavy', icon: '💣', color: '#ff8a3c' },
-  { id: 'tech', name: 'Tech', icon: '⚡', color: '#5ab4ff' },
-  { id: 'economy', name: 'Economy', icon: '💰', color: '#ffd34d' },
-  { id: 'base', name: 'Base', icon: '🧱', color: '#ff6b5a' },
-];
+/** The general tree (every soldier also has its own). Its chains: Funding, Trade, Walls, Bunker. */
+export const CAMP = { id: 'camp' as KnowCat, name: 'Camp', icon: '⛺', color: '#ffd34d', chains: ['Funding', 'Trade', 'Walls', 'Bunker'] };
+export const UNIT_CHAINS = ['Firepower', 'Supply'];
+export const KNOW_UNITS = UNITS;
 /** Can node `id` be bought given what's owned (the one before it in its chain)? */
 export function knowOpen(id: string, owned: string[]) {
   const k = KNOWLEDGE.find((x) => x.id === id);

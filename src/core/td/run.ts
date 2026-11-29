@@ -99,7 +99,7 @@ export class Run {
   get wins() { return this.profile.wins ?? []; }
   get bounty() { return this.profile.bounty ?? 0; }
   // ---------- Command Knowledge ----------
-  get knowOwned() { return this.profile.know ?? []; }
+  get knowOwned() { return (this.profile.know ?? []).filter((id) => KNOWLEDGE.some((k) => k.id === id)); }
   get knowPoints() { return Math.max(0, this.level - 1 - this.knowOwned.length); }
   get knowOn() { return !this.profile.knowOff; }
   set knowOn(v: boolean) { this.profile.knowOff = !v; this.knowCache = null; this.statsCache.clear(); this.saveProfile(); this.emit('change'); }
@@ -253,7 +253,7 @@ export class Run {
     this.emit('place', u); this.emit('change');
     return u;
   }
-  upgradeCost(u: Placed, p: number) { const c = upgradeCost(u.cls, p, u.tiers[p], this.diff), m = u.tiers[p] === 0 ? this.know.tier1[u.cls] ?? 1 : 1; return m === 1 ? c : Math.max(5, Math.round((c * m) / 5) * 5); }
+  upgradeCost(u: Placed, p: number) { const c = upgradeCost(u.cls, p, u.tiers[p], this.diff), m = (u.tiers[p] === 0 ? this.know.tier1[u.cls] ?? 1 : 1) * (this.know.upgrade[u.cls] ?? 1); return m === 1 ? c : Math.max(5, Math.round((c * m) / 5) * 5); }
   canUpgrade(u: Placed, p: number) {
     const r = canUpgrade(u.tiers, p);
     if (!r.ok) return { ok: false, why: r.why ?? '' };
@@ -296,8 +296,8 @@ export class Run {
     st = withAuras(own.aura ? { ...own } : own, own.aura ? [...near, { stats: own, dist: 0 }] : near, u.cls);
     if (u.slot % COLS === COLS - 1) st = { ...st, range: Math.min(u.cls === 'sniper' ? 1 : 0.95, st.range + FRONT_RANGE) };
     const k = this.know, c = u.cls;
-    if (k.dmg[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c]) {
-      st = { ...st, dmg: st.dmg + (k.dmg[c] ?? 0), rate: st.rate * (k.rate[c] ?? 1), range: Math.min(c === 'sniper' ? 1 : 0.95, st.range + (k.range[c] ?? 0)), crit: Math.min(0.9, st.crit + (k.crit[c] ?? 0)),
+    if (k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c]) {
+      st = { ...st, dmg: (st.dmg + (k.dmg[c] ?? 0)) * (k.dmgMul[c] ?? 1), rate: st.rate * (k.rate[c] ?? 1), range: Math.min(c === 'sniper' ? 1 : 0.95, st.range + (k.range[c] ?? 0)), crit: Math.min(0.9, st.crit + (k.crit[c] ?? 0)),
         targets: st.targets + (k.targets[c] ?? 0), splash: st.splash * (k.splash[c] ?? 1), burn: st.burn * (k.burn[c] ?? 1), bossDmg: st.bossDmg * (k.bossDmg[c] ?? 1) };
     }
     this.statsCache.set(u.id, st);
@@ -357,7 +357,7 @@ export class Run {
     try {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
       if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: !!p.autoWave, map: p.map, xp: p.xp ?? 0, bounty: p.bounty ?? 0,
-        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {}, know: p.know ?? [], knowOff: p.knowOff };
+        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {}, know: (p.know ?? []).filter((id) => KNOWLEDGE.some((k) => k.id === id)), knowOff: p.knowOff };
       const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as (RunSave | RunSaveV1) & { over?: boolean } | null;
       if (!r || r.over) return;
       let s = r as RunSave;

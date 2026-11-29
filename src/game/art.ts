@@ -1120,6 +1120,21 @@ export const modIcon = (stat: string) => iconUrl(`mod-${stat}`, 3);
 export const crateIcon = (rarity: string) => iconUrl(`crate-${rarity}`, 3);
 export const heroIcon = (i: number) => iconUrl(`hero-${i}-0`, 2, [2, 0.5, 16, 15]);
 export const classIcon = (cls: ClassId) => iconUrl(`hero-${cls}-0`, 3, [2, 0.5, 16, 15]);
+/** A soldier holding its gun (the evolved one once a path gets there), as it stands on the rooftop: for cards and panels. */
+export function armedIcon(cls: ClassId, evo?: 0 | 1): string {
+  const ck = `armed-${cls}-${evo ?? 'b'}`;
+  const hit = iconCache.get(ck);
+  if (hit) return hit;
+  const art = buildArt().canvases, body = art[`hero-${cls}-0`], gun = art[evo === undefined ? `gun-${cls}` : `gun-${cls}-u${evo}`];
+  const [x0, y0, w, h] = [2, 0.5, 30, 19], out = 6;   // head to belt, with room for the barrel on the right
+  const [c, ctx] = makeCanvas(w * out, h * out);
+  const k = out / RES;
+  ctx.drawImage(body, -x0 * out, -y0 * out, body.width * k, body.height * k);
+  ctx.drawImage(gun, (HERO_GRIP.x - 3 - x0) * out, (HERO_GRIP.y - 6 - y0) * out, gun.width * k, gun.height * k);
+  const url = c.toDataURL();
+  iconCache.set(ck, url);
+  return url;
+}
 export const gunIcon = (cls: ClassId, evo?: 0 | 1) => iconUrl(evo === undefined ? `gun-${cls}` : `gun-${cls}-u${evo}`, 3);
 export const dnaIcon = () => iconUrl('vial-dna', 2);
 /** Icon for a tree node: 'z:<strain>', 'hero:<n>' or a named icon. */
