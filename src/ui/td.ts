@@ -18,7 +18,7 @@ import * as sfx from '../audio/sfx.ts';
 import { log } from '../core/log.ts';
 import { coop, myName, setMyName } from './coop.ts';
 import { friends } from '../core/td/friends.ts';
-import { HEROES as HERO_DEFS, heroDef, heroXpFor, abilityOpen, abilityName, abilityIcon, HERO_MAX, type HeroId } from '../core/td/heroes.ts';
+import { HEROES as HERO_DEFS, heroDef, heroXpFor, heroTiers, heroTrack, abilityOpen, abilityName, abilityIcon, HERO_MAX, type HeroId } from '../core/td/heroes.ts';
 import { winKey, xpForLevel } from '../core/td/run.ts';
 import { KNOWLEDGE, CAMP, unitChains, UNIT_PERK_COUNT, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, knowLock, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
@@ -507,13 +507,14 @@ function heroesHtml() {
   const mine = run.myHero();
   return HERO_DEFS.map((h) => {
     const help = `${h.name}: ${h.desc}`;
-    if (mine && mine.hero === h.id) return `<div class="td-cardw" data-help="${esc(`${h.name} is on the map. Tap to open.`)}"><button class="td-card hc can on" data-td="hsel"><img class="px" src="${heroPic(h.id)}" alt="${esc(h.name)}"><span>Lv ${run.heroLevel(mine)}</span></button></div>`;
+    if (mine && mine.hero === h.id) return `<div class="td-cardw" data-help="${esc(`${h.name} is on the map. Tap to open.`)}"><button class="td-card hc can on" data-td="hsel"><img class="px" src="${heroPic(h.id, run.heroLevel(mine))}" alt="${esc(h.name)}"><span>Lv ${run.heroLevel(mine)}</span></button></div>`;
     if (!run.heroOk(h.id)) return `<div class="td-cardw" data-help="${esc(`${help} Unlocks at level ${h.level}.`)}"><button class="td-card soon hc" disabled><img class="px" src="${heroPic(h.id)}" alt="${esc(h.name)}"><span>🔒 Lv ${h.level}</span></button></div>`;
     const c = run.heroCost(h.id), can = !mine && run.canAfford(c);
     return `<div class="td-cardw" data-help="${esc(`${help} One hero per player: drag onto the map.`)}"><button class="td-card hc ${can ? 'can' : ''} ${hPending === h.id ? 'on' : ''}" data-td="hcard" data-arg="${h.id}" ${mine ? 'disabled' : ''} aria-label="${esc(h.name)}, ${money(c)}"><img class="px" src="${heroPic(h.id)}" alt=""><span>${money(c)}</span></button></div>`;
   }).join('');
 }
-const heroPic = (id: HeroId) => armedIcon(heroDef(id).look, undefined, id === 'chad');
+/** A hero's picture at a level: it wears the costume of that level (a new step at 5, 10, 15 and 20). */
+const heroPic = (id: HeroId, lv = 1) => (id === 'chad' ? armedIcon(heroDef(id).look, undefined, true) : gearIcon(heroDef(id).look, heroTiers(id, lv), undefined) ?? armedIcon(heroDef(id).look));
 /** The panel's frame: name and ✕, the picture with targeting arrows and a stats line, the body, and Sell. */
 function upFrame(o: { title: string; pic: string; picAct?: string; u?: Placed; stat: string; extra?: string; body: string; sell?: string }) {
   const u = o.u, tgt = u ? `<div class="up-tgt"><button data-td="tgt-prev" aria-label="Previous target">◀</button><button class="up-tname" data-td="target" data-help="${esc(TARGET_DESC[u.target])}">${TARGET_NAME[u.target]}</button><button data-td="tgt-next" aria-label="Next target">▶</button></div>` : '';
@@ -535,10 +536,13 @@ function heroPanel(u: Placed) {
       : `<button class="hp-ab ${wait ? 'cd' : 'ready'}" data-td="ability" data-arg="${u.id}:${k}" ${wait || !mine ? 'disabled' : ''} style="--cd:${wait ? Math.round((wait / a.cd) * 100) : 0}%">${ic}<span>${wait ? `${Math.ceil(wait)}s` : 'Ready'}</span></button>`;
     return `<div class="hp-row" data-help="${esc(`${nm}: ${a.desc}`)}">${btn}<div><b>${esc(nm)}</b><span>${esc(a.desc)}</span></div></div>`;
   }).join('');
+  const nxt = heroTrack(u.hero!).find((t) => t.lv > lv);
+  const next = nxt ? `<p class="hp-pass hp-next" data-help="${esc(`Level ${nxt.lv}: ${nxt.text}`)}">${nxt.icon} <b>Level ${nxt.lv}</b> ${esc(nxt.text)}</p>` : '';
+  const route = u.cls === 'plane' && mine ? `<div class="bz"><button class="bz-aim" data-td="route" data-help="Tap to change the route it flies: ${ROUTES.join(', ')}.">✈️ ${ROUTES[u.route ?? 0]} ▸</button></div>` : '';
   const bar = `<span class="hp-bar"><i style="width:${lv >= HERO_MAX ? 100 : Math.min(100, ((xp - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%"></i></span>`;
-  return upFrame({ title: `${d.icon} ${esc(d.name)} <em class="hp-lv">Lv ${lv}</em>`, pic: `<img class="px" src="${heroPic(u.hero!)}" alt="">`, picAct: `data-td="hero-info" data-arg="${u.hero}"`, u: st.rate ? u : undefined,
+  return upFrame({ title: `${d.icon} ${esc(d.name)} <em class="hp-lv">Lv ${lv}</em>`, pic: `<img class="px" src="${heroPic(u.hero!, lv)}" alt="">`, picAct: `data-td="hero-info" data-arg="${u.hero}"`, u: st.rate ? u : undefined,
     stat: `${st.rate ? `⚔ ${fmtDps(dpsOf(st))} · ` : ''}${u.kills} kills${u.hero === 'mercy' ? ` · 👻 ${u.souls ?? 0}` : ''}`, extra: bar,
-    body: `${boostsHtml(u)}${path}${abil}<p class="hp-pass" data-help="${esc(d.passive)}">⭐ ${esc(d.passive)}${lv >= HERO_MAX ? '' : ` <em>Level 20: ${esc(d.lv20)}</em>`}</p>`,
+    body: `${route}${boostsHtml(u)}${path}${abil}${next}<p class="hp-pass" data-help="${esc(d.passive)}">⭐ ${esc(d.passive)}${lv >= HERO_MAX ? '' : ` <em>Level 20: ${esc(d.lv20)}</em>`}</p>`,
     sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'hsell', String(u.id)) : '' });
 }
 /** A selected gadget on the road. */
@@ -856,11 +860,12 @@ function showHeroes(focus?: HeroId) {
   menuKind = 'heroes';
   const back = run.s ? 'resume' : 'main';
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="${back}" aria-label="Back">↩</button><h2>Heroes</h2></div>
-    <p class="sub">One hero per player, placed on a rooftop slot from the Heroes tab in a game. Heroes level 1 → 20 from every kill and wave cleared.</p>
-    <div class="hr-list">${HERO_DEFS.map((h) => `<div class="hr-card ${focus === h.id ? 'focus' : ''} ${run.heroOk(h.id) ? '' : 'locked'}"><div class="hr-top"><img class="px" src="${heroPic(h.id)}" alt=""><div><b>${h.icon} ${esc(h.name)}</b><small>${esc(h.title)}</small>
+    <p class="sub">There is a hero for every kind of soldier. One hero per player, placed from the Heroes tab in a game. Heroes level 1 → 20 from every kill and wave cleared: every level makes them stronger, and levels 5, 10, 15 and 20 are major upgrades with a new look.</p>
+    <div class="hr-list">${HERO_DEFS.map((h) => `<div class="hr-card ${focus === h.id ? 'focus' : ''} ${run.heroOk(h.id) ? '' : 'locked'}"><div class="hr-top"><img class="px" src="${heroPic(h.id, focus === h.id ? 20 : 1)}" alt=""><div><b>${h.icon} ${esc(h.name)}</b><small>${esc(h.title)}</small>
       <span class="hr-tag">${run.heroOk(h.id) ? `✅ Unlocked · $${h.cost}` : `🔒 Account level ${h.level}`}</span></div></div><p>${esc(h.desc)}</p>
       <ul>${h.abilities.map((a) => `<li><em>${a.icon}</em><div><b>${esc(a.name)} <small>Lv ${a.at} · ${a.cd}s</small></b><span>${esc(a.desc)}</span></div></li>`).join('')}
-      <li><em>⭐</em><div><b>Passive</b><span>${esc(h.passive)}</span></div></li><li><em>👑</em><div><b>Level 20</b><span>${esc(h.lv20)}</span></div></li></ul></div>`).join('')}</div>`);
+      <li><em>⭐</em><div><b>Passive</b><span>${esc(h.passive)}</span></div></li><li><em>👑</em><div><b>Level 20</b><span>${esc(h.lv20)}</span></div></li></ul>
+      <details class="hr-track" ${focus === h.id ? 'open' : ''}><summary>Every level, 2 to 20</summary><ol>${heroTrack(h.id).map((t) => `<li class="${t.major ? 'major' : ''}"><em>${t.lv}</em><span>${t.icon} ${esc(t.text)}</span></li>`).join('')}</ol></details></div>`).join('')}</div>`);
   if (focus) window.setTimeout(() => document.querySelector('.hr-card.focus')?.scrollIntoView({ block: 'center' }), 30);
 }
 /** Friends: your code, adding by code, requests, and the friend list (online, in a lobby: Join; you in a lobby: Invite). */

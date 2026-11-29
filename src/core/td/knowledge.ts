@@ -97,7 +97,7 @@ const UNIT_PERKS: Record<string, { gear: Perk[]; training: Perk[]; tactics: Perk
 };
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 /** What a set of mods does, in words. */
-function describe(m: Mods): string {
+export function describe(m: Mods): string {
   const o: string[] = [];
   if (m.dmg) o.push(`+${m.dmg} damage`);
   if (m.dmgMul) o.push(`${pct(m.dmgMul - 1)} more damage`);

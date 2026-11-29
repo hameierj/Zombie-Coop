@@ -139,9 +139,16 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   against a local Postgres (`/usr/lib/postgresql/16`), never by creating rows in the real project.
 - **Heroes** (`src/core/td/heroes.ts`; `placeHero`/`useAbility`/`heroPath`/`heroSoul` in `run.ts`; `tdAbility` and
   `tdHeroTick` in the scene; `heroPanel`/`abilityBar`/`showHeroes` in `td.ts`): one per player, a `Placed` with `hero`
-  set. Levels 1–20 from hero XP (every kill and wave cleared); two abilities with cooldowns on the run clock
-  (`run.s.clock`, wave seconds). Kane (Rally, Airstrike), Chad (interest; Paperwork, Depreciation / Hostile Takeover),
-  Ghost (Mark for Death, Overwatch), Father Mercy (souls; Heaven: Rapture, Sanctuary / Hell: Damnation, Hellfire).
+  set. There is a hero for every kind of soldier (owner 2026-11-29; 20 in `HEROES`), drawn as that soldier.
+  - Levels 1-20 from hero XP (every kill and wave cleared; `heroXpFor` is 24 x (lv-1)^2, slowed from 16). Every
+    level gives something (`heroTrack`): steady growth (`per`), two abilities, and major upgrades at 5, 10, 15 and 20
+    (`majors`, as `Mods`), each of which also moves the hero one step up its costume (`heroTiers`, `fit`).
+  - Two abilities with cooldowns on the run clock (`run.s.clock`, wave seconds). The four originals have their own
+    code in `tdAbility` (Kane: Rally, Airstrike; Chad: interest, Paperwork, Depreciation / Hostile Takeover; Ghost: Mark
+    for Death, Overwatch; Father Mercy: souls, Heaven or Hell). Every other hero's are data (`Ability.fx`: frenzy,
+    rally, nuke, stun, slow, shove, burn, zone, cash, boom, strike), carried out by the `default` branch.
+  - Heroes that never attack (rate 0: Chad, Major Static, The Baroness) skip `tdFire`; hero income is paid with the
+    soldiers' in `waveCleared`. Captain Hawk and Ace McCloud fly like the Helicopter and Plane.
 - **Upgrade outfits** (owner 2026-11-29: every upgrade must change the unit's look, obviously, building up along a path):
   - `OUTFITS` in `art.ts`: per soldier, per path, five patches to its `HeroLook` (shirt colour, hats like cowboy / hard
     hat / mohawk / crown / officer / horned, coats, capes, armour, masks, packs, banners, a glow at tier 5). `outfit()`

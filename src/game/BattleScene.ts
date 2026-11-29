@@ -17,7 +17,7 @@ import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
 import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist , TOWER_SLOT, towerOf, towerSlots , AURA_UNIT, auraUnits } from '../core/td/run.ts';
 import { ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, AURA_MAX, soldierDef, type ZoneDef } from '../core/td/data.ts';
-import { heroDef, abilityName } from '../core/td/heroes.ts';
+import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze } from './mazeart.ts';
 import { gearBody, gearGun, gearVehicle } from './gear.ts';
@@ -635,6 +635,8 @@ export class BattleScene extends Phaser.Scene {
   private heroTags = new Map<number, Phaser.GameObjects.Text>();
   private rally = new Map<string, number>();
   private overwatch = new Map<number, number>();
+  /** A hero attacking faster for a while (its id, until when, and how much). */
+  private frenzy = new Map<number, { until: number; mult: number }>();
   private takeover = 0;
   private depreciate: { id: number; until: number }[] = [];
   /** Can soldier u (with stats st) reach zombie z? Rooftop: the last stretch before the barricade. Watch Tower: the
@@ -738,6 +740,39 @@ export class BattleScene extends Phaser.Scene {
           run.heal(lv >= 20 ? 13 : 3);
         }
         break;
+      default: {   // every other hero: its abilities are described by `fx` in its definition
+        const fx = heroDef(u.hero!).abilities[k].fx;
+        if (!fx) break;
+        const inRange = alive.filter((z) => this.inReach(u, st, z) && this.hittable(z)), col = 0xffe080;
+        const lead = [...inRange].sort((p, q) => q.p - p.p)[0] ?? [...alive].sort((p, q) => q.p - p.p)[0];
+        const immune = (z: Zombie) => !!(z.kind && ztype(z.kind).immune);
+        switch (fx.type) {
+          case 'frenzy': this.frenzy.set(u.id, { until: now + fx.dur, mult: fx.mult }); break;
+          case 'rally': this.rally.set(u.owner, now + fx.dur); break;
+          case 'boom': this.takeover = Math.max(this.takeover, now + fx.dur); break;
+          case 'cash': { const pay = Math.round(fx.amt + fx.per * lv); run.gain(pay); this.floatText(`+$${pay}`, hx, hy - 30 * px, true); break; }
+          case 'stun': for (const z of inRange) { if (immune(z)) continue; z.stun = Math.max(z.stun ?? 0, z.boss ? fx.dur * 0.25 : fx.dur); const [x, y] = this.zScreen(z); this.burst(x, y - 8 * px, 0xc8d8ff, 4); } break;
+          case 'slow': for (const z of inRange) { if (this.noSlow(z) || z.bossKind === 'titan') continue; z.slow = Math.max(z.slow, z.boss ? fx.amt * 0.5 : fx.amt); z.slowT = Math.max(z.slowT ?? 0, fx.dur); const [x, y] = this.zScreen(z); this.light(x, y - 8 * px, 14, 0x9fe4ff, 0.6, 0.3); } break;
+          case 'burn': { const bd = fx.dps + fx.per * lv; for (const z of inRange) { if (immune(z)) continue; z.burn = Math.max(z.burn, 5); if (bd >= (z.burnDps ?? 0)) { z.burnDps = bd; z.burnBy = u.id; } const [x, y] = this.zombieCenter(z); this.part('fire', x, y, { vy: -30 * px, life: 0.5, s0: (5 * px) / 48, s1: (12 * px) / 48 }); } break; }
+          case 'nuke': { const dmg = fx.dmg + fx.per * lv; inRange.forEach((z, i) => { const [x, y] = this.zScreen(z); if (i < 10) this.time.delayedCall(i * 50, () => { this.explode(x, y, 0.7); }); this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, u.id, true, 'pct'); if (fx.stun && !immune(z) && !z.boss) z.stun = Math.max(z.stun ?? 0, fx.stun); }); if (inRange.length) { sfx.boom(); this.shake(160, 0.006); } break; }
+          case 'shove': { const dmg = fx.dmg + fx.per * lv; for (const z of inRange) { this.tdHit(z, dmg, null, false, u.id, true, 'pct'); if (!z.boss && !z.big && !immune(z)) z.p = Math.max(0, z.p - 0.07 * this.pU(z.path ?? 0)); const [x, y] = this.zScreen(z); this.rings.push({ x, y, t: 0, life: 0.3, r: 16 * px }); } this.shake(140, 0.005); break; }
+          case 'zone': {
+            if (!lead) break;
+            const def: ZoneDef = { kind: fx.kind, name: fx.name, every: 0, dur: fx.dur, r: fx.r, dps: fx.dps !== undefined ? fx.dps + fx.per * lv : undefined, dmg: fx.dmg !== undefined ? fx.dmg + fx.per * lv : undefined, uses: fx.kind === 'mine' ? 1 : undefined, slow: fx.kind === 'gas' ? 0.3 : undefined };
+            for (let i = 0; i < (fx.n ?? 1); i++) this.tdDrop(u.id, def, { path: lead.path ?? 0, p: Math.max(0.02, Math.min(0.98, lead.p + (fx.n ? (i - (fx.n - 1) / 2) * 0.03 * this.pU(lead.path ?? 0) : 0))), l: 0 });
+            break;
+          }
+          case 'strike': {
+            let road = 0; if (this.mz) { const cnt = this.mz.m.roads.map((_, i) => alive.filter((z) => (z.path ?? 0) === i).length); road = cnt.indexOf(Math.max(...cnt)); }
+            const dmg = fx.dmg + fx.per * lv;
+            for (let i = 0; i < 9; i++) this.time.delayedCall(i * 90, () => { const [x, y] = this.toScreen(0.08 + i * 0.11, 0, road); this.explode(x, y, 1.2); if (i % 3 === 0) this.shake(120, 0.006); });
+            sfx.boom();
+            for (const z of alive) if ((z.path ?? 0) === road) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, u.id, true, 'blast');
+            break;
+          }
+        }
+        this.light(hx, hy - 10 * px, 70, col, 0.8, 0.5);
+      }
     }
   }
   /** Road position under a tap (p along the road, l across it), or null when the tap is on the rooftop. */
@@ -963,7 +998,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const st = run.stats(u);
     if (st.range < 0.95) { const r = st.range * RANGE_UNITS * m.k, [rx, ry] = this.mzScreen(...this.unitXY(u)); g.fillStyle(0xffd34d, 0.08).fillCircle(rx, ry, r); g.lineStyle(px, 0xffd34d, 0.6).strokeCircle(rx, ry, r); }
-    if (!u.hero && u.cls === 'plane') { g.lineStyle(1.2 * px, 0x8ad0ff, 0.7); for (let i = 0; i < 64; i += 2) { const [x0, y0] = this.mzScreen(...this.routePoint(u.route ?? 0, (i / 64) * 6.283, x, y)), [x1, y1] = this.mzScreen(...this.routePoint(u.route ?? 0, ((i + 1) / 64) * 6.283, x, y)); g.lineBetween(x0, y0, x1, y1); } }
+    if (u.cls === 'plane') { g.lineStyle(1.2 * px, 0x8ad0ff, 0.7); for (let i = 0; i < 64; i += 2) { const [x0, y0] = this.mzScreen(...this.routePoint(u.route ?? 0, (i / 64) * 6.283, x, y)), [x1, y1] = this.mzScreen(...this.routePoint(u.route ?? 0, ((i + 1) / 64) * 6.283, x, y)); g.lineBetween(x0, y0, x1, y1); } }
     const own = run.ownStats(u);
     if (own.aura) { const ar = auraUnits(own); g.lineStyle(px * 0.8, 0xb77bff, 0.7).strokeCircle(cx, cy, ar * m.k); this.buffMarks(g, x, y, ar, u.id); }
     g.lineStyle(px, 0xffd34d, 0.95).strokeEllipse(cx, cy + 12 * m.k, 34 * m.k, 12 * m.k);
@@ -1181,10 +1216,14 @@ export class BattleScene extends Phaser.Scene {
       const now = run.s?.clock ?? 0;
       if (!u.hero && (this.rally.get(u.owner) ?? 0) > now) st = { ...st, rate: st.rate * 1.5 };
       if (u.hero === 'ghost' && (this.overwatch.get(u.id) ?? 0) > now) st = { ...st, rate: st.rate * 3, execute: 1 };
+      const fz = u.hero ? this.frenzy.get(u.id) : undefined;
+      if (fz && fz.until > now) st = { ...st, rate: st.rate * fz.mult };
+      // a hero wears the costume of its level (a new step at 5, 10, 15 and 20); a soldier the one its upgrades give
+      const looks = u.hero ? heroTiers(u.hero, run.heroLevel(u)) : u.tiers;
       if (st.spin) { if ((s.idle ?? 9) > 1) s.spinUp = Math.max(0, (s.spinUp ?? 0) - dt * 0.5); st = { ...st, rate: st.rate * (1 + st.spin * (s.spinUp ?? 0)) }; }
       let [fx, fy] = this.slotFeet(u.slot);
-      const fl = u.hero ? undefined : FLYERS[u.cls];
-      if (fl) { this.tdFly(u, st, s, fl, fx, fy, dt, sc); continue; }
+      const fl = FLYERS[u.cls];
+      if (fl) { this.tdFly(u, st, s, fl, fx, fy, dt, sc, looks); continue; }
       const bob = Math.floor(this.time.now / 450 + u.slot) % 2;
       if (s.hop !== undefined) { fy -= Math.sin((1 - s.hop / 0.24) * Math.PI) * 4 * px; s.hop -= dt; if (s.hop <= 0) s.hop = undefined; }
       // it faces whatever it last shot at; the recoil rocks it back on its heels and squashes it a touch
@@ -1198,18 +1237,18 @@ export class BattleScene extends Phaser.Scene {
       let swing = 0;
       if (s.swing) { s.swing.t += dt; const f = Math.min(1, s.swing.t / s.swing.dur), e = 1 - (1 - f) ** 3; swing = face * (s.swing.from + (s.swing.to - s.swing.from) * e); if (f >= 1 && s.swing.t > s.swing.dur + 0.08) s.swing = undefined; }
       if (s.dash) { s.dash = Math.max(0, s.dash - dt * 4.5); const d = Math.sin(s.dash * Math.PI) * 9 * px * fit * (s.dashK ?? 1); fx += Math.cos(s.aim) * d; fy += Math.sin(s.aim) * d * 0.7; }
-      s.body.setTexture(u.hero ? `hero-${u.cls}-${bob}` : this.gearTex(u.cls, u.tiers, bob)).setPosition(fx, fy).setDepth(fy)
+      s.body.setTexture(this.gearTex(u.cls, looks, bob)).setPosition(fx, fy).setDepth(fy)
         .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
       s.recoil = s.recoil > 0 ? Math.max(0, s.recoil - dt * 22) : Math.min(0, s.recoil + dt * 22);   // (a melee lunge is a negative kick)
       const gx = fx + (face * (HERO_GRIP.x - HERO_W / 2) * px - Math.cos(s.aim) * s.recoil * px) * fit;
       const gy = fy - ((HERO_H - HERO_GRIP.y) * px + bob * px + Math.sin(s.aim) * s.recoil * px) * fit;
       let gk = st.evo === undefined ? `gun-${u.cls}` : `gun-${u.cls}-u${st.evo}`;
-      const gg = u.hero ? null : gearGun(u.cls, u.tiers, st.evo);   // the gun with its upgrade parts
+      const gg = gearGun(u.cls, looks, st.evo);   // the gun with its upgrade parts
       if (gg) { if (!this.textures.exists(gg.key)) this.textures.addCanvas(gg.key, gg.canvas); gk = gg.key; }
       if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
       s.gun.setVisible(u.hero !== 'chad').setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(fy + 1).setScale(sc);
       if (u.hero) this.heroTag(u, fx, fy - HERO_H * px * fit - 2 * px);
-      else if (u.cls === 'zoo' || u.cls === 'drone') this.tdPets(u, st, fx, fy, dt);
+      if (u.cls === 'zoo' || u.cls === 'drone') this.tdPets(u, st, fx, fy, dt, looks);
       s.flash.setScale(sc * (s.flashK ?? 1)).setRotation(s.aim);
       s.flashT -= dt;
       s.flash.setVisible(s.flashT > 0);
@@ -1222,7 +1261,7 @@ export class BattleScene extends Phaser.Scene {
   private flyers = new Map<number, { x: number; y: number; a: number; hd: number }>();
   /** Where a unit fights from, in map units: its spot, or (flying units) where it is in the air right now. */
   private unitXY(u: Placed): [number, number] {
-    const f = !u.hero && FLYERS[u.cls] ? this.flyers.get(u.id) : undefined;
+    const f = FLYERS[u.cls] ? this.flyers.get(u.id) : undefined;
     return f ? [f.x, f.y] : slotSpot(u.slot);
   }
   /** Where a plane is on its route at angle `a`, in map units. Routes: 0 circles its base, 1 circles the whole map,
@@ -1237,7 +1276,7 @@ export class BattleScene extends Phaser.Scene {
   /** A helicopter or plane. What's placed (and tapped) is its base: a helipad or a hangar. The aircraft itself goes
    * anywhere on the map: the helicopter chases the zombie its targeting picks and comes home when there's nothing
    * to shoot; the plane flies its route. Each fights whatever is within its own range of where it is. */
-  private tdFly(u: Placed, st: Stats, s: Shooter, fl: { orbit: number; speed: number }, padX: number, padY: number, dt: number, sc: number) {
+  private tdFly(u: Placed, st: Stats, s: Shooter, fl: { orbit: number; speed: number }, padX: number, padY: number, dt: number, sc: number, looks: readonly number[]) {
     const px = this.px, fit = this.crowd;
     // the base on the ground
     s.body.setTexture(`base-${u.cls}`).setOrigin(0.5, 1).setPosition(padX, padY).setDepth(padY).setRotation(0).setFlipX(false).setFlipY(false).setScale(sc);
@@ -1246,7 +1285,7 @@ export class BattleScene extends Phaser.Scene {
       const [bx, by] = slotSpot(u.slot);
       let f = this.flyers.get(u.id);
       if (!f) { f = { x: bx, y: by, a: Math.random() * 6.283, hd: 0 }; this.flyers.set(u.id, f); }
-      const [ox, oy] = this.mzScreen(f.x, f.y), fast = u.cls === 'plane' && u.tiers[0] >= 3 ? 1.6 : 1;
+      const [ox, oy] = this.mzScreen(f.x, f.y), fast = u.cls === 'plane' && looks[0] >= 3 ? 1.6 : 1;
       let wx = bx, wy = by, step = fl.speed * fast * dt;
       if (u.cls === 'plane') {
         const route = u.route ?? 0, len = route === 0 ? 1350 : route === 1 ? 4200 : 5200;   // rough length of one lap, to keep the same air speed on every route
@@ -1271,7 +1310,8 @@ export class BattleScene extends Phaser.Scene {
       hd = f.hd;
     }
     const alt = 24 * px * fit, bob = Math.sin(this.time.now / 300 + u.id) * 1.5 * px, ay = gy - alt + bob;
-    const v = gearVehicle(u.cls, u.tiers, Math.floor(this.time.now / 50) % 2);
+    const v = gearVehicle(u.cls, looks, Math.floor(this.time.now / 50) % 2);
+    if (u.hero) this.heroTag(u, gx, ay - 14 * px * fit);
     if (!this.textures.exists(v.key)) this.textures.addCanvas(v.key, v.canvas);
     if (!s.shade) s.shade = this.add.image(0, 0, v.key).setTintFill(0x000000).setAlpha(0.26).setDepth(4);
     if (!s.craft) s.craft = this.add.image(0, 0, v.key).setDepth(8640);
@@ -1292,17 +1332,17 @@ export class BattleScene extends Phaser.Scene {
   private pets = new Map<number, Pet[]>();
   /** Which companions a unit has: a drone (two from tier 4), or one animal per path it has upgraded (a bird to start
    * with), growing with the tier, plus a second of its best kind from tier 4. */
-  private petList(u: Placed): { kind: string; k: number; air: boolean }[] {
-    const top = Math.max(u.tiers[0], u.tiers[1], u.tiers[2]);
+  private petList(u: Placed, tiers: readonly number[]): { kind: string; k: number; air: boolean }[] {
+    const top = Math.max(tiers[0], tiers[1], tiers[2]);
     if (u.cls === 'drone') return Array.from({ length: top >= 4 ? 2 : 1 }, () => ({ kind: 'drone-bot', k: 1.5 + 0.1 * top, air: true }));
-    const kinds = ['pet-bird', 'pet-ape', 'pet-cat'], out = kinds.map((kind, p) => ({ kind, k: 1 + 0.22 * u.tiers[p], air: p === 0, t: u.tiers[p] })).filter((x) => x.t > 0);
+    const kinds = ['pet-bird', 'pet-ape', 'pet-cat'], out = kinds.map((kind, p) => ({ kind, k: 1 + 0.22 * tiers[p], air: p === 0, t: tiers[p] })).filter((x) => x.t > 0);
     if (!out.length) return [{ kind: 'pet-bird', k: 1, air: true }];
     if (top >= 4) out.push({ ...out.reduce((a, b) => (b.t > a.t ? b : a)) });
     return out;
   }
   /** Keep a unit's companions alive: they mill about near their owner until one is sent at a zombie, then come back. */
-  private tdPets(u: Placed, st: Stats, fx: number, fy: number, dt: number) {
-    const px = this.px, fit = this.crowd, want = this.petList(u);
+  private tdPets(u: Placed, st: Stats, fx: number, fy: number, dt: number, tiers: readonly number[]) {
+    const px = this.px, fit = this.crowd, want = this.petList(u, tiers);
     let arr = this.pets.get(u.id);
     if (!arr || arr.length !== want.length || arr.some((p, i) => p.kind !== want[i].kind)) {
       for (const p of arr ?? []) p.img.destroy();
@@ -1361,7 +1401,8 @@ export class BattleScene extends Phaser.Scene {
     }
   }
   private tdFire(u: Placed, st: Stats, s: Shooter, dt: number) {
-    if (!u.hero && soldierDef(u.cls).passive) { this.tdField(u, st, s, dt); return; }
+    // units and heroes that never attack: what they do reaches everything in their range instead
+    if (st.rate <= 0 || (!u.hero && soldierDef(u.cls).passive)) { if (!u.hero || u.cls === 'banker' || u.cls === 'comms') this.tdField(u, st, s, dt); return; }
     // drawn shots per soldier are capped; each then carries the damage of several real shots
     const n = run.s?.soldiers.length ?? 1;
     const drawn0 = Math.min(st.rate, 12, Math.max(2, 360 / n)), per = st.rate / drawn0;   // a full roof draws fewer, heavier shots
@@ -2018,7 +2059,7 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'zoo': {   // the keeper's animals go for the zombies (a thrown one only if it has none out)
         if (TD && this.petStrike(s, hits, fx)) break;
-        const u = run.s?.soldiers.find((x) => this.shooters.get(`td-${x.id}`) === s), tr = u?.tiers ?? [0, 0, 0], top = Math.max(tr[0], tr[1], tr[2]);
+        const u = run.s?.soldiers.find((x) => this.shooters.get(`td-${x.id}`) === s), tr = u ? (u.hero ? heroTiers(u.hero, run.heroLevel(u)) : u.tiers) : [0, 0, 0], top = Math.max(tr[0], tr[1], tr[2]);
         const kind = top === 0 || tr[0] === top ? 'bird' : tr[1] === top ? 'ape' : 'cat', k = this.S * this.crowd * (0.9 + 0.2 * top) * (fx?.big ? 1.5 : 1);
         for (const z of hits.slice(0, 4)) {
           const [x, y] = this.zombieCenter(z), a = this.take(`pet-${kind}`).setPosition(s.body.x, s.body.y - 10 * px * this.crowd).setScale(x < s.body.x ? -k : k, k).setDepth(8630).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);
