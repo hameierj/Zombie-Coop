@@ -6,6 +6,7 @@ import type { ClassId } from '../model.ts';
 import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId , GADGETS, gadgetDef, WIRE_USES, SANDBAG_LEAKS, type GadgetId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
+import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
 import { SELL_BACK } from './data.ts';
 
@@ -31,7 +32,9 @@ export const TARGETING: Targeting[] = ['first', 'last', 'strong', 'close', 'all-
 /** Player colours, by section. */
 export const PLAYER_COLORS = ['#4fd27a', '#5ab4ff', '#ffb43c', '#ff6bd5'];
 
-export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; spent: number; target: Targeting; kills: number; owner: string }
+export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; spent: number; target: Targeting; kills: number; owner: string;
+  /** Heroes: which one, hero XP, Father Mercy's path and souls, and when each ability is ready again (run clock, s). */
+  hero?: HeroId; hxp?: number; path?: HeroPath; souls?: number; ready?: [number, number] }
 /** A gadget on the street at road position p (0 = where zombies come in, 1 = the barricade) and lane l (−1…1). */
 export interface Gadget { id: number; kind: GadgetId; p: number; l: number; owner: string; spent: number;
   /** Barbed wire: zombies left before it breaks. Sandbags: leaks left this wave. */
@@ -54,6 +57,8 @@ export interface RunSave {
   /** Co-op: the room code. */
   room?: string;
   gadgets?: Gadget[];
+  /** Seconds of wave time so far (hero cooldowns run on it). */
+  clock?: number;
 }
 interface RunSaveV1 { v: 1; cash: number; kills: number; soldiers: Omit<Placed, 'owner'>[] }
 export interface Profile {
@@ -151,7 +156,7 @@ export class Run {
    * soldier you have on the roof (4 Riflemen and 1 Shotgunner: half each), so short-range soldiers level up too. */
   private shareXp(kills = 1) {
     if (this.mode.sandbox || !this.s || kills <= 0) return;
-    const kinds = [...new Set(this.s.soldiers.filter((u) => u.owner === this.me).map((u) => u.cls))];
+    const kinds = [...new Set(this.s.soldiers.filter((u) => u.owner === this.me && !u.hero).map((u) => u.cls))];
     if (!kinds.length) return;
     const sxp = (this.profile.sxp ??= {}), each = (kills * (1 + Math.floor(this.s.wave / 10))) / kinds.length;
     for (const c of kinds) sxp[c] = (sxp[c] ?? 0) + each;
@@ -218,6 +223,7 @@ export class Run {
     const u = this.s.soldiers.find((x) => x.id === soldierId);
     if (u) { u.kills++; const p = this.player(u.owner); if (p) p.kills++; }
     this.shareXp();
+    for (const h of this.s.soldiers) if (h.hero) this.heroXp(h, heroKillXp(this.s.wave));
   }
   /** Wave n is over (everything in it dead or through): the clear bonus, then the next wave is up. */
   waveCleared(n: number) {
@@ -229,6 +235,10 @@ export class Run {
     if (regen && s.lives < (s.maxLives ?? s.lives)) s.lives = Math.min(s.maxLives ?? s.lives, s.lives + regen);
     s.wave = n + 1;
     for (const g of s.gadgets ?? []) if (g.kind === 'sandbag') g.uses = SANDBAG_LEAKS;
+    for (const h of s.soldiers) if (h.hero) {
+      this.heroXp(h, heroWaveXp(n));
+      if (h.hero === 'chad') { const p = this.player(h.owner), lv = this.heroLevel(h); if (p && !this.mode.noIncome) { const pay = Math.floor(Math.min(150 + 60 * lv, p.cash * (0.03 + 0.002 * lv))); if (pay > 0) { p.cash += pay; this.emit('interest', { id: h.id, pay }); } } }
+    }
     this.record();
     const final = n === this.diff.waves && !s.won;
     if (final) {
@@ -284,7 +294,7 @@ export class Run {
   upgrade(id: number, p: number, by = this.me) {
     if (this.mirror) { this.forward?.('upgrade', { id, p }); return true; }
     const u = this.soldier(id);
-    if (!u || !this.s || this.s.over || u.owner !== by || !canUpgrade(u.tiers, p).ok || (by === this.me && !this.tierOpen(u.cls, p, u.tiers[p]))) return false;
+    if (!u || u.hero || !this.s || this.s.over || u.owner !== by || !canUpgrade(u.tiers, p).ok || (by === this.me && !this.tierOpen(u.cls, p, u.tiers[p]))) return false;
     const c = this.upgradeCost(u, p);
     if (!this.pay(c, by)) return false;
     u.tiers = [...u.tiers] as Tiers; u.tiers[p]++; u.spent += c;
@@ -341,19 +351,79 @@ export class Run {
     if (this.mirror) { this.forward?.('target', { id, t }); return; }
     const u = this.soldier(id); if (u && u.owner === by && TARGETING.includes(t)) { u.target = t; this.save(); this.emit('change'); }
   }
+  /** A soldier's or hero's own stats (before neighbours' auras). */
+  ownStats(u: Placed) { return u.hero ? heroStats(u.hero, this.heroLevel(u), u.path) : baseStats(u.cls, u.tiers); }
+
+  // ---------- heroes ----------
+  heroLevel(u: Placed) { return heroLevelOf(u.hxp ?? 0); }
+  /** This player's hero on the roof, if any. */
+  myHero(by = this.me) { return this.s?.soldiers.find((u) => u.hero && u.owner === by); }
+  heroOk(id: HeroId) { return heroDef(id).level <= this.level; }
+  heroCost(id: HeroId) { return price(heroDef(id).cost, this.diff); }
+  placeHero(id: HeroId, slot: number, by = this.me) {
+    if (this.mirror) { this.forward?.('hero', { id, slot }); return null; }
+    const s = this.s, d = HEROES.find((h) => h.id === id);
+    if (!s || s.over || !d || (by === this.me && !this.heroOk(id)) || this.myHero(by) || slot < 0 || slot >= SLOTS || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
+    const c = this.heroCost(id);
+    if (!this.pay(c, by)) return null;
+    const u: Placed = { id: s.nextId++, cls: d.look, slot, tiers: [0, 0, 0], spent: c, target: 'first', kills: 0, owner: by, hero: id, hxp: 0, souls: 0, ready: [0, 0] };
+    s.soldiers.push(u);
+    this.statsCache.clear();
+    this.save();
+    this.emit('place', u); this.emit('change');
+    return u;
+  }
+  private heroXp(u: Placed, n: number) {
+    const was = this.heroLevel(u);
+    u.hxp = (u.hxp ?? 0) + n;
+    const now = this.heroLevel(u);
+    if (now > was) { this.statsCache.clear(); this.emit('hero-level', { id: u.id, lv: now }); this.emit('change'); }
+  }
+  /** Father Mercy picks Heaven or Hell (once, from level 3). */
+  heroPath(id: number, path: HeroPath, by = this.me) {
+    if (this.mirror) { this.forward?.('hpath', { id, path }); return; }
+    const u = this.soldier(id);
+    if (!u || u.hero !== 'mercy' || u.owner !== by || u.path || this.heroLevel(u) < 3) return;
+    u.path = path; this.statsCache.clear(); this.save(); this.emit('change');
+  }
+  /** Seconds until ability k is ready (0 = ready). */
+  abilityWait(u: Placed, k: 0 | 1) { return Math.max(0, (u.ready?.[k] ?? 0) - (this.s?.clock ?? 0)); }
+  /** Use ability k: checks the level and cooldown, then the scene carries it out (on 'ability'). */
+  useAbility(id: number, k: 0 | 1, by = this.me) {
+    if (this.mirror) { this.forward?.('ability', { id, k }); return true; }
+    const u = this.soldier(id), s = this.s;
+    if (!s || s.over || !u?.hero || u.owner !== by || !abilityOpen(u.hero, this.heroLevel(u), k, u.path) || this.abilityWait(u, k) > 0) return false;
+    (u.ready ??= [0, 0])[k] = (s.clock ?? 0) + heroDef(u.hero).abilities[k].cd;
+    this.emit('ability', { u, k }); this.emit('change');
+    return true;
+  }
+  /** A zombie died near Father Mercy: a soul. Heaven turns every SOULS_PER into a life. */
+  heroSoul(u: Placed) {
+    const s = this.s; if (!s) return;
+    u.souls = (u.souls ?? 0) + 1;
+    if (u.souls % SOULS_PER === 0) {
+      if (u.path === 'heaven' && s.lives < (s.maxLives ?? s.lives)) { s.lives++; this.emit('lives', -1); }
+      if (u.path === 'hell') this.statsCache.clear();
+      this.emit('change');
+    }
+  }
+  /** Lives back (Father Mercy's Sanctuary), up to the starting lives. */
+  heal(n: number) { const s = this.s; if (!s) return; s.lives = Math.min(s.maxLives ?? s.lives, s.lives + n); this.emit('lives', -n); this.emit('change'); }
+  get heroMax() { return HERO_MAX; }
   /** A soldier's stats with its neighbours' auras and the front column's reach. */
   stats(u: Placed): Stats {
     let st = this.statsCache.get(u.id);
     if (st) return st;
-    const near = (this.s?.soldiers ?? []).filter((o) => o.id !== u.id).map((o) => ({ stats: baseStats(o.cls, o.tiers), dist: slotDist(o.slot, u.slot) }));
-    const own = baseStats(u.cls, u.tiers);
+    const near = (this.s?.soldiers ?? []).filter((o) => o.id !== u.id).map((o) => ({ stats: this.ownStats(o), dist: slotDist(o.slot, u.slot) }));
+    const own = this.ownStats(u);
     st = withAuras(own.aura ? { ...own } : own, own.aura ? [...near, { stats: own, dist: 0 }] : near, u.cls);
     if (u.slot % COLS === COLS - 1) st = { ...st, range: Math.min(u.cls === 'sniper' ? 1 : 0.95, st.range + FRONT_RANGE) };
     const k = this.know, c = u.cls;
-    if (k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c]) {
+    if (!u.hero && (k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c])) {
       st = { ...st, dmg: (st.dmg + (k.dmg[c] ?? 0)) * (k.dmgMul[c] ?? 1), rate: st.rate * (k.rate[c] ?? 1), range: Math.min(c === 'sniper' ? 1 : 0.95, st.range + (k.range[c] ?? 0)), crit: Math.min(0.9, st.crit + (k.crit[c] ?? 0)),
         targets: st.targets + (k.targets[c] ?? 0), splash: st.splash * (k.splash[c] ?? 1), burn: st.burn * (k.burn[c] ?? 1), bossDmg: st.bossDmg * (k.bossDmg[c] ?? 1) };
     }
+    if (u.hero === 'mercy' && u.path === 'hell' && u.souls) st = { ...st, dmg: st.dmg * (1 + Math.min(0.4, Math.floor(u.souls / SOULS_PER) * 0.02)) };
     this.statsCache.set(u.id, st);
     return st;
   }
