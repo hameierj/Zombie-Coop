@@ -16,7 +16,7 @@ import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
 import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed } from '../core/td/run.ts';
-import { ZTYPES, ztype } from '../core/td/data.ts';
+import { ZTYPES, ztype , gadgetDef } from '../core/td/data.ts';
 import { spawnStats, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
 /** Every zombie gets an id, so co-op guests can match the host's snapshots to the zombies they draw. */
@@ -85,7 +85,7 @@ interface Zombie {
   pay?: number; leak?: number;
   // tower defense: set health (hpMax; `hp` stays a 0–1 fraction), cash and lives, armour, who hit it last, status effects
   zid?: number;
-  hpMax?: number; slowT?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
+  hpMax?: number; slowT?: number; litT?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
@@ -461,7 +461,86 @@ export class BattleScene extends Phaser.Scene {
     run.on((evt, data) => {
       if (evt === 'upgrade') { const u = run.soldier((data as { id: number }).id); if (u) { const [x, y] = this.slotFeet(u.slot); this.light(x, y - 8 * this.px, 40, 0xffe080, 0.8, 0.3); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; this.part('spark', x, y - 8 * this.px, { vx: Math.cos(a) * 50 * this.px, vy: Math.sin(a) * 40 * this.px, life: 0.5, s0: 0.45, s1: 0.1, damp: 2 }); } } }
     });
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => game.emit('td-slot', this.slotAt(p.x, p.y)));
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      const road = this.roadAt(p.x, p.y);
+      if (road) game.emit('td-road', road); else game.emit('td-slot', this.slotAt(p.x, p.y));
+    });
+  }
+  /** Road position under a tap (p along the road, l across it), or null when the tap is on the rooftop. */
+  roadAt(x: number, y: number): { p: number; l: number } | null {
+    const { spawnX, stopX, laneTop, laneBot, roadTop, roadBot } = this.lay, ax = x / this.px, ay = y / this.px;
+    if (ax < stopX - 4 || ay < roadTop || ay > roadBot) return null;
+    return { p: Math.max(0, Math.min(1, (ax - spawnX) / (stopX - spawnX))), l: Math.max(-1, Math.min(1, ((ay - laneTop) / (laneBot - laneTop)) * 2 - 1)) };
+  }
+  /** Screen spot of a road position (for the UI). */
+  roadXY(p: number, l: number) { return this.toScreen(p, l); }
+  // ---------- street gadgets ----------
+  private gadgetG?: Phaser.GameObjects.Graphics;
+  private gadgetIcons = new Map<number, Phaser.GameObjects.Text>();
+  private wireHit = new Map<number, Set<Zombie>>();
+  /** Selected gadget (the UI highlights it). */
+  tdGsel = -1;
+  private tdGadgets(dt: number) {
+    const gs = run.gadgets, px = this.px;
+    if (!this.gadgetG) this.gadgetG = this.add.graphics().setDepth(2);
+    const g = this.gadgetG; g.clear();
+    // icons: one per gadget
+    for (const [id, t] of this.gadgetIcons) if (!gs.some((x) => x.id === id)) { t.destroy(); this.gadgetIcons.delete(id); this.wireHit.delete(id); }
+    const wave = this.phase === 'wave' && !run.mirror, n = run.s?.wave ?? 1;
+    for (const gd of gs) {
+      const d = gadgetDef(gd.kind), [cx, cy] = this.toScreen(gd.p, gd.l);
+      const [ex] = this.toScreen(gd.p + d.rp, gd.l), rx = Math.abs(ex - cx), ry = ((this.lay.laneBot - this.lay.laneTop) / 2) * d.rl * px;
+      const sel = gd.id === this.tdGsel;
+      // the zone
+      if (gd.kind === 'wire') {
+        g.lineStyle(1.4 * px, 0x9aa0a8, 0.95);
+        for (let k = -1; k <= 1; k += 2) { g.beginPath(); const steps = 10; for (let i = 0; i <= steps; i++) { const yy = cy - ry + (2 * ry * i) / steps, xx = cx + k * rx * 0.45 + (i % 2 ? rx * 0.35 : -rx * 0.35); if (i) g.lineTo(xx, yy); else g.moveTo(xx, yy); } g.strokePath(); }
+        g.fillStyle(0x6a4a2a, 1); for (const yy of [cy - ry, cy + ry]) g.fillRect(cx - 1.5 * px, yy - 3 * px, 3 * px, 6 * px);
+      } else if (gd.kind === 'oil') {
+        g.fillStyle(0x0b0d10, 0.82); g.fillEllipse(cx, cy, rx * 2, ry * 2);
+        g.fillStyle(0x3a3060, 0.35); g.fillEllipse(cx - rx * 0.2, cy - ry * 0.25, rx * 0.9, ry * 0.5);
+        if ((gd.fire ?? 0) > 0) { g.fillStyle(0xff6a1a, 0.35 + Math.random() * 0.15); g.fillEllipse(cx, cy, rx * 2.1, ry * 2.1); if (Math.random() < dt * 40) this.part('fire', cx + (Math.random() - 0.5) * rx * 2, cy + (Math.random() - 0.5) * ry * 2, { vy: -30 * px, life: 0.5, s0: (5 * px) / 56, s1: (2 * px) / 56, a: 0.9 }); }
+      } else if (gd.kind === 'mine') {
+        g.fillStyle(0x3a4a2a, 1); g.fillCircle(cx, cy, 4 * px); g.lineStyle(px, 0x1a2010, 1); g.strokeCircle(cx, cy, 4 * px);
+        g.fillStyle(Math.floor(this.time.now / 400) % 2 ? 0xff3030 : 0x601010, 1); g.fillCircle(cx, cy, 1.2 * px);
+      } else if (gd.kind === 'light') {
+        g.fillStyle(0xfff2b0, 0.2 + 0.04 * Math.sin(this.time.now / 300)); g.fillEllipse(cx, cy, rx * 2, ry * 2);
+        g.fillStyle(0x30343c, 1); g.fillRect(cx - 1.5 * px, cy - 2 * px, 3 * px, 9 * px); g.fillStyle(0xfff6c8, 1); g.fillCircle(cx, cy - 3 * px, 2.6 * px);
+      } else if (gd.kind === 'sandbag') {
+        const left = gd.uses ?? 0;
+        for (let i = 0; i < 9; i++) { const yy = this.lay.laneTop * px + ((this.lay.laneBot - this.lay.laneTop) * px * (i + 0.5)) / 9; g.fillStyle(i < Math.ceil((left / 5) * 9) ? 0xb89a62 : 0x5a4a32, 1); g.fillRoundedRect(cx - 4 * px, yy - 3 * px, 8 * px, 6 * px, 2 * px); }
+      }
+      if (sel) { g.lineStyle(1.5 * px, 0xffd34d, 1); g.strokeEllipse(cx, cy, Math.max(rx * 2, 14 * px), Math.max(ry * 2, 14 * px)); }
+      if (!this.gadgetIcons.has(gd.id) && gd.kind !== 'mine' && gd.kind !== 'sandbag') this.gadgetIcons.set(gd.id, this.add.text(cx, cy - ry - 6 * px, d.icon, { fontSize: `${Math.round(9 * px)}px` }).setOrigin(0.5).setDepth(3).setAlpha(0.85));
+      this.gadgetIcons.get(gd.id)?.setPosition(cx, cy - ry - 6 * px);
+      // oil burns down, then cools before it can catch again
+      if (gd.kind === 'oil' && gd.fire) { const was = gd.fire; gd.fire = gd.fire > 0 ? Math.max(0, gd.fire - dt) : Math.min(0, gd.fire + dt); if (was > 0 && gd.fire === 0) gd.fire = -8; }
+      if (!wave) continue;
+      // effects (the host / solo game only)
+      const inside = this.zombies.filter((z) => z.alive && z.p < 1 && (((z.p - gd.p) / d.rp) ** 2 + ((z.l - gd.l) / d.rl) ** 2) <= 1);
+      if (gd.kind === 'wire') {
+        const seen = this.wireHit.get(gd.id) ?? new Set<Zombie>(); this.wireHit.set(gd.id, seen);
+        for (const z of inside) {
+          if (z.bossKind !== 'titan') { z.slow = Math.max(z.slow, z.boss ? 0.2 : 0.4); z.slowT = Math.max(z.slowT ?? 0, 0.25); }
+          this.tdHit(z, (2 + n * 0.5) * dt, null, false);
+          if (!seen.has(z)) { seen.add(z); gd.uses = (gd.uses ?? 1) - (z.boss ? 5 : 1); }
+        }
+        if ((gd.uses ?? 0) <= 0) { this.burst(cx, cy, 0x9aa0a8, 10); run.removeGadget(gd.id); }
+      } else if (gd.kind === 'mine' && inside.length) {
+        const dmg = 40 + n * n * 0.9 + n * 10;
+        this.explode(cx, cy, 1.1); this.shake(160, 0.006); sfx.boom();
+        for (const z of this.zombies) if (z.alive && Math.abs(z.p - gd.p) < 0.07 && Math.abs(z.l - gd.l) < 0.3) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, undefined, true);
+        for (const o of gs) if (o.kind === 'oil' && !o.fire && Math.abs(o.p - gd.p) < 0.12) o.fire = 6;   // the blast lights nearby oil
+        run.removeGadget(gd.id);
+      } else if (gd.kind === 'oil') {
+        for (const z of inside) {
+          if (z.bossKind !== 'titan') { z.slow = Math.max(z.slow, 0.3); z.slowT = Math.max(z.slowT ?? 0, 0.25); }
+          if ((gd.fire ?? 0) > 0) { z.burn = Math.max(z.burn, 1.5); const bd = 3 + n * 0.8; if (bd >= (z.burnDps ?? 0)) z.burnDps = bd; }
+        }
+        if (!gd.fire && inside.some((z) => z.burn > 0)) { gd.fire = 6; run.emit('change'); }
+      } else if (gd.kind === 'light') for (const z of inside) z.litT = 0.2;
+    }
+    for (const z of this.zombies) if (z.litT) z.litT = Math.max(0, z.litT - dt);
   }
   /** Feet of a soldier in a rooftop slot (device px). Columns run back to front; rows top to bottom. */
   slotFeet(slot: number): [number, number] {
@@ -575,7 +654,7 @@ export class BattleScene extends Phaser.Scene {
   /** Damage `dmg` to a zombie: armour cuts non-piercing hits to a third; marks add to everything. */
   private tdHit(z: Zombie, dmg: number, st: Stats | null, crit: boolean, by?: number, label = false) {
     if (!z.alive || !z.hpMax || run.mirror) return;   // guests: health comes from the host
-    const eff = dmg * (z.armoured && !st?.ap ? 1 / 3 : 1) * (1 + (z.mark ?? 0)) * (z.boss && st ? st.bossDmg : 1);
+    const eff = dmg * (z.armoured && !st?.ap ? 1 / 3 : 1) * (1 + (z.mark ?? 0)) * ((z.litT ?? 0) > 0 ? 1.2 : 1) * (z.boss && st ? st.bossDmg : 1);
     if (by !== undefined) z.by = by;
     this.damage(z, eff / z.hpMax, label ? (eff >= 100 ? fmtInt(eff) : eff >= 10 ? eff.toFixed(0) : eff.toFixed(1).replace(/\.0$/, '')) : '', crit);
   }
@@ -784,7 +863,7 @@ export class BattleScene extends Phaser.Scene {
     // War Drums: start the next horde automatically when the squad should win (never spends DNA)
     if (this.autoT >= 3) { this.autoT = 0; if (!WAVES && this.phase === 'stream' && game.autoHorde && game.hordeOdds() >= game.autoHordeNeeds) game.startHorde(); }
 
-    if (TD) this.tdTick(dt);
+    if (TD) { this.tdTick(dt); this.tdGadgets(dt); }
     else if (WAVES) this.tickWaves(dt);
     else if (this.phase === 'stream' || this.phase === 'end') {
       // the endless stream: every released zombie type spawns at its own rate, tier and spawn level

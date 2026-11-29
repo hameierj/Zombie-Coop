@@ -2125,3 +2125,19 @@ body.td #modal { z-index: 70; }   /* Report a problem opens over the settings ca
 .tp-opt b { font-size: 13px; } .tp-opt span { font-size: 10.5px; color: var(--muted); line-height: 1.2; }
 .tp-opt.on { border-color: #ffd34d; background: #3a3010; } .tp-opt.on b { color: #ffd34d; }
 body.td #app.wide .tp-menu { grid-template-columns: 1fr; }
+
+/* ---------- gadgets ---------- */
+.td-card.gd .gd-ic { font-size: 30px; line-height: 41px; height: 41px; }
+.gd-big { font-size: 30px; width: 52px; text-align: center; }
+.gd-desc { text-align: left; margin: 6px 2px 0; }
+
+/* ---------- map previews ---------- */
+.td-mapimg { display: block; width: 100%; aspect-ratio: 240 / 112; object-fit: cover; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); image-rendering: pixelated; }
+.td-mapcard .td-mapimg { margin-bottom: 6px; }
+.td-maptags { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
+.td-maptags i { font-style: normal; font: 700 10px/16px Inter, system-ui, sans-serif; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--mc) 22%, #10141a); color: color-mix(in srgb, var(--mc) 75%, #fff); }
+.td-maplist { display: grid; grid-template-columns: 1fr; gap: 10px; text-align: left; }
+@media (min-width: 760px) { .td-maplist { grid-template-columns: 1fr 1fr; } }
+.td-maplist .td-mapi { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: #141a22; border: 1px solid var(--line); border-left: 4px solid var(--mc); }
+.td-maplist .td-mapi b { font: 400 18px var(--display); }
+.td-maplist .td-mapi p { margin: 2px 0 6px; font-size: 13px; color: #c9d0da; line-height: 1.35; }

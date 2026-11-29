@@ -102,6 +102,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - Pistoleer, Hunter, Shotgunner and Rifleman with full paths; the other 8 show "Soon".
   - Easy and Medium only.
   - A boss every 10 waves (six boss kinds in rotation, with battleground changes).
+- **Gadgets** (`GADGETS` in `data.ts`, `placeGadget`/`sellGadget` in `run.ts`, `tdGadgets` in the scene): Barbed Wire,
+  Landmine, Oil Slick (lit by burning zombies or a mine), Floodlight (+20% damage taken), Sandbag Wall (soaks 5 leaks a
+  wave). Pick one in the Gadgets tab, then tap the road (`td-road` event with road position p and lane l).
+- **Soldier XP** is shared: every kill gives 1 + wave/10 XP, split equally between the kinds of soldier you've placed.
 - **Balance:** `npx tsx tools/td-sim.ts [easy|medium]` (greedy bot; knobs BA/BB/BC wave budget, BM boss multiplier,
   TB slack seconds). In the browser a simple bot cleared Medium wave 31 with 19 lives (it lost 120 to the wave-20 boss).
 - **Test handles:** `ztd` (the run: `ztd.s`, `place(cls, slot)`, `upgrade(id, path)`, `sell(id)`),
