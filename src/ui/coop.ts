@@ -15,6 +15,8 @@ import { log } from '../core/log.ts';
 
 type Scene = { coopSnap(): Snap; coopApply(s: Snap): void; coopPromote(): void; showBanner(t: string, s: string, m: string, h: number): void; tdStartWave(): void;
   onBanner: ((t: string, s: string, m: string, h: number) => void) | null; tdInfo(): { phase: string } };
+/** How long a host that presence has dropped stays the host, as long as their game keeps arriving. */
+const HOST_GRACE = 5000;
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const NAME_KEY = 'zombie-coop-name';
 export const myName = () => { try { return localStorage.getItem(NAME_KEY) || 'Player'; } catch { return 'Player'; } };
@@ -37,11 +39,27 @@ class Coop {
   private lastSnap = 0;
   private wasHost = false;
   private heardHost = 0;
+  /** Who has actually been sending the game (state, snapshots), and when we last heard from them. Presence can drop a
+   * player for a moment on a shaky phone connection; while the real host keeps sending, they stay the host for us. */
+  private hostFrom = '';
+  private hostAt = 0;
   private timer = 0;
   onChange(fn: () => void) { this.fns.push(fn); }
   private changed() { for (const f of this.fns) f(); }
   get inRoom() { return !!this.room && this.room.status === 'joined'; }
-  get isHost() { return !!this.room?.isHost; }
+  /** The host as far as this device is concerned: whoever is sending the game, if we heard from them in the last
+   * HOST_GRACE ms; otherwise the first player in presence order. */
+  get hostId() {
+    const r = this.room; if (!r) return '';
+    return this.hostFrom && this.hostFrom !== r.me.id && Date.now() - this.hostAt < HOST_GRACE ? this.hostFrom : r.hostId;
+  }
+  get isHost() { const r = this.room; return !!r && this.hostId === r.me.id; }
+  /** A message that only the host sends: accept it from the host we know, or from the player presence says is first. */
+  private fromHost(from: string) {
+    const r = this.room; if (!r || from === r.me.id) return false;
+    if (from === this.hostId || from === r.hostId) { if (from !== this.hostFrom) log('event', `co-op: host is now ${from}`); this.hostFrom = from; this.hostAt = Date.now(); return true; }
+    return false;
+  }
   /** Connected players, in join order (the host first). */
   get peers() { return [...(this.room?.peers ?? [])].sort((a, b) => a.at - b.at); }
 
@@ -69,7 +87,7 @@ class Coop {
     this.heardHost = 0;
     r.send('hello', { name: r.me.name });
     // nobody answers: the game is over or everyone left
-    window.setTimeout(() => { if (this.room === r && !this.heardHost && !r.isHost) this.leave(`Nobody is hosting room ${r.code} right now.`); }, 6000);
+    window.setTimeout(() => { if (this.room === r && !this.heardHost && !this.isHost) this.leave(`Nobody is hosting room ${r.code} right now.`); }, 6000);
     this.changed();
   }
   /** Rejoin the last room, if it's recent. */
@@ -88,15 +106,16 @@ class Coop {
     const r = new Room(myName());
     this.room = r;
     this.wasHost = false;
+    this.hostFrom = ''; this.hostAt = 0;
     r.onChange(() => this.onPresence());
     r.on('hello', (d: { name: string }, from) => this.onHello(from, d.name));
-    r.on('lobby', (d: Lobby, from) => { if (from === r.hostId) { this.heardHost = Date.now(); this.lobby = d; this.changed(); } });
-    r.on('state', (d: RunSave, from) => { if (from === r.hostId && !r.isHost) this.onState(d); });
-    r.on('snap', (d: Snap, from) => { if (from === r.hostId && !r.isHost && run.mirror) scene()?.coopApply(d); });
-    r.on('banner', (d: { t: string; s: string; m: string; h: number }, from) => { if (from === r.hostId && !r.isHost) scene()?.showBanner(d.t, d.s, d.m, d.h); });
-    r.on('act', (d: { kind: string } & Record<string, unknown>, from) => { if (r.isHost) this.onAct(from, d); });
-    r.on('vote', (d: { kind: VoteKind; target: string; yes: boolean }, from) => { if (r.isHost) this.onVote(from, d.kind, d.target, d.yes); });
-    r.on('votes', (d: Votes, from) => { if (from === r.hostId) { this.votes = d; this.changed(); } });
+    r.on('lobby', (d: Lobby, from) => { if (this.fromHost(from)) { this.heardHost = Date.now(); this.lobby = d; this.changed(); } });
+    r.on('state', (d: RunSave, from) => { if (this.fromHost(from)) this.onState(d); });
+    r.on('snap', (d: Snap, from) => { if (this.fromHost(from) && run.mirror) scene()?.coopApply(d); });
+    r.on('banner', (d: { t: string; s: string; m: string; h: number }, from) => { if (this.fromHost(from)) scene()?.showBanner(d.t, d.s, d.m, d.h); });
+    r.on('act', (d: { kind: string } & Record<string, unknown>, from) => { if (this.isHost) this.onAct(from, d); });
+    r.on('vote', (d: { kind: VoteKind; target: string; yes: boolean }, from) => { if (this.isHost) this.onVote(from, d.kind, d.target, d.yes); });
+    r.on('votes', (d: Votes, from) => { if (this.fromHost(from)) { this.votes = d; this.changed(); } });
     r.on('denied', (d: { reason: string }) => this.leave(d.reason));
     r.on('kicked', () => this.leave('The other players voted you out of the game and claimed your squad.'));
     return r;
@@ -131,9 +150,11 @@ class Coop {
   // ---------- in game ----------
   private onState(state: RunSave) {
     this.heardHost = Date.now();
-    const first = !run.mirror || !run.s || run.s.room !== state.room;
+    // a new game for this device (not just a host that took a moment to be heard from again)
+    const first = !run.s || run.s.room !== state.room;
+    if (!run.mirror) log('event', 'co-op: another player is hosting; following their game');
     run.mirror = true;
-    run.forward = (kind, data) => this.room?.send('act', { kind, ...data }, this.room.hostId);
+    run.forward = (kind, data) => this.room?.send('act', { kind, ...data }, this.hostId);
     const wasWon = !!run.s?.won, wasOver = !!run.s?.over;
     run.adopt(state);
     if (first) run.emit('start');
@@ -159,7 +180,7 @@ class Coop {
   }
   /** Send `amount` of your cash to a teammate (host applies it; guests ask the host). */
   gift(from: string, to: string, amount: number) {
-    if (!this.isHost) { this.room?.send('act', { kind: 'gift', to, amount }, this.room.hostId); return; }
+    if (!this.isHost) { this.room?.send('act', { kind: 'gift', to, amount }, this.hostId); return; }
     const a = run.player(from), b = run.player(to);
     if (!a || !b || b.out || a === b) return;
     const n = Math.max(0, Math.min(a.cash, amount));
@@ -169,7 +190,7 @@ class Coop {
   /** Ask the others to remove a player: 'split' (dropped player: shares out their things, no coming back) or 'kick'
    * (connected player: kicked, the rest claim their things). Passes with a majority of the other connected players. */
   vote(kind: VoteKind, target: string, yes = true) {
-    if (this.isHost) this.onVote(run.me, kind, target, yes); else this.room?.send('vote', { kind, target, yes }, this.room?.hostId);
+    if (this.isHost) this.onVote(run.me, kind, target, yes); else this.room?.send('vote', { kind, target, yes }, this.hostId);
   }
   private onVote(from: string, kind: VoteKind, target: string, yes: boolean) {
     const p = run.player(target);
@@ -198,12 +219,8 @@ class Coop {
   private onPresence() {
     const r = this.room;
     if (!r) return;
-    if (r.isHost && !this.wasHost && run.coop && run.mirror) {
-      scene()?.coopPromote();
-      this.sendState();
-    }
-    this.wasHost = r.isHost;
-    if (r.isHost && run.coop && run.s) {
+    this.checkPromote();
+    if (this.isHost && run.coop && run.s) {
       const here = new Set(r.peers.map((p) => p.id));
       for (const p of run.s.players) {
         if (p.out || p.id === run.me) continue;
@@ -213,14 +230,26 @@ class Coop {
       // votes about players who came back (or left) no longer apply
       for (const [k, v] of Object.entries(this.votes)) if ((v.kind === 'split' && here.has(v.target)) || (v.kind === 'kick' && !here.has(v.target))) delete this.votes[k];
     }
-    if (r.isHost && !run.coop) { this.room?.send('lobby', this.lobby); }
+    if (this.isHost && !run.coop) { this.room?.send('lobby', this.lobby); }
     this.changed();
+  }
+  /** A guest takes over the game only once the old host has really gone quiet (HOST_GRACE without a word from them),
+   * not when presence drops them for a moment. */
+  private checkPromote() {
+    const host = this.isHost;
+    if (host && !this.wasHost && run.coop && run.mirror) {
+      log('event', `co-op: the host went quiet; taking over room ${this.room?.code}`);
+      scene()?.coopPromote();
+      this.sendState();
+    }
+    this.wasHost = host;
   }
   private tick() {
     const r = this.room;
     if (!r || r.status !== 'joined') return;
     r.touch();
-    if (!r.isHost || !run.coop || !run.s) return;
+    this.checkPromote();
+    if (!this.isHost || !run.coop || !run.s) return;
     const sc = scene(), now = performance.now();
     if (sc) {
       sc.onBanner = (t, s, m, h) => r.send('banner', { t, s, m, h });
