@@ -170,7 +170,7 @@ class Coop {
       case 'upgrade': run.upgrade(d.id as number, d.p as number, from); break;
       case 'sell': run.sell(d.id as number, from); break;
       case 'target': run.setTarget(d.id as number, d.t as never, from); break;
-      case 'gadget': run.placeGadget(d.kind as never, d.p as number, d.l as number, from); break;
+      case 'gadget': run.placeGadget(d.kind as never, d.p as number, d.l as number, from, (d.path as number) ?? 0); break;
       case 'gsell': run.sellGadget(d.id as number, from); break;
       case 'hero': run.placeHero(d.id as never, d.slot as number, from); break;
       case 'hpath': run.heroPath(d.id as number, d.path as never, from); break;

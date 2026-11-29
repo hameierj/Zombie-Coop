@@ -4,7 +4,7 @@ import { drawCity } from './city.ts';
 import { buildArt, type GroundTheme } from './art.ts';
 import type { MapId } from '../core/td/data.ts';
 import { drawMaze } from './mazeart.ts';
-import { MW, MH, road, zoneRects } from '../core/td/maze.ts';
+import { MW, MH, maze as mazeOf, zoneRects } from '../core/td/maze.ts';
 
 const GRADE: Record<GroundTheme, string> = { street: '#8f96b4', chem: '#8fae9c', swamp: '#8fa088', badlands: '#b4a088', hive: '#a090b8', neon: '#948cc4', scrapyard: '#a89888' };
 const ZOMBIES: Partial<Record<GroundTheme, string[]>> = {
@@ -39,10 +39,10 @@ function scene(theme: GroundTheme): HTMLCanvasElement {
 /** The lobby's map: upright, with each player's build zone in their colour and their name (or one shared space). */
 export function zonePreview(id: MapId, names: string[], colors: string[], shared: boolean): string {
   const key = `z:${id}:${names.join('|')}:${shared}`, hit = cache.get(key); if (hit) return hit;
-  const maze = road(id);
+  const maze = mazeOf(id);
   if (!maze) return mapPreview(id);
   const W2 = 300, H2 = 480, k = Math.min(W2 / MW, H2 / MH);
-  const c = drawMaze(maze, id === 'tour' ? 'street' : id as GroundTheme, W2, H2, { k, rot: false, ox: (W2 - MW * k) / 2, oy: (H2 - MH * k) / 2 });
+  const c = drawMaze(maze, W2, H2, { k, rot: false, ox: (W2 - MW * k) / 2, oy: (H2 - MH * k) / 2 });
   const g = c.getContext('2d')!, ox = (W2 - MW * k) / 2, oy = (H2 - MH * k) / 2;
   const n = Math.max(1, names.length);
   (shared || n < 2 ? [[0, 0, MW, MH] as [number, number, number, number]] : zoneRects(n)).forEach(([x, y, w, h], i) => {
@@ -61,10 +61,10 @@ export function zonePreview(id: MapId, names: string[], colors: string[], shared
 export function mapPreview(id: MapId): string {
   const hit = cache.get(id); if (hit) return hit;
   let c: HTMLCanvasElement;
-  const maze = road(id);
+  const maze = mazeOf(id);
   if (maze) {   // a maze map: the real map, turned sideways to fit the card
     const W2 = W * PX, H2 = H * PX, k = Math.min(W2 / MH, H2 / MW);
-    c = drawMaze(maze, id === 'tour' ? 'street' : id as GroundTheme, W2, H2, { k, rot: true, ox: (W2 - MH * k) / 2, oy: (H2 - MW * k) / 2 });
+    c = drawMaze(maze, W2, H2, { k, rot: true, ox: (W2 - MH * k) / 2, oy: (H2 - MW * k) / 2 });
   } else if (id === 'rooftop') {
     const parts: GroundTheme[] = ['street', 'chem', 'neon'];
     c = document.createElement('canvas'); c.width = W * PX; c.height = H * PX;

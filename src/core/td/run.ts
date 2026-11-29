@@ -6,7 +6,7 @@ import type { ClassId } from '../model.ts';
 import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId , GADGETS, gadgetDef, WIRE_USES, SANDBAG_LEAKS, JUNK_HP, type GadgetId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
-import { MAZE_SLOT, isSpot, slotSpot, road, spotFree, zoneOf } from './maze.ts';
+import { MAZE_SLOT, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf } from './maze.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
 import { SELL_BACK, AURA_SLOTS } from './data.ts';
@@ -40,6 +40,8 @@ export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; 
   hero?: HeroId; hxp?: number; path?: HeroPath; souls?: number; ready?: [number, number] }
 /** A gadget on the street at road position p (0 = where zombies come in, 1 = the barricade) and lane l (−1…1). */
 export interface Gadget { id: number; kind: GadgetId; p: number; l: number; owner: string; spent: number;
+  /** Maze maps with several roads: which road it's on. */
+  path?: number;
   /** Barbed wire: zombies left before it breaks. Sandbags: leaks left this wave. */
   uses?: number;
   /** Oil: seconds left burning (> 0) or until it can burn again (< 0). */
@@ -286,7 +288,7 @@ export class Run {
   // ---------- the rooftop ----------
   /** Whose section a slot is in (undefined for a leftover slot). */
   /** A maze map's road (undefined on the rooftop map). */
-  get maze() { return this.s?.layout === 'maze' ? road(this.s.map ?? 'tour') : undefined; }
+  get maze() { return this.s?.layout === 'maze' ? mazeOf(this.s.map ?? 'tour') : undefined; }
   slotOwner(slot: number) { const s = this.s; if (!s) return undefined; if (isSpot(slot)) { if (s.space === 'shared' || s.players.length < 2) return undefined; const [x, y] = slotSpot(slot), k = zoneOf(x, y, s.players.length); return s.players.find((p) => p.section === k); } const k = sectionOf(slot, s.players.length); return k < 0 ? undefined : s.players.find((p) => p.section === k); }
   /** Can this player build in this slot: their own section, or one whose player has left for good. */
   canBuildAt(slot: number, by = this.me) {
@@ -339,8 +341,8 @@ export class Run {
   gadgetCost(kind: GadgetId) { return price(gadgetDef(kind).cost, this.diff); }
   gadgetOk(kind: GadgetId) { return gadgetDef(kind).level <= this.level && !this.mode.noGadgets && !(kind === 'tower' && this.s?.layout === 'maze'); }
   gadgetCount(kind: GadgetId, by = this.me) { return this.gadgets.filter((g) => g.kind === kind && g.owner === by).length; }
-  placeGadget(kind: GadgetId, p: number, l: number, by = this.me) {
-    if (this.mirror) { this.forward?.('gadget', { kind, p, l }); return null; }
+  placeGadget(kind: GadgetId, p: number, l: number, by = this.me, path = 0) {
+    if (this.mirror) { this.forward?.('gadget', { kind, p, l, path }); return null; }
     const s = this.s, d = GADGETS.find((x) => x.id === kind);
     if (!s || s.over || !d || (by === this.me && !this.gadgetOk(kind)) || this.mode.noGadgets || this.gadgetCount(kind, by) >= d.max) return null;
     p = Math.max(0.06, Math.min(0.94, p)); l = Math.max(-1, Math.min(1, l));
@@ -348,7 +350,8 @@ export class Run {
     if (kind === 'tower') p = Math.max(0.2, Math.min(0.8, p));
     const c = this.gadgetCost(kind);
     if (!this.pay(c, by)) return null;
-    const g: Gadget = { id: s.nextId++, kind, p, l, owner: by, spent: c, uses: kind === 'wire' ? WIRE_USES : kind === 'sandbag' ? SANDBAG_LEAKS : kind === 'junk' ? JUNK_HP : undefined };
+    path = Math.max(0, Math.min((this.maze?.roads.length ?? 1) - 1, path | 0));
+    const g: Gadget = { id: s.nextId++, kind, p, l, path, owner: by, spent: c, uses: kind === 'wire' ? WIRE_USES : kind === 'sandbag' ? SANDBAG_LEAKS : kind === 'junk' ? JUNK_HP : undefined };
     (s.gadgets ??= []).push(g);
     this.save();
     this.emit('gadget', g); this.emit('change');
