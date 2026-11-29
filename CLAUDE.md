@@ -105,6 +105,11 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Gadgets** (`GADGETS` in `data.ts`, `placeGadget`/`sellGadget` in `run.ts`, `tdGadgets` in the scene): Barbed Wire,
   Landmine, Oil Slick (lit by burning zombies or a mine), Floodlight (+20% damage taken), Sandbag Wall (soaks 5 leaks a
   wave). Pick one in the Gadgets tab, then tap the road (`td-road` event with road position p and lane l).
+- **Friends** (`src/core/td/friends.ts`, `showFriends` in `td.ts`): friend codes, requests and the list live in
+  `coop_profiles`/`coop_friends`, created by `supabase/coop_friends.sql` (the owner runs it). No logins: player id +
+  a random secret (`zombie-coop-secret`); the tables are locked and only `coop_*` functions that check the secret touch
+  them. Online status and lobby invites use presence/broadcast on the `zombie-coop-online` channel. Test the SQL
+  against a local Postgres (`/usr/lib/postgresql/16`), never by creating rows in the real project.
 - **Soldier XP** is shared: every kill gives 1 + wave/10 XP, split equally between the kinds of soldier you've placed.
 - **Balance:** `npx tsx tools/td-sim.ts [easy|medium]` (greedy bot; knobs BA/BB/BC wave budget, BM boss multiplier,
   TB slack seconds). In the browser a simple bot cleared Medium wave 31 with 19 lives (it lost 120 to the wave-20 boss).
