@@ -2221,3 +2221,9 @@ body.td:has(#app.wide) #tdabil { right: calc(var(--dock-w) + 12px); bottom: calc
 .lb-seg button { padding: 9px 0; border-radius: 7px; border: 0; background: transparent; color: var(--muted); font-weight: 700; }
 .lb-seg button.on { background: #3fb661; color: #fff; }
 .lb-zones { width: min(210px, 60%); border-radius: 12px; border: 1px solid var(--line); }
+
+/* dragging a card onto the field: the list still scrolls along its own direction, the other direction picks the card up */
+#tddock .td-shop .td-card { touch-action: pan-x; }
+body.td #app.wide #tddock .td-shop .td-card { touch-action: pan-y; }
+/* card pictures must not start the browser's own image drag (it swallows the drag onto the field) */
+#tddock img, #tdabil img { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

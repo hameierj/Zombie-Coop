@@ -113,6 +113,8 @@ const ULT_TINT = (u: M.Unit) => (u.evo === undefined ? 0xffffff : Phaser.Display
 
 /** Tower defense: how long a slow holds at full strength after the last hit (then it fades over a fraction of a second). */
 const SLOW_HOLD = 2;
+/** Maze maps: how fast zombies walk the road (map units per second at speed 1, before their own speed). */
+const MAZE_WALK = 2400;
 export class BattleScene extends Phaser.Scene {
   private W = 100; private H = 100; private px = 3;
   /** Scale for RES× sprites so 1 art unit = px device pixels. */
@@ -248,7 +250,7 @@ export class BattleScene extends Phaser.Scene {
     if (maze) {
       const rot = this.W > this.H * 1.05, k = rot ? Math.min(this.W / MH, this.H / MW) : Math.min(this.W / MW, this.H / MH);
       this.mz = { r: maze, k, rot, ox: Math.round((this.W - (rot ? MH : MW) * k) / 2), oy: Math.round((this.H - (rot ? MW : MH) * k) / 2) };
-      this.pU = 1000 / maze.len; this.pK = 1600 / maze.len;
+      this.pU = 1000 / maze.len; this.pK = MAZE_WALK / maze.len;
     } else { this.mz = null; this.pU = 1; this.pK = 1; }
     for (const o of [this.housing, this.teeth, this.capTop, this.capBot]) o.setVisible(!this.mz);
     const key = this.mz ? `maze-${maze!.def.id}-${theme}-${this.W}x${this.H}` : `ground-${theme}-${this.AW}x${this.AH}@${px.toFixed(3)}`;
@@ -471,6 +473,48 @@ export class BattleScene extends Phaser.Scene {
   tdSel = -1;
   /** The UI's "place this soldier" mode: empty slots pulse. */
   tdPlacing = false;
+  /** What the player is about to place (set by the UI each tick): a soldier type, or a hero drawn as one. */
+  tdPend: { cls: ClassId; range: number } | null = null;
+  /** The soldier being dragged into place: where it would go, and whether it can. */
+  private ghost: { slot: number; ok: boolean; x: number; y: number } | null = null;
+  private ghostImg?: Phaser.GameObjects.Image;
+  private ghostGun?: Phaser.GameObjects.Image;
+  private ghostDown = false;
+  /** Move the ghost to a screen point (canvas pixels), lifted above a finger (or a little above the mouse). */
+  tdGhostAt(cx: number, cy: number, touch: boolean) {
+    if (!this.tdPend || !run.s) { this.ghost = null; return; }
+    const y = cy - (touch ? 64 : 26) * this.dpr;
+    let slot: number;
+    if (this.mz) { const [x2, y2] = this.mzMap(cx, y); slot = x2 < 0 || y2 < 0 || x2 > MW || y2 > MH ? -1 : spotSlot(x2, y2); }
+    else slot = this.slotAt(cx, y);
+    const ok = slot >= 0 && (this.mz ? run.spotOk(slot) : !run.soldierAt(slot)) && run.canBuildAt(slot);
+    this.ghost = { slot, ok, x: cx, y };
+  }
+  /** Client (CSS) coordinates → the same, for a drag that started on a card in the dock. */
+  tdGhostClient(clientX: number, clientY: number, touch: boolean) {
+    const c = this.game.canvas.getBoundingClientRect();
+    if (clientX < c.left || clientX > c.right || clientY < c.top || clientY > c.bottom) { this.ghost = null; return; }
+    this.tdGhostAt((clientX - c.left) * (this.W / c.width), (clientY - c.top) * (this.H / c.height), touch);
+  }
+  /** Let go: the slot to place in (or -1), and the ghost goes. */
+  tdGhostDrop() { const g = this.ghost; this.ghost = null; this.ghostDown = false; return g && g.slot >= 0 ? g.slot : -1; }
+  tdGhostClear() { this.ghost = null; this.ghostDown = false; }
+  private drawGhost(g: Phaser.GameObjects.Graphics) {
+    const gh = this.ghost, pend = this.tdPend;
+    if (!gh || !pend) { this.ghostImg?.setVisible(false); this.ghostGun?.setVisible(false); return; }
+    const px = this.px, col = gh.ok ? 0xffffff : 0xff4a4a;
+    let [fx, fy] = gh.slot >= 0 ? this.slotFeet(gh.slot) : [gh.x, gh.y];
+    if (gh.slot < 0) fy += 0;
+    if (this.mz) {
+      const [cx, cy] = gh.slot >= 0 ? this.mzScreen(...slotSpot(gh.slot)) : [gh.x, gh.y];
+      if (pend.range < 0.95) { const r = pend.range * RANGE_UNITS * this.mz.k; g.fillStyle(col, 0.1).fillCircle(cx, cy, r); g.lineStyle(px, col, 0.7).strokeCircle(cx, cy, r); }
+      g.fillStyle(col, 0.3).fillCircle(cx, cy, 24 * this.mz.k);
+    } else if (gh.slot >= 0) { const b = this.slotBox(gh.slot); g.lineStyle(px * 1.2, gh.ok ? 0xffd34d : 0xff4a4a, 1).strokeRoundedRect(b.x, b.y, b.w, b.h, 3 * px); }
+    const fit = this.mz ? Math.max(0.25, Math.min(1.1, (ROAD_HW * 2.3 * this.mz.k) / (HERO_H * px))) : Math.max(0.55, Math.min(0.95, this.rowH() / 19)), sc = this.S * fit;
+    if (!this.ghostImg) { this.ghostImg = this.add.image(0, 0, `hero-${pend.cls}-0`).setOrigin(0.5, 1).setDepth(9500); this.ghostGun = this.add.image(0, 0, `gun-${pend.cls}`).setOrigin(3 / GUN_W, 6 / GUN_H).setDepth(9501); }
+    this.ghostImg.setTexture(`hero-${pend.cls}-0`).setPosition(fx, fy).setScale(sc).setVisible(true).setAlpha(gh.ok ? 0.9 : 0.55).setTint(gh.ok ? 0xffffff : 0xff8080);
+    this.ghostGun!.setTexture(`gun-${pend.cls}`).setPosition(fx + (HERO_GRIP.x - HERO_W / 2) * px * fit, fy - (HERO_H - HERO_GRIP.y) * px * fit).setScale(sc).setVisible(true).setAlpha(gh.ok ? 0.9 : 0.55);
+  }
   private tdInit() {
     this.phase = 'break';
     game.emit('phase', 'break');
@@ -485,7 +529,19 @@ export class BattleScene extends Phaser.Scene {
       if (evt === 'interest') { const u = run.soldier((data as { id: number }).id); if (u) { const [x, y] = this.slotFeet(u.slot); this.floatText(`+$${(data as { pay: number }).pay} interest`, x, y - 26 * this.px, false); } }
       if (evt === 'upgrade') { const u = run.soldier((data as { id: number }).id); if (u) { const [x, y] = this.slotFeet(u.slot); this.light(x, y - 8 * this.px, 40, 0xffe080, 0.8, 0.3); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; this.part('spark', x, y - 8 * this.px, { vx: Math.cos(a) * 50 * this.px, vy: Math.sin(a) * 40 * this.px, life: 0.5, s0: 0.45, s1: 0.1, damp: 2 }); } } }
     });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (!this.tdPend) return;
+      const touch = p.wasTouch;
+      if (this.ghostDown || !touch) this.tdGhostAt(p.x, p.y, touch);
+    });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (!this.ghostDown) return;
+      this.tdGhostAt(p.x, p.y, p.wasTouch);
+      const slot = this.tdGhostDrop();
+      game.emit('td-slot', slot);
+    });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (this.tdPend && run.s) { this.ghostDown = true; this.tdGhostAt(p.x, p.y, p.wasTouch); return; }   // drop where it's let go
       if (this.mz) {
         const [x, y] = this.mzMap(p.x, p.y);
         let hit = -1, hd = 40;
@@ -730,6 +786,7 @@ export class BattleScene extends Phaser.Scene {
   }
   private tdDrawSlots(g: Phaser.GameObjects.Graphics) {
     if (!run.s) return;
+    this.drawGhost(g);
     if (this.mz) { this.tdDrawMaze(g); return; }
     const px = this.px, brk = this.phase === 'break';
     const pulse = 0.5 + 0.5 * Math.sin(this.time.now / 220);

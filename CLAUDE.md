@@ -106,7 +106,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   winding road on a portrait MW×MH map (turned sideways on a wide field: `mz` view in the scene). Zombies keep road
   position p / lane l (`roadPoint`, `along`, `nearest`); soldiers stand anywhere off the road, stored as slot
   `MAZE_SLOT + x×2000 + y` (`spotSlot`/`slotSpot`, `run.spotOk`); range is a circle (`RANGE_UNITS`), splash uses map
-  distance (`DIST_UNITS`), auras `AURA_UNIT`. A longer road is walked proportionally slower (`pK`); gadget sizes along
+  distance (`DIST_UNITS`), auras `AURA_UNIT`. Zombies walk `MAZE_WALK` map units a second (`pK`; tuned with an in-browser bot so the mazes match Rooftop Classic on
+  Medium, the Scrapyard harder); placing is drag-and-drop (`tdGhost*` in the scene) or tap card then map. Speeds are 1× and 2×. gadget sizes along
   the road scale with `pU`. Co-op build space is chosen in the lobby: a zone each (`zoneOf`, `zoneRects`) or shared
   (`run.s.space`). `run.s.layout` is 'maze' or 'roof' (Rooftop Classic and old saves); the Watch Tower is roof-only.
 - **Gadgets** (`GADGETS` in `data.ts`, `placeGadget`/`sellGadget` in `run.ts`, `tdGadgets` in the scene): Barbed Wire,
@@ -124,7 +125,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   set. Levels 1–20 from hero XP (every kill and wave cleared); two abilities with cooldowns on the run clock
   (`run.s.clock`, wave seconds). Kane (Rally, Airstrike), Chad (interest; Paperwork, Depreciation / Hostile Takeover),
   Ghost (Mark for Death, Overwatch), Father Mercy (souls; Heaven: Rapture, Sanctuary / Hell: Damnation, Hellfire).
-- **Soldier XP** is shared: every kill gives 1 + wave/10 XP, split equally between the kinds of soldier you've placed.
+- **Soldier XP** (1 + wave/10 a kill): on maze maps each soldier earns it for its own kills (`ownXp`); on Rooftop
+  Classic every kill is shared equally between the kinds of soldier you've placed (`shareXp`).
 - **Balance:** `npx tsx tools/td-sim.ts [easy|medium]` (greedy bot; knobs BA/BB/BC wave budget, BM boss multiplier,
   TB slack seconds). In the browser a simple bot cleared Medium wave 31 with 19 lives (it lost 120 to the wave-20 boss).
 - **Test handles:** `ztd` (the run: `ztd.s`, `place(cls, slot)`, `upgrade(id, path)`, `sell(id)`),

@@ -21,7 +21,7 @@ export const sectionSize = (players: number) => Math.floor(SLOTS / Math.max(1, p
 export const sectionOf = (slot: number, players: number) => { const k = Math.floor(slot / sectionSize(players)); return k < players ? k : -1; };
 /** Auto waves: each wave starts by itself after this many seconds, and all cash earned is worth AUTO_BONUS more. */
 export const AUTO_DELAY = 1.2, AUTO_BONUS = 0.1;
-export const SPEEDS = [1, 2, 3, 4];
+export const SPEEDS = [1, 2];
 /** The front column of the rooftop reaches a little further up the road. */
 export const FRONT_RANGE = 0.04;
 /** Extra reach for a soldier up on a Watch Tower. */
@@ -167,7 +167,12 @@ export class Run {
     this.saveProfile(); this.emit('change');
     return true;
   }
-  /** Soldier XP: every zombie killed (by anyone or anything) is worth 1 + wave/10 XP, shared equally between the kinds of
+  /** Soldier XP for a kill by one of your own soldiers (maze maps): 1 + wave/10 to that kind of soldier. */
+  private ownXp(cls: ClassId, kills = 1) {
+    if (this.mode.sandbox || !this.s || kills <= 0) return;
+    const sxp = (this.profile.sxp ??= {}); sxp[cls] = (sxp[cls] ?? 0) + kills * (1 + Math.floor(this.s.wave / 10));
+  }
+  /** Soldier XP (Rooftop Classic): every zombie killed (by anyone or anything) is worth 1 + wave/10 XP, shared equally between the kinds of
    * soldier you have on the roof (4 Riflemen and 1 Shotgunner: half each), so short-range soldiers level up too. */
   private shareXp(kills = 1) {
     if (this.mode.sandbox || !this.s || kills <= 0) return;
@@ -237,7 +242,8 @@ export class Run {
     this.s.kills++; this.profile.kills++;
     const u = this.s.soldiers.find((x) => x.id === soldierId);
     if (u) { u.kills++; const p = this.player(u.owner); if (p) p.kills++; }
-    this.shareXp();
+    // soldier XP: on a maze map each soldier earns it for its own kills; on Rooftop Classic every kill is shared
+    if (this.s.layout === 'maze') { if (u && u.owner === this.me) this.ownXp(u.cls); } else this.shareXp();
     for (const h of this.s.soldiers) if (h.hero) this.heroXp(h, heroKillXp(this.s.wave));
   }
   /** Wave n is over (everything in it dead or through): the clear bonus, then the next wave is up. */
@@ -511,9 +517,12 @@ export class Run {
   /** Co-op guest: take the host's state as ours. */
   adopt(state: RunSave) {
     const prev = this.s && this.s.room === state.room ? this.s.wave : state.wave;
-    const newKills = this.s && this.s.room === state.room ? state.kills - this.s.kills : 0;
+    const same = !!this.s && this.s.room === state.room, old = this.s;
+    const newKills = same ? state.kills - old!.kills : 0;
     this.s = state;
-    this.shareXp(newKills);   // guests: soldier XP for the team's kills, shared between their own kinds of soldier
+    // guests: soldier XP like the host's rules: own soldiers' kills on a maze map, the team's kills shared on the rooftop
+    if (state.layout === 'maze') { if (same) for (const u of state.soldiers) if (u.owner === this.me && !u.hero) this.ownXp(u.cls, u.kills - (old!.soldiers.find((x) => x.id === u.id)?.kills ?? u.kills)); }
+    else this.shareXp(newKills);
     for (let n = prev; n < state.wave; n++) this.earnXp(n);   // guests earn XP for the waves the team clears
     if (state.wave > prev) { this.record(); this.saveProfile(); }
     this.statsCache.clear(); this.emit('change');
