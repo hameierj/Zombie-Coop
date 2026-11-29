@@ -83,6 +83,17 @@ phaser.events.once(Phaser.Core.Events.READY, () => {
   }
 });
 
+// Touch self-heal. A touch whose page element is replaced mid-touch (the dock redraws several times a second at 4×)
+// never reports its end: the event goes to the detached element and doesn't reach the window, where Phaser listens.
+// Phaser then keeps that touch "down" forever, and with its touch slot taken every later tap on the battlefield is
+// ignored (iOS gives every touch a new id, so it never matches again). Each new touch lists every finger really on the
+// screen: any Phaser touch pointer not among them is let go before Phaser sees the new touch.
+const healTouches = (e: TouchEvent) => {
+  const live = new Set(Array.from(e.touches).map((t) => t.identifier));
+  for (const ptr of phaser.input?.pointers.slice(1) ?? []) if (ptr.active && !live.has(ptr.identifier)) { ptr.active = false; ptr.isDown = false; ptr.primaryDown = false; ptr.buttons = 0; }
+};
+window.addEventListener('touchstart', healTouches, { capture: true, passive: true });
+
 // The canvas is rendered at device-pixel resolution so it's crisp on Retina screens, then shown at CSS size.
 function fitCanvas() {
   const r = field.getBoundingClientRect();
