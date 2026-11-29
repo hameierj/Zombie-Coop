@@ -19,7 +19,7 @@ export interface HeroDef {
 export const HEROES: HeroDef[] = [
   { id: 'kane', name: 'General Kane', icon: '🎖️', title: 'RPG and command aura', look: 'grenade', cost: 650, level: 1,
     desc: 'Fires an RPG that blasts a group of zombies. Soldiers next to him do extra damage.',
-    passive: 'Command aura: soldiers within 1–2 slots of him do +1 damage, and more as he levels.',
+    passive: 'Command aura: soldiers near him do +1 damage, and more as he levels. His RPG is explosive.',
     lv20: 'Airstrike does double damage.',
     abilities: [
       { name: 'Rally', icon: '📣', desc: 'All your soldiers fire 50% faster for 8 seconds.', at: 3, cd: 35 },
@@ -60,14 +60,14 @@ export const heroKillXp = (n: number) => 1 + Math.floor(n / 10);
 export const heroWaveXp = (n: number) => 5 * n;
 export const SOULS_PER = 8;
 
-const S = (p: Partial<Stats>): Stats => ({ dmg: 0, rate: 0, range: 0.4, targets: 1, crit: 0, critx: 2, splash: 0, slow: 0, stun: 0, burn: 0, knock: 0, mark: 0, ap: false, execute: 0, bossDmg: 1, aura: null, ...p });
+const S = (p: Partial<Stats>): Stats => ({ dmg: 0, rate: 0, range: 0.4, targets: 1, crit: 0, critx: 2, splash: 0, slow: 0, stun: 0, burn: 0, knock: 0, mark: 0, ap: false, execute: 0, bossDmg: 1, detect: false, blast: false, aura: null, ...p });
 /** A hero's stats at a level (and, for Father Mercy, on a path; Hell's souls bonus is added by the scene). */
 export function heroStats(id: HeroId, lv: number, path?: HeroPath): Stats {
   switch (id) {
-    case 'kane': return S({ dmg: 6 + lv * 2.2, rate: 0.7 + lv * 0.02, range: 0.5, splash: 0.06 + lv * 0.002, ap: lv >= 8, aura: { rate: 1, range: 0, dmg: 1 + Math.floor(lv / 4) } });
+    case 'kane': return S({ dmg: 1 + lv * 0.3, rate: 0.7 + lv * 0.02, range: 0.5, splash: 0.06 + lv * 0.002, blast: true, aura: { rate: 1, range: 0, dmg: 1 + Math.floor(lv / 6) } });
     case 'chad': return S({ range: 0.45 });
-    case 'ghost': return S({ dmg: 30 + lv * 12, rate: 0.5 + lv * 0.02, range: 1, crit: 0.15 + lv * 0.01, critx: 2.5, ap: true, bossDmg: 1.3 + lv * 0.03 });
-    case 'mercy': return S({ dmg: 2 + lv, rate: 1.2 + lv * 0.02, range: 0.45, targets: 3 + Math.floor(lv / 5), slow: path === 'heaven' ? 0.15 + lv * 0.005 : 0, burn: path === 'hell' ? 4 + lv * 2 : 0 });
+    case 'ghost': return S({ dmg: 3 + lv * 0.8, rate: 0.5 + lv * 0.02, range: 1, crit: 0.15 + lv * 0.01, critx: 2.5, ap: true, detect: true, bossDmg: 1.3 + lv * 0.03 });
+    case 'mercy': return S({ dmg: 1 + lv * 0.1, rate: 1.2 + lv * 0.02, range: 0.45, targets: 3 + Math.floor(lv / 5), slow: path === 'heaven' ? 0.15 + lv * 0.005 : 0, burn: path === 'hell' ? 0.5 + lv * 0.2 : 0 });
   }
 }
 /** Is ability k open at this level (Father Mercy also needs a path)? */

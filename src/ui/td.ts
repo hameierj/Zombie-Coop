@@ -5,9 +5,9 @@
 import type { ClassId } from '../core/model.ts';
 import { game } from '../core/state.ts';
 import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT_RANGE , TOWER_SLOT, towerSlots , TOWER_RANGE } from '../core/td/run.ts';
-import { CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
+import { ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
-import { armedIcon, iconUrl } from '../game/art.ts';
+import { armedIcon, iconUrl, zombieIcon } from '../game/art.ts';
 import { mapPreview, zonePreview } from '../game/mapart.ts';
 import { mazeDef, isSpot, TIERS } from '../core/td/maze.ts';
 import type { Mods, GadgetId } from '../core/td/data.ts';
@@ -68,7 +68,7 @@ let gsel = -1;
 let dockSig = '';
 let abSig = '';
 /** A finger is down on the dock (or just lifted, waiting for its click): don't redraw it under the finger. */
-let pressing = false, pressUntil = 0;
+let pressing = false, pressUntil = 0, pressAt = 0;
 /** The dock's scrolling lists (their scroll position survives a redraw). */
 const SCROLLERS = '.td-shop, .td-paths, .hp-body, .tp-menu, .td-soon, .bz';
 let menuUp = false;
@@ -135,7 +135,8 @@ export function initTD() {
   document.addEventListener('pointercancel', endDrag, { passive: true });
   // Hold the dock still while a finger is on it: redrawing it mid-tap (cash and zombie counts change many times a second
   // at 2–4× speed) swapped the button out from under the finger, and the browser then dropped the tap.
-  const hold = (e: Event) => { if ((e.target as Element).closest?.('#tddock, #tdhud')) { pressing = true; pressUntil = 0; } };
+  // (pressing also lets go by itself after 2 s, in case the browser never sends the finger's pointerup)
+  const hold = (e: Event) => { if ((e.target as Element).closest?.('#tddock, #tdhud')) { pressing = true; pressAt = performance.now(); pressUntil = 0; } };
   const release = () => { if (pressing) { pressing = false; pressUntil = performance.now() + 350; } };
   document.addEventListener('pointerdown', hold, { passive: true, capture: true });
   document.addEventListener('pointerup', release, { passive: true, capture: true });
@@ -195,11 +196,13 @@ function tapSlot(i: number) {
   if (!run.active || menuUp) return;
   targetPick = false;
   if (i < 0) { sel = -1; pending = null; hPending = null; }
-  else if (run.soldierAt(i)) { sel = sel === i ? -1 : i; pending = null; sfx.click(); }
-  else if (isSpot(i) && !run.spotOk(i)) { flash = { text: 'Too close to the road or another soldier', until: performance.now() + 1500 }; sel = -1; sfx.denied(); }
-  else if (!run.canBuildAt(i)) { const o = run.slotOwner(i); flash = { text: o ? `That's ${o.name}'s ${isSpot(i) ? 'zone' : 'section of the roof'}` : 'Nobody can build there', until: performance.now() + 1800 }; sel = -1; sfx.denied(); }
-  else if (hPending) { const u = run.placeHero(hPending, i); if (u || run.mirror) { sfx.buy(); sel = i; hPending = null; } else { sfx.denied(); sel = i; } }
-  else if (pending) { const u = run.place(pending, i); if (u || run.mirror) { sfx.buy(); sel = i; pending = null; } else { sfx.denied(); sel = i; } }
+  else if (run.soldierAt(i)) { sel = sel === i ? -1 : i; pending = null; hPending = null; sfx.click(); }
+  // a placement that can't happen says why and lets go of the picked soldier: staying in "place" mode turned every
+  // later tap on the map into another try, so soldiers on the field couldn't be selected or upgraded
+  else if (isSpot(i) && !run.spotOk(i)) { flash = { text: 'Too close to the road or another soldier', until: performance.now() + 1500 }; sel = -1; pending = null; hPending = null; sfx.denied(); }
+  else if (!run.canBuildAt(i)) { const o = run.slotOwner(i); flash = { text: o ? `That's ${o.name}'s ${isSpot(i) ? 'zone' : 'section of the roof'}` : 'Nobody can build there', until: performance.now() + 1800 }; sel = -1; pending = null; hPending = null; sfx.denied(); }
+  else if (hPending) { const u = run.placeHero(hPending, i); if (u || run.mirror) { sfx.buy(); sel = i; } else { sfx.denied(); sel = -1; } hPending = null; }
+  else if (pending) { const u = run.place(pending, i); if (u || run.mirror) { sfx.buy(); sel = i; } else { sfx.denied(); sel = -1; } pending = null; }
   else { sel = sel === i ? -1 : i; sfx.click(); }
   dockSig = '';
   tick();
@@ -253,6 +256,7 @@ function onClick(e: Event) {
     case 'roster': showRoster(); break;
     case 'heroes': showHeroes(); break;
     case 'hero-info': showHeroes(arg as HeroId); break;
+    case 'zombies': showZombies(); break;
     case 'gadgets': showSoonCard('Gadgets', [...GADGET_DEFS.map((d): [string, string, string] => [d.icon, `${d.name} · ${run.level >= d.level ? '✅' : `🔒 level ${d.level}`}`, d.desc]), ...[] as [string, string, string][]], 'In a game, open the Gadgets tab, pick one and tap the road. Each player can have a few of each out at once.'); break;
     case 'records': showRecords(); break;
     case 'jukebox': jukeFrom = 'main'; showJukebox(); break;
@@ -342,7 +346,7 @@ function tick() {
   const dock = $('#tddock');
   const info = sc?.tdInfo();
   const html = s ? dockHtml(info) : '';
-  if (html !== dockSig && !pressing && performance.now() >= pressUntil) {
+  if (html !== dockSig && !(pressing && performance.now() - pressAt < 2000) && performance.now() >= pressUntil) {
     // keep each list where it was scrolled to: the redraw replaces the elements, which would jump them back to the top
     const keep = [...dock.querySelectorAll<HTMLElement>(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]), dockTop = dock.scrollTop;
     dockSig = html; dock.innerHTML = html;
@@ -350,7 +354,7 @@ function tick() {
     dock.scrollTop = dockTop;
   }
   const ab = abilityBar(), bar = $('#tdabil');
-  if (bar && ab !== abSig && !pressing && performance.now() >= pressUntil) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }
+  if (bar && ab !== abSig && !(pressing && performance.now() - pressAt < 2000) && performance.now() >= pressUntil) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }
 }
 function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
   const s = run.s!, brk = info?.phase === 'break', over = info?.phase === 'over';
@@ -478,7 +482,9 @@ function tierFx(m: Mods): Fx[] {
   if (m.dmgMul) f.push({ icon: px('dmg'), img: true, txt: `×${m.dmgMul}`, col: '#ff8a6a' });
   if (m.rate) f.push({ icon: px('spd'), img: true, txt: m.rate >= 1 ? `+${pct(m.rate - 1)}` : `−${pct(1 - m.rate)}`, col: m.rate >= 1 ? '#ffd23f' : '#9aa4b2' });
   if (m.range) f.push({ icon: px('range'), img: true, txt: `+${Math.round(m.range * 100)}`, col: '#7fe8ff' });
-  if (m.targets) f.push({ icon: '👥', txt: `+${m.targets}`, col: '#c9d4e2' });
+  if (m.targets) f.push({ icon: '📌', txt: `+${m.targets} pierce`, col: '#c9d4e2' });
+  if (m.detect || m.aura?.detect) f.push({ icon: '👁️', txt: 'Stealth', col: '#d9b8ff' });
+  if (m.blast) f.push({ icon: '💥', txt: 'Blast', col: '#ffb070' });
   if (m.crit) f.push({ icon: px('crit'), img: true, txt: `+${pct(m.crit)}`, col: '#7ddc5a' });
   if (m.critx) f.push({ icon: px('critdmg'), img: true, txt: `+${m.critx}×`, col: '#ff9a3c' });
   if (m.splash) f.push({ icon: '💣', txt: `+${Math.round(m.splash * 100)}`, col: '#ffb070' });
@@ -487,7 +493,7 @@ function tierFx(m: Mods): Fx[] {
   if (m.stun) f.push({ icon: '💫', txt: pct(m.stun), col: '#ffe680' });
   if (m.knock) f.push({ icon: '💨', txt: 'Push', col: '#c9d4e2' });
   if (m.mark) f.push({ icon: '🎯', txt: 'Mark', col: '#ff6a6a' });
-  if (m.ap) f.push({ icon: '🛡️', txt: 'AP', col: '#c9d4e2' });
+  if (m.ap) f.push({ icon: '🛡️', txt: 'Armour', col: '#c9d4e2' });
   if (m.aura) f.push({ icon: '📣', txt: 'Aura', col: '#b9a8ff' });
   return f;
 }
@@ -589,7 +595,7 @@ function renderHub() {
     </div>
     <div class="hub-side l">${rb('settings', '⚙️', 'Settings', 'sm')}${rb('records', '🏅', 'Records', 'sm')}${rb('jukebox', '🎵', 'Jukebox', 'sm')}${rb('help', '❓', 'How to play', 'sm')}</div>
     ${coop.notice || friends.invites.length ? `<div class="hub-notes">${coop.notice ? `<p class="hub-notice">${esc(coop.notice)}</p>` : ''}${friends.invites.slice(-2).map((i) => `<p class="hub-notice hub-invite">📨 <b>${esc(i.name)}</b> invited you to room <b>${esc(i.code)}</b> <button class="btn sm" data-td="f-join" data-arg="${esc(i.code)}:${esc(i.from)}">Join</button><button class="td-x sm" data-td="f-dismiss" data-arg="${esc(i.from)}" aria-label="Dismiss">✕</button></p>`).join('')}</div>` : ''}
-    <div class="hub-side r">${rb('friends', `🤝${friends.requests.length ? `<i class="hub-badge">${friends.requests.length}</i>` : friends.onlineFriends.length ? `<i class="hub-badge on">${friends.onlineFriends.length}</i>` : ''}`, 'Friends', `sm ${friends.requests.length ? 'glow' : ''}`)}${rejoin ? rb('rejoin', '↩️', `Rejoin ${rejoin}`, 'sm glow', rejoin) : ''}${rb('join-open', '🔑', 'Join code', 'sm')}${rb('maps', '🗺️', 'Maps', 'sm')}${rb('gadgets', '🧰', 'Gadgets', 'sm')}</div>
+    <div class="hub-side r">${rb('friends', `🤝${friends.requests.length ? `<i class="hub-badge">${friends.requests.length}</i>` : friends.onlineFriends.length ? `<i class="hub-badge on">${friends.onlineFriends.length}</i>` : ''}`, 'Friends', `sm ${friends.requests.length ? 'glow' : ''}`)}${rejoin ? rb('rejoin', '↩️', `Rejoin ${rejoin}`, 'sm glow', rejoin) : ''}${rb('join-open', '🔑', 'Join code', 'sm')}${rb('maps', '🗺️', 'Maps', 'sm')}${rb('gadgets', '🧰', 'Gadgets', 'sm')}${rb('zombies', '🧟', 'Zombies', 'sm')}</div>
     <div class="hub-stage"><h1 class="hub-logo">ZOMBIE <span>CO-OP</span></h1>
       <div class="hub-squad">${stage.map((c, i) => `<img class="px" src="${unitPic(c)}" alt="" style="--d:${i * 0.23}s">`).join('')}</div><div class="hub-roof"></div></div>
     <div class="hub-bottom">
@@ -658,6 +664,18 @@ function showRoster() {
         <span>${open ? `XP: ${run.soldierXp(c).toLocaleString('en-US')}` : `🔒 Level ${d.level}`}</span></button>`;
     }).join('')}</div>
     <div class="td-cats">${CATEGORIES.map((c) => `<button class="${c.id === cat.id ? 'on' : ''}" data-td="rtab" data-arg="${c.id}" style="--cc:${c.color}"><img class="px" src="${unitPic(c.cls[0])}" alt=""><b>${c.name}</b></button>`).join('')}</div>`);
+}
+/** The zombie guide: every type, what it breaks into, and the stealth / regrowing extras. */
+function showZombies() {
+  menuKind = 'soon';
+  const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+  const pic = (look: string, tint: number) => `<i class="zg-pic" style="--zc:${hex(tint)}"><img class="px" src="${zombieIcon(look as Parameters<typeof zombieIcon>[0])}" alt=""></i>`;
+  const items: [string, string, string][] = ZTYPES.map((z) => [pic(z.look, z.tint), `${z.name} · wave ${z.from}+ · ${z.id === 'green' ? '1–5' : rbe(z.id)} hits`, z.desc]);
+  items.push(['👻', `Stealth · wave ${CAMO.from}+`, "Any zombie can be a stealth one (see-through). Only soldiers that can see stealth will aim at it, but explosions still hit it. A Floodlight shows it to everyone."]);
+  items.push(['🌸', `Regrowing · wave ${REGROW.from}+`, 'Pulses pink. A green that goes 2.5 seconds without being hit grows back a level, up to level 5. Finish them off quickly.']);
+  openMenu(`<h2>Zombies</h2><p class="sub">Every hit knocks levels off; each level knocked off pays $1. A zombie that gets through costs a life for every hit it had left, including everything it would have broken into.</p>
+    <div class="zg-list">${items.map(([i, n, d]) => `<div class="zg-row">${i.startsWith('<') ? i : `<i class="zg-pic em">${i}</i>`}<div><b>${esc(n)}</b><em>${esc(d)}</em></div></div>`).join('')}</div>
+    <div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
 }
 function showSoonCard(title: string, items: [string, string, string][], foot: string) {
   menuKind = 'soon';
@@ -762,8 +780,9 @@ function showHelp() {
   openMenu(`<h2>How to play</h2><div class="td-help">
     <p><b>Build.</b> Drag a soldier card onto open ground beside the road (or tap the card, then the map): it drops where you let go, and its range circle shows while you move it. On Rooftop Classic, tap a slot then a soldier; front-column slots reach a little further.</p>
     <p><b>Upgrade.</b> Tap a soldier: three paths of 5 tiers. Take one path to its ultimate and a second to tier 2.</p>
-    <p><b>Survive.</b> Zombies that reach the barricade cost lives. Every 10th wave brings a boss. Reach the final wave for a medal, then keep going.</p>
-    <p><b>Go faster.</b> AUTO starts waves by itself (+10% cash) and the speed button goes up to 4×.</p>
+    <p><b>Zombies.</b> Every hit knocks levels off (a soldier's damage is how many levels one hit removes, its pierce how many zombies one shot passes through), and each level pays $1. Bigger zombies break into smaller ones. Red ones are armoured, Black ones ignore explosions, White ones can't be slowed, Purple ones ignore burns and effects, and stealth ones need a soldier that can see them. See 🧟 Zombies on the main screen.</p>
+    <p><b>Survive.</b> Zombies that reach the barricade cost a life for every hit they had left. Every 10th wave brings a boss. Reach the final wave for a medal, then keep going.</p>
+    <p><b>Go faster.</b> AUTO starts waves by itself (+10% cash) and the speed button switches between 1× and 2×.</p>
     <p><b>Co-op.</b> Host a room and share the code. Everyone builds in their own section; cash from kills is split equally. If you drop, you have 5 minutes to rejoin.</p>
   </div><div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
 }
@@ -882,7 +901,8 @@ function showInfo(cls: ClassId) {
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="info-close" aria-label="Back">↩</button><h2>${esc(name(cls))} <span class="ti-xp">XP: ${xp.toLocaleString('en-US')}</span></h2></div>
     <div class="ti-top"><img class="px" src="${unitPic(cls)}" alt=""><div><p class="sub">${esc(d.desc)} · ${money(price(d.cost, diff))}</p>
       <p class="ti-unlock">${open ? '✅ Unlocked' : `🔒 Unlocks at account level ${d.level} (you're level ${run.level})`}</p>
-      <div class="kills ti-stats">${`<div><b>${fmtDps(dpsOf(st))}</b><span>DPS</span></div><div><b>${st.dmg}</b><span>damage</span></div><div><b>${st.rate.toFixed(1)}</b><span>shots / s</span></div><div><b>${Math.round(st.range * 100)}%</b><span>range</span></div><div><b>${st.targets}</b><span>hits</span></div>`}</div></div></div>
+      <div class="kills ti-stats">${`<div><b>${fmtDps(dpsOf(st))}</b><span>DPS</span></div><div><b>${st.dmg}</b><span>damage</span></div><div><b>${st.rate.toFixed(1)}</b><span>shots / s</span></div><div><b>${Math.round(st.range * 100)}%</b><span>range</span></div><div><b>${st.targets}</b><span>pierce</span></div>`}</div>
+      <p class="ti-tags">${[st.detect ? '👁️ Sees stealth' : '🙈 Can\'t see stealth', st.blast ? '💥 Explosive (breaks armour, not Black)' : st.ap ? '🛡️ Breaks armour' : '⛔ Can\'t break armour'].join(' · ')}</p></div></div>
     <p class="sub small">Tiers 1–2 are always open; ${esc(name(cls))} XP unlocks tiers 3–5. On maze maps each soldier earns XP for its own kills; on Rooftop Classic every zombie killed earns XP, shared equally between the kinds of soldier you have on the roof (4 Riflemen and 1 Shotgunner split it 50/50). In a game, take one path to its ultimate and a second to tier 2.</p>
     <div class="ti-grid">${grid}</div>${detail}`);
 }

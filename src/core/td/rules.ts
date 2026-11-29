@@ -1,7 +1,7 @@
 // Tower defense rules that work on the data: a soldier's stats after its upgrades, the "one path to 5, a second to 2"
 // rule, prices and sell value, and the waves (set by hand-written rules, the same every run).
 import type { ClassId } from '../model.ts';
-import { ALPHA, ARMOUR, AURA_SLOTS, FERAL, SELL_BACK, ZTYPES, soldierDef, type DiffDef, type Mods, type ZType } from './data.ts';
+import { AURA_SLOTS, CAMO, REGROW, SELL_BACK, ZTYPES, rbe, soldierDef, ztype, type DiffDef, type Mods, type ZType } from './data.ts';
 
 export type Tiers = [number, number, number];
 
@@ -10,7 +10,9 @@ export interface Stats {
   dmg: number; rate: number; range: number; targets: number; crit: number; critx: number; splash: number;
   slow: number; stun: number; burn: number; knock: number; mark: number; ap: boolean; evo?: 0 | 1;
   execute: number; bossDmg: number;
-  aura: { rate: number; range: number; dmg: number } | null;
+  /** Sees stealth zombies; explosive hits (break armour, black zombies ignore them). */
+  detect: boolean; blast: boolean;
+  aura: { rate: number; range: number; dmg: number; detect?: boolean } | null;
 }
 /** Upgrades bought on a soldier, in path order. */
 export function mods(cls: ClassId, tiers: Tiers): Mods[] {
@@ -21,7 +23,7 @@ export function mods(cls: ClassId, tiers: Tiers): Mods[] {
 /** A soldier's own stats (before auras from its neighbours). */
 export function baseStats(cls: ClassId, tiers: Tiers): Stats {
   const d = soldierDef(cls);
-  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: 0, stun: 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, aura: null };
+  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: 0, stun: 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, detect: !!d.detect, blast: !!d.blast, aura: null };
   let dmgMul = 1;
   // the gun art follows the path that's furthest along (tier 3+)
   const evoPath = tiers[0] >= 3 || tiers[1] >= 3 ? (tiers[0] >= tiers[1] ? 0 : 1) : -1;
@@ -31,7 +33,8 @@ export function baseStats(cls: ClassId, tiers: Tiers): Stats {
     s.slow = Math.max(s.slow, m.slow ?? 0); s.stun = Math.max(s.stun, m.stun ?? 0); s.burn = Math.max(s.burn, m.burn ?? 0);
     s.knock = Math.max(s.knock, m.knock ?? 0); s.mark = Math.max(s.mark, m.mark ?? 0); if (m.ap) s.ap = true;
     s.execute = Math.max(s.execute, m.execute ?? 0); s.bossDmg = Math.max(s.bossDmg, m.bossDmg ?? 1);
-    if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0) };
+    if (m.detect) s.detect = true; if (m.blast) s.blast = true;
+    if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect) };
   }
   if (evoPath >= 0) s.evo = soldierDef(cls).paths?.[evoPath as 0 | 1]?.tiers.find((x) => x.mods.evo !== undefined)?.mods.evo;
   s.dmg *= dmgMul;
@@ -43,7 +46,7 @@ export function baseStats(cls: ClassId, tiers: Tiers): Stats {
 export function withAuras(s: Stats, near: { stats: Stats; dist: number }[], cls: ClassId): Stats {
   const out = { ...s };
   let rate = 1, range = 0, dmg = 0;
-  for (const n of near) if (n.stats.aura && n.dist <= AURA_SLOTS) { rate = Math.max(rate, n.stats.aura.rate); range = Math.max(range, n.stats.aura.range); dmg = Math.max(dmg, n.stats.aura.dmg); }
+  for (const n of near) if (n.stats.aura && n.dist <= AURA_SLOTS) { rate = Math.max(rate, n.stats.aura.rate); range = Math.max(range, n.stats.aura.range); dmg = Math.max(dmg, n.stats.aura.dmg); if (n.stats.aura.detect) out.detect = true; }
   out.rate *= rate; out.dmg += dmg; out.range = Math.min(cls === 'sniper' ? 1 : 0.95, out.range + range);
   return out;
 }
@@ -71,65 +74,65 @@ export function rng(seed: number) {
   let a = seed | 0;
   return () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 }
-export interface Spawn { type: string; at: number; armour?: boolean; variety?: 0 | 1 | 2 }
+export interface Spawn { type: string; at: number; lvl?: number; camo?: boolean; regrow?: boolean }
 export interface WaveDef { n: number; spawns: Spawn[]; boss?: { hp: number; kind: number }; duration: number; hpMult: number }
-/** Total zombie health a wave brings (before the difficulty's multiplier). */
-/** Balance knobs can be overridden from the sim's environment (BA, BB, BC, BM); the game uses the defaults. */
+/** Balance knobs can be overridden from the sim's environment (BA, BB, BC, BD, BM); the game uses the defaults. */
 const env = (k: string, d: number) => Number((globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k] ?? d);
-export const BUDGET = { a: env('BA', 25), b: env('BB', 2), c: env('BC', 0.03) };
-export const waveBudget = (n: number) => BUDGET.a * n + BUDGET.b * n * n + BUDGET.c * n * n * n;
-/** Zombie health climbs from wave 40: +3% a wave to 80, then +6% a wave. */
+export const BUDGET = { a: env('BA', 14), b: env('BB', 6), c: env('BC', 0.55), d: env('BD', 0.012) };
+/** Total hits a wave brings (before the difficulty), in levels: every level of every zombie counts. */
+export const waveBudget = (n: number) => BUDGET.a + BUDGET.b * n + BUDGET.c * n * n + BUDGET.d * n * n * n;
+/** Big zombies' and bosses' health climbs from wave 40: +3% a wave to 80, then +6% a wave. */
 export function hpClimb(n: number) {
   if (n <= 40) return 1;
   if (n <= 80) return 1.03 ** (n - 40);
   return 1.03 ** 40 * 1.06 ** (n - 80);
 }
-/** A boss's health on boss wave n (10, 20, 30, …). */
-export const bossHp = (n: number) => BOSS_MULT * waveBudget(n);
-/** A boss has this many times the health of a whole wave (it walks slowly; everything on the roof gets a go at it). */
+/** A boss's health (hits) on boss wave n (10, 20, 30, …). */
+/** Boss health in hits: a small share of a wave's hits early on, growing to BOSS_MULT× by wave 60. */
+export const bossHp = (n: number) => BOSS_MULT * (0.25 + 0.75 * Math.min(1, n / 60) ** 1.6) * waveBudget(n);
 export const BOSS_MULT = env('BM', 1.2);
-export const SPAWN_SECONDS = (n: number) => Math.min(32, 8 + 0.4 * n);
-/** Wave n: zombie types that are out by then, weighted toward the newest; set by n alone. */
+export const SPAWN_SECONDS = (n: number) => Math.min(32, 14 + 0.3 * n);
+/** One spawn group's kinds at wave n: greens by level, the colours, Bloaters, the big zombies. */
+interface Pick { type: string; lvl?: number; hits: number; from: number }
+function picks(n: number, hpMult: number): Pick[] {
+  const out: Pick[] = [];
+  for (const [lvl, from] of [[1, 1], [2, 3], [3, 6], [4, 10], [5, 13]] as const) if (n >= from) out.push({ type: 'green', lvl, hits: lvl, from });
+  for (const z of ZTYPES) if (z.id !== 'green' && n >= z.from) out.push({ type: z.id, hits: rbe(z.id, 1, hpMult), from: z.from });
+  return out;
+}
+/** Wave n: groups of zombies (newer kinds weighted up, kinds far too weak for the wave dropped), set by n alone. */
 export function waveDef(n: number, diff: DiffDef, mutations = false): WaveDef {
   const r = rng(n * 7919 + 13);
-  // a difficulty's extra (or reduced) zombie health phases in over the first 40 waves; its prices apply from the start
+  // a difficulty's extra (or reduced) toughness phases in over the first 40 waves (big zombies and bosses only)
   const climb = hpClimb(n) * (1 + (diff.hp - 1) * Math.min(1, n / 40));
   const boss = n % 10 === 0;
-  let budget = waveBudget(n) * (boss ? 0.6 : 1);
-  const open = ZTYPES.filter((z) => z.from <= n);
-  // the newest type is the headline of a wave; older ones fill in. Types far too weak for the wave drop out, so
-  // late waves don't become thousands of shamblers.
-  const minHp = waveBudget(n) / 220;
-  const pool = open.filter((z, i) => z.hp >= minHp || i >= open.length - 2);
-  const weight = (z: ZType) => 1 + (pool.indexOf(z) + 1) ** 1.4;
-  const tw = pool.reduce((a, z) => a + weight(z), 0);
-  const pick = () => { let x = r() * tw; for (const z of pool) if ((x -= weight(z)) < 0) return z; return pool[pool.length - 1]; };
+  let budget = waveBudget(n) * (0.9 + 0.1 * diff.hp) * (boss ? 0.6 : 1);
+  const all = picks(n, climb);
+  const pool = all.filter((p, i) => p.hits >= waveBudget(n) / 260 || i >= all.length - 3);
+  const weight = (p: Pick) => 1 + (pool.indexOf(p) + 1) ** 1.3 * (p.from >= n - 6 ? 1.6 : 1);
+  const tw = pool.reduce((a, p) => a + weight(p), 0);
+  const pick = () => { let x = r() * tw; for (const p of pool) if ((x -= weight(p)) < 0) return p; return pool[pool.length - 1]; };
+  const camoFrom = mutations ? 6 : CAMO.from, regrowFrom = mutations ? 8 : REGROW.from, m = mutations ? 3 : 1;
   const list: Spawn[] = [];
-  // twists every 5th wave (not boss waves): a rush of the fastest type, or a block of the toughest
-  const twist = !boss && n % 5 === 0 ? (n / 5) % 2 : -1;
   while (budget > 0) {
-    let z = pick();
-    if (twist === 0) z = [...pool].sort((a, b) => b.speed - a.speed)[r() < 0.7 ? 0 : 1] ?? z;
-    if (twist === 1) z = [...pool].sort((a, b) => b.hp - a.hp)[r() < 0.6 ? 0 : 1] ?? z;
-    const s: Spawn = { type: z.id, at: 0 };
-    let hp = z.hp;
-    if (n >= (mutations ? 6 : ARMOUR.from) && r() < ARMOUR.chance * (mutations ? 4 : 1)) { s.armour = true; hp *= ARMOUR.hp; }
-    const v = r();
-    const am = mutations ? 3 : 1, from = mutations ? 0.4 : 1;
-    if (n >= ALPHA.from * from && v < ALPHA.chance * am) { s.variety = 2; hp *= ALPHA.mult; } else if (n >= FERAL.from * from && v < (FERAL.chance + ALPHA.chance) * am) { s.variety = 1; hp *= FERAL.mult; }
-    list.push(s);
-    budget -= hp;
+    // a group of the same kind, close together
+    const p = pick(), big = ztype(p.type).big;
+    const size = big ? 1 : Math.max(1, Math.min(14, Math.round((3 + r() * 8) * Math.min(1, budget / (p.hits * 6)))));
+    // a kind of zombie is never stealthy or regrowing in its first 6 waves: players meet it plain first
+    const fresh = !mutations && n < p.from + 6;
+    const camo = !big && !fresh && n >= camoFrom && (mutations || !ztype(p.type).armour || n >= 35) && r() < Math.min(0.3, (CAMO.chance + (n - camoFrom) * 0.003) * m * diff.hp ** 2);
+    const regrow = !big && !fresh && n >= regrowFrom && r() < Math.min(0.35, (REGROW.chance + (n - regrowFrom) * 0.004) * m);
+    // stealth packs stay small
+    for (let k = 0; k < (camo ? Math.min(size, 5) : size) && budget > 0; k++) { list.push({ type: p.type, lvl: p.lvl, at: 0, camo: camo || undefined, regrow: regrow || undefined }); budget -= p.hits; }
   }
-  // spread over the wave's spawn time, in small clumps
+  // groups in order, spread over the wave's spawn time
   const dur = SPAWN_SECONDS(n);
-  list.forEach((s, i) => { s.at = (i / list.length) * dur * (0.85 + r() * 0.15); });
-  list.sort((a, b) => a.at - b.at);
+  list.forEach((sp, i) => { sp.at = (i / list.length) * dur; });
   return { n, spawns: list, boss: boss ? { hp: bossHp(n) * climb, kind: n / 10 } : undefined, duration: dur, hpMult: climb };
 }
-/** Health, cash and lives of one spawn. */
+/** A spawn's hits (its own shell: a green's level, a Bloater's 10, a big zombie's pool) and everything inside it. */
 export function spawnStats(s: Spawn, mult: number) {
-  const z = ZTYPES.find((x) => x.id === s.type)!;
-  const v = s.variety === 2 ? ALPHA.mult : s.variety === 1 ? FERAL.mult : 1;
-  const a = s.armour ? ARMOUR.hp : 1;
-  return { hp: z.hp * v * a * mult, cash: Math.round(z.cash * v * (s.armour ? ARMOUR.cash : 1)), lives: Math.ceil(z.lives * (s.variety ? v / 2 : 1)) };
+  const z: ZType = ztype(s.type);
+  const own = s.type === 'green' ? s.lvl ?? 1 : z.big || s.type === 'bloater' ? Math.round(z.hp * mult) : z.hp;
+  return { hp: own, total: rbe(s.type, s.lvl ?? 1, mult) };
 }

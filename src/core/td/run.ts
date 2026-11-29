@@ -21,7 +21,7 @@ export const sectionSize = (players: number) => Math.floor(SLOTS / Math.max(1, p
 export const sectionOf = (slot: number, players: number) => { const k = Math.floor(slot / sectionSize(players)); return k < players ? k : -1; };
 /** Auto waves: each wave starts by itself after this many seconds, and all cash earned is worth AUTO_BONUS more. */
 export const AUTO_DELAY = 1.2, AUTO_BONUS = 0.1;
-export const SPEEDS = [1, 2];
+export const SPEEDS = [1, 2, 4];
 /** The front column of the rooftop reaches a little further up the road. */
 export const FRONT_RANGE = 0.04;
 /** Extra reach for a soldier up on a Watch Tower. */
@@ -459,7 +459,7 @@ export class Run {
     const best = { rate: Math.max(1, ...auras.map((a) => a.rate)), range: Math.max(0, ...auras.map((a) => a.range)), dmg: Math.max(0, ...auras.map((a) => a.dmg)) };
     const k = this.know, c = u.cls;
     const know = !u.hero && !!(k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c]);
-    return { auras, best, front: u.slot < SLOTS && u.slot % COLS === COLS - 1, tower: u.slot >= TOWER_SLOT, know };
+    return { auras, best, front: u.slot < SLOTS && u.slot % COLS === COLS - 1, tower: towerOf(u.slot) >= 0, know };
   }
   /** The upgrade (or hero) that gives a soldier its aura, for naming it. */
   auraName(u: Placed) {
@@ -477,7 +477,7 @@ export class Run {
     const own = this.ownStats(u);
     st = withAuras(own.aura ? { ...own } : own, own.aura ? [...near, { stats: own, dist: 0 }] : near, u.cls);
     if (u.slot < SLOTS && u.slot % COLS === COLS - 1) st = { ...st, range: Math.min(u.cls === 'sniper' ? 1 : 0.95, st.range + FRONT_RANGE) };
-    if (u.slot >= TOWER_SLOT) st = { ...st, range: st.range + TOWER_RANGE };
+    if (towerOf(u.slot) >= 0) st = { ...st, range: st.range + TOWER_RANGE };
     const k = this.know, c = u.cls;
     if (!u.hero && (k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c])) {
       st = { ...st, dmg: (st.dmg + (k.dmg[c] ?? 0)) * (k.dmgMul[c] ?? 1), rate: st.rate * (k.rate[c] ?? 1), range: Math.min(c === 'sniper' ? 1 : 0.95, st.range + (k.range[c] ?? 0)), crit: Math.min(0.9, st.crit + (k.crit[c] ?? 0)),
@@ -551,7 +551,7 @@ export class Run {
         s = { ...(r as unknown as RunSave), v: 2, players: [{ id: this.me, name: 'You', cash: o.cash, section: 0, kills: o.kills ?? 0 }], soldiers: o.soldiers.map((u) => ({ ...u, owner: this.me })) };
       }
       // a co-op run isn't resumed from this device's copy (the room's host has the real one); solo runs are
-      if (!s.room && DIFFS.some((d) => d.id === s.diff)) { s.soldiers = s.soldiers.filter((u) => u.slot < SLOTS); this.s = s; }
+      if (!s.room && DIFFS.some((d) => d.id === s.diff)) { s.soldiers = s.soldiers.filter((u) => u.slot < SLOTS || isSpot(u.slot) || towerOf(u.slot) >= 0); this.s = s; }   // maze spots are numbered from MAZE_SLOT
     } catch { /* a damaged save starts fresh */ }
   }
 }

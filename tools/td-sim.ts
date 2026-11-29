@@ -48,7 +48,8 @@ export function run(diffId: DiffId, verbose = false, maxWave = 200) {
     shop();
     const w = waveDef(n, diff);
     let work = 0, livesAt = 0, pay = 0;
-    for (const s of w.spawns) { const st = spawnStats(s, w.hpMult); work += st.hp; livesAt += st.lives; pay += st.cash * Number(process.env.CX ?? 1); const z = ztype(s.type); if (z.burst) { work += 4 * ztype('crawler').hp * w.hpMult; pay += 4; } }
+    // every hit is a level knocked off and pays $1; a zombie that gets through costs every hit it had left
+    for (const s of w.spawns) { const st = spawnStats(s, w.hpMult); work += st.total; livesAt += ztype(s.type).big ? Math.min(st.total, Math.ceil(diff.lives * 0.8)) : st.total; pay += st.total * Number(process.env.CX ?? 1); }
     const power = units.reduce((a, u) => a + score(baseStats(u.cls, u.tiers)), 0);
     const time = w.duration + Number(process.env.TB ?? 4);   // soldiers must keep up with the arrivals: only a few seconds of slack
     const leak = Math.max(0, Math.min(1, 1 - (power * time) / work));
@@ -60,7 +61,7 @@ export function run(diffId: DiffId, verbose = false, maxWave = 200) {
       const ok = power * bossTime * 0.8 >= w.boss.hp;
       if (!ok) lives -= Math.ceil(diff.lives * 0.8);
       bossNote = ok ? ' boss ✓' : ' BOSS LEAKED';
-      cash += Math.round(w.boss.hp / 40);
+      cash += Math.round(w.boss.hp / 4);
     }
     if (lives <= 0) { log.push(`wave ${n}: lost (leak ${(leak * 100).toFixed(0)}%${bossNote})`); break; }
     cash += waveBonus(n);
