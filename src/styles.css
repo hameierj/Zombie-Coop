@@ -2167,3 +2167,39 @@ body.td #app.wide .tp-menu { grid-template-columns: 1fr; }
 .hub-notes { grid-area: note; display: flex; flex-direction: column; gap: 6px; align-items: center; }
 .hub-notes .hub-notice { grid-area: auto; margin: 0; }
 .hub-notice.hub-invite { background: rgba(20,70,40,.94); border-color: #3fb661; color: #d8ffe4; }
+
+/* ---------- heroes ---------- */
+.td-card.hc .hc-ic { position: absolute; top: 3px; left: 5px; font-style: normal; font-size: 14px; }
+.hp-lv { font-style: normal; color: #ffd34d; font-size: 12px; margin-left: 2px; }
+.hp-bar { display: block; height: 5px; border-radius: 3px; background: #2a3140; overflow: hidden; margin: 2px 0; max-width: 160px; }
+.hp-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffd34d, #ffb43c); }
+.hp-body { display: flex; flex-direction: column; gap: 6px; overflow: auto; min-height: 0; flex: 1; padding-top: 4px; }
+.hp-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; background: #171d26; border: 1px solid var(--line); text-align: left; }
+.hp-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; } .hp-row b { font-size: 13px; } .hp-row span { font-size: 11px; color: var(--muted); line-height: 1.25; }
+.hp-ab, .ab-btn { position: relative; flex: none; width: 52px; height: 52px; border-radius: 50%; border: 2px solid #ffd34d; background: radial-gradient(circle at 50% 35%, #4a3a10, #1e1606); color: #fff;
+  font-size: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; overflow: hidden; }
+.hp-ab span { font: 800 9.5px Inter, system-ui, sans-serif; margin-top: 2px; color: #ffd34d; }
+.hp-ab.ready, .ab-btn.ready { box-shadow: 0 0 12px rgba(255,211,77,.55); animation: tdpulse 1.4s ease-in-out infinite; }
+.hp-ab.cd, .ab-btn.cd { border-color: #5a5030; filter: saturate(.5); }
+.hp-ab.cd::after, .ab-btn.cd::after { content: ''; position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.65) var(--cd), transparent 0); }
+.hp-ab.locked { border-color: #3a4150; background: #1a1f28; filter: grayscale(1); } .hp-ab.locked span { color: var(--muted); }
+.hp-path { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 12px; background: #2a1f3a; border: 1px solid #b77bff; }
+.hp-path b { flex: 1; text-align: left; }
+.hp-pass { margin: 0; font-size: 11.5px; color: #c9d0da; text-align: left; } .hp-pass em { color: #ffd34d; font-style: normal; display: block; margin-top: 2px; }
+#tdabil { position: fixed; z-index: 11; right: max(10px, var(--sar)); bottom: calc(var(--tabs-h) + 10px); display: flex; flex-direction: column; gap: 8px; }
+#tdabil[hidden] { display: none; }
+body.td:has(#app.wide) #tdabil { right: calc(var(--dock-w) + 12px); bottom: calc(var(--sab) + 12px); }
+.ab-btn { width: 56px; height: 56px; font-size: 26px; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+.ab-btn i { position: absolute; z-index: 1; font: 800 15px Inter, system-ui, sans-serif; font-style: normal; color: #fff; text-shadow: 0 1px 2px #000; }
+.hr-list { display: grid; grid-template-columns: 1fr; gap: 10px; text-align: left; }
+@media (min-width: 760px) { .hr-list { grid-template-columns: 1fr 1fr; } }
+.hr-card { padding: 12px; border-radius: 16px; background: #141a22; border: 1px solid var(--line); }
+.hr-card.focus { border-color: #ffd34d; box-shadow: 0 0 0 2px rgba(255,211,77,.3); } .hr-card.locked { opacity: .7; }
+.hr-top { display: flex; gap: 12px; align-items: center; } .hr-top img { width: 72px; height: 46px; object-fit: contain; }
+.hr-top > div { display: flex; flex-direction: column; } .hr-top b { font: 400 18px var(--display); } .hr-top small { color: var(--muted); }
+.hr-tag { font: 700 11px Inter, system-ui, sans-serif; color: #8ef0a6; margin-top: 2px; }
+.hr-card p { font-size: 13px; color: #c9d0da; margin: 8px 0; }
+.hr-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hr-card li { display: flex; gap: 8px; } .hr-card li em { font-style: normal; font-size: 18px; width: 24px; text-align: center; }
+.hr-card li div { display: flex; flex-direction: column; } .hr-card li b { font-size: 13px; } .hr-card li b small { color: #ffd34d; font-weight: 600; margin-left: 4px; }
+.hr-card li span { font-size: 12px; color: var(--muted); }

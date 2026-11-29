@@ -149,6 +149,9 @@ class Coop {
       case 'target': run.setTarget(d.id as number, d.t as never, from); break;
       case 'gadget': run.placeGadget(d.kind as never, d.p as number, d.l as number, from); break;
       case 'gsell': run.sellGadget(d.id as number, from); break;
+      case 'hero': run.placeHero(d.id as never, d.slot as number, from); break;
+      case 'hpath': run.heroPath(d.id as number, d.path as never, from); break;
+      case 'ability': run.useAbility(d.id as number, d.k as 0 | 1, from); break;
       case 'go': scene()?.tdStartWave(); break;
       case 'gift': this.gift(from, d.to as string, d.amount as number); break;
     }

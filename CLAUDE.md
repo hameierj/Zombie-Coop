@@ -110,6 +110,11 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   a random secret (`zombie-coop-secret`); the tables are locked and only `coop_*` functions that check the secret touch
   them. Online status and lobby invites use presence/broadcast on the `zombie-coop-online` channel. Test the SQL
   against a local Postgres (`/usr/lib/postgresql/16`), never by creating rows in the real project.
+- **Heroes** (`src/core/td/heroes.ts`; `placeHero`/`useAbility`/`heroPath`/`heroSoul` in `run.ts`; `tdAbility` and
+  `tdHeroTick` in the scene; `heroPanel`/`abilityBar`/`showHeroes` in `td.ts`): one per player, a `Placed` with `hero`
+  set. Levels 1–20 from hero XP (every kill and wave cleared); two abilities with cooldowns on the run clock
+  (`run.s.clock`, wave seconds). Kane (Rally, Airstrike), Chad (interest; Paperwork, Depreciation / Hostile Takeover),
+  Ghost (Mark for Death, Overwatch), Father Mercy (souls; Heaven: Rapture, Sanctuary / Hell: Damnation, Hellfire).
 - **Soldier XP** is shared: every kill gives 1 + wave/10 XP, split equally between the kinds of soldier you've placed.
 - **Balance:** `npx tsx tools/td-sim.ts [easy|medium]` (greedy bot; knobs BA/BB/BC wave budget, BM boss multiplier,
   TB slack seconds). In the browser a simple bot cleared Medium wave 31 with 19 lives (it lost 120 to the wave-20 boss).

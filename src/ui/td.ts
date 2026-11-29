@@ -16,6 +16,7 @@ import * as sfx from '../audio/sfx.ts';
 import { log } from '../core/log.ts';
 import { coop, myName, setMyName } from './coop.ts';
 import { friends } from '../core/td/friends.ts';
+import { HEROES as HERO_DEFS, heroDef, heroXpFor, abilityOpen, abilityName, abilityIcon, HERO_MAX, type HeroId } from '../core/td/heroes.ts';
 import { winKey, xpForLevel } from '../core/td/run.ts';
 import { KNOWLEDGE, CAMP, UNIT_CHAINS, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
@@ -39,8 +40,11 @@ let sel = -1;
 let pending: ClassId | null = null;
 /** A gadget picked in the Gadgets tab, waiting for a tap on the road; and the gadget selected on the road. */
 let gPending: GadgetId | null = null;
+/** A hero picked in the Heroes tab, waiting for a rooftop slot. */
+let hPending: HeroId | null = null;
 let gsel = -1;
 let dockSig = '';
+let abSig = '';
 /** A finger is down on the dock (or just lifted, waiting for its click): don't redraw it under the finger. */
 let pressing = false, pressUntil = 0;
 let menuUp = false;
@@ -68,6 +72,9 @@ export function initTD() {
   const hub = document.createElement('div');
   hub.id = 'tdhub'; hub.hidden = true;
   document.body.appendChild(hub);
+  const abil = document.createElement('div');
+  abil.id = 'tdabil'; abil.hidden = true;
+  document.body.appendChild(abil);
   const modal = document.createElement('div');
   modal.id = 'tdmodal'; modal.hidden = true;
   document.body.appendChild(modal);
@@ -122,9 +129,10 @@ function tapRoad(r: { p: number; l: number }) {
 function tapSlot(i: number) {
   if (!run.active || menuUp) return;
   targetPick = false;
-  if (i < 0) { sel = -1; pending = null; }
+  if (i < 0) { sel = -1; pending = null; hPending = null; }
   else if (run.soldierAt(i)) { sel = sel === i ? -1 : i; pending = null; sfx.click(); }
   else if (!run.canBuildAt(i)) { const o = run.slotOwner(i); flash = { text: o ? `That's ${o.name}'s section of the roof` : 'Nobody can build there', until: performance.now() + 1800 }; sel = -1; sfx.denied(); }
+  else if (hPending) { const u = run.placeHero(hPending, i); if (u || run.mirror) { sfx.buy(); sel = i; hPending = null; } else { sfx.denied(); sel = i; } }
   else if (pending) { const u = run.place(pending, i); if (u || run.mirror) { sfx.buy(); sel = i; pending = null; } else { sfx.denied(); sel = i; } }
   else { sel = sel === i ? -1 : i; sfx.click(); }
   dockSig = '';
@@ -141,7 +149,7 @@ function onClick(e: Event) {
     case 'go': scene()?.tdStartWave(); sfx.click(); break;
     case 'speed': run.speed = SPEEDS[(SPEEDS.indexOf(run.speed) + 1) % SPEEDS.length]; sfx.click(); break;
     case 'auto': run.autoWave = !run.autoWave; sfx.click(); break;
-    case 'tab': dockTab = arg as DockTab; sel = -1; pending = null; gPending = null; gsel = -1; sfx.click(); break;
+    case 'tab': dockTab = arg as DockTab; sel = -1; pending = null; gPending = null; hPending = null; gsel = -1; sfx.click(); break;
     case 'gcard': { const k = arg as GadgetId; if (!run.gadgetOk(k)) { sfx.denied(); break; } gPending = gPending === k ? null : k; sel = -1; pending = null; gsel = -1; sfx.click(); break; }
     case 'gsell': if (gsel >= 0) { run.sellGadget(gsel); gsel = -1; sfx.buy(); } break;
     case 'gclose': gsel = -1; gPending = null; sfx.click(); break;
@@ -171,7 +179,8 @@ function onClick(e: Event) {
     case 'main': closeMenu(); renderHub(); break;
     case 'coop-menu': showCoopMenu(); break;
     case 'roster': showRoster(); break;
-    case 'heroes': showSoonCard('Heroes', HEROES, 'Coming soon: one hero per player, levelling up during the run.'); break;
+    case 'heroes': showHeroes(); break;
+    case 'hero-info': showHeroes(arg as HeroId); break;
     case 'gadgets': showSoonCard('Gadgets', [...GADGET_DEFS.map((d): [string, string, string] => [d.icon, `${d.name} · ${run.level >= d.level ? '✅' : `🔒 level ${d.level}`}`, d.desc]), ...GADGETS.filter((x) => x[1] === 'Junk Pile' || x[1] === 'Watch Tower').map((x): [string, string, string] => [x[0], `${x[1]} · soon`, x[2]])], 'In a game, open the Gadgets tab, pick one and tap the road. Each player can have a few of each out at once.'); break;
     case 'records': showRecords(); break;
     case 'jukebox': jukeFrom = 'main'; showJukebox(); break;
@@ -190,6 +199,10 @@ function onClick(e: Event) {
     case 'vote': { const [kind, target] = arg.split(':'); coop.vote(kind as 'kick' | 'split', target); sfx.click(); break; }
     case 'song': sfx.setSoundtrack(arg as sfx.SoundtrackId); if (!sfx.soundPrefs().music) sfx.setMusic(true); sfx.click(); if (menuReopen) menuReopen(); break;
     case 'settings': showSettings(); break;
+    case 'hcard': { const h = arg as HeroId; if (!run.heroOk(h)) { sfx.denied(); break; } if (sel >= 0 && !run.soldierAt(sel)) { if (run.placeHero(h, sel) || run.mirror) sfx.buy(); else sfx.denied(); } else { hPending = hPending === h ? null : h; pending = null; gPending = null; } sfx.click(); break; }
+    case 'hpath': { const [id, path] = arg.split(':'); run.heroPath(Number(id), path as 'heaven' | 'hell'); sfx.allocate(); break; }
+    case 'ability': { const [id, k] = arg.split(':'); if (run.useAbility(Number(id), Number(k) as 0 | 1)) sfx.allocate(); else sfx.denied(); break; }
+    case 'hsell': if (confirm('Sell your hero? Their level is lost.')) { run.sell(Number(arg)); sel = -1; sfx.buy(); } break;
     case 'friends': friendMsg = ''; showFriends(); void friends.sync(myName(), run.level, true); break;
     case 'f-add': { const v = ($('#f-code') as HTMLInputElement | null)?.value ?? ''; friendMsg = 'Sending…'; showFriends(); void friends.add(v).then((m) => { friendMsg = m; showFriends(); }); break; }
     case 'f-accept': void friends.answer(arg, true); sfx.buy(); break;
@@ -254,6 +267,8 @@ function tick() {
   const info = sc?.tdInfo();
   const html = s ? dockHtml(info) : '';
   if (html !== dockSig && !pressing && performance.now() >= pressUntil) { dockSig = html; dock.innerHTML = html; }
+  const ab = abilityBar(), bar = $('#tdabil');
+  if (bar && ab !== abSig && !pressing && performance.now() >= pressUntil) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }
 }
 function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
   const s = run.s!, brk = info?.phase === 'break', over = info?.phase === 'over';
@@ -266,7 +281,7 @@ function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
     ${run.mirror ? `<span class="td-speed ro" title="The host sets the speed">${run.speed}×</span>` : `<button class="td-speed ${run.autoWave ? 'on' : ''}" data-td="auto" aria-pressed="${run.autoWave}" title="Auto waves: each wave starts by itself, and cash is worth ${Math.round(AUTO_BONUS * 100)}% more">AUTO${run.autoWave ? ` +${Math.round(AUTO_BONUS * 100)}%` : ''}</button>
     <button class="td-speed ${run.speed > 1 ? 'on' : ''}" data-td="speed" aria-label="Game speed">${run.speed > 1 ? '⏩' : '▶'} ${run.speed}×</button>`}${go}</div>`;
   const u = sel >= 0 ? run.soldierAt(sel) : undefined;
-  if (u) return top + soldierPanel(u);
+  if (u) return top + (u.hero ? heroPanel(u) : soldierPanel(u));
   const tabs = `<div class="td-tabs" role="tablist">${(['soldiers', 'gadgets', 'heroes'] as DockTab[]).map((t) => `<button class="${dockTab === t ? 'on' : ''}" data-td="tab" data-arg="${t}" role="tab" aria-selected="${dockTab === t}">${{ soldiers: 'Soldiers', gadgets: 'Gadgets', heroes: 'Heroes' }[t]}</button>`).join('')}</div>`;
   return top + tabs + (dockTab === 'gadgets' ? gadgetsHtml() : dockTab === 'heroes' ? heroesHtml() : shopHtml());
 }
@@ -307,10 +322,6 @@ const GADGETS: [string, string, string][] = [
   ['🪢', 'Barbed Wire', 'Slows and cuts zombies; wears out'], ['🛢️', 'Oil Slick', 'Slows; a Pyro sets it on fire'], ['🗑️', 'Junk Pile', 'Blocks a lane to funnel zombies'],
   ['🗼', 'Watch Tower', 'A platform up the road for 2 soldiers'], ['💣', 'Landmine', 'One big blast'], ['🔦', 'Floodlight', 'Reveals fog, +crit nearby'], ['🧱', 'Sandbags', 'Soaks the first leaks of a wave'],
 ];
-const HEROES: [string, string, string][] = [
-  ['💼', 'Chad from Finance', 'Never shoots. Interest on your cash, paperwork stuns, Depreciation'], ['✝️', 'Father Mercy', 'Collects souls: Heaven (heal, slow) or Hell (hellfire) path'],
-  ['🎖️', 'General Kane', 'RPG blasts, a damage aura, Airstrike'], ['🎯', 'Ghost', 'Sniper hero built to drop bosses'], ['🎧', 'DJ Rot', 'The party zombie switches sides: bass drops stun everything'],
-];
 const soonList = (items: [string, string, string][], foot: string) => `<div class="td-soon">${items.map(([i, n, d]) => `<div class="td-sitem"><span>${i}</span><div><b>${esc(n)}</b><em>${esc(d)}</em></div></div>`).join('')}</div><p class="td-hint">${foot}</p>`;
 function gadgetsHtml() {
   const g = gsel >= 0 ? run.gadgets.find((x) => x.id === gsel) : undefined;
@@ -329,7 +340,47 @@ function gadgetsHtml() {
   }).join('');
   return `<p class="td-hint">${hint}</p><div class="td-shop">${cards}</div>`;
 }
-function heroesHtml() { return soonList(HEROES, 'Coming in a later update: one hero per player, levelling up during the run.');
+function heroesHtml() {
+  const mine = run.myHero();
+  if (mine) return heroPanel(mine, true);
+  const hint = hPending ? `Tap an empty rooftop slot for ${esc(heroDef(hPending).name)}` : 'One hero per player. Heroes level up 1 → 20 during the game and unlock two abilities.';
+  const cards = HERO_DEFS.map((h) => {
+    if (!run.heroOk(h.id)) return `<div class="td-cardw"><button class="td-card soon hc" disabled><img class="px" src="${heroPic(h.id)}" alt=""><b>${esc(h.name)}</b><span>🔒 Level ${h.level}</span></button><button class="td-info" data-td="hero-info" data-arg="${h.id}" aria-label="About">i</button></div>`;
+    const c = run.heroCost(h.id), can = run.canAfford(c);
+    return `<div class="td-cardw"><button class="td-card hc ${can ? 'can' : ''} ${hPending === h.id ? 'on' : ''}" data-td="hcard" data-arg="${h.id}" title="${esc(h.desc)}"><em class="hc-ic">${h.icon}</em><img class="px" src="${heroPic(h.id)}" alt=""><b>${esc(h.name)}</b><span>${money(c)}</span></button><button class="td-info" data-td="hero-info" data-arg="${h.id}" aria-label="About ${esc(h.name)}">i</button></div>`;
+  }).join('');
+  return `<p class="td-hint">${hint}</p><div class="td-shop">${cards}</div>`;
+}
+const heroPic = (id: HeroId) => armedIcon(heroDef(id).look, undefined, id === 'chad');
+/** The hero panel: level and XP, abilities with cooldowns, Father Mercy's path choice. */
+function heroPanel(u: Placed, inTab = false) {
+  const d = heroDef(u.hero!), lv = run.heroLevel(u), xp = u.hxp ?? 0, lo = heroXpFor(lv), hi = heroXpFor(Math.min(HERO_MAX, lv + 1)), mine = u.owner === run.me;
+  const st = run.stats(u);
+  const head = `<div class="td-uhead"><img class="px" src="${heroPic(u.hero!)}" alt=""><div class="td-uname"><b>${d.icon} ${esc(d.name)} <em class="hp-lv">Lv ${lv}</em></b>
+    <span class="hp-bar"><i style="width:${lv >= HERO_MAX ? 100 : Math.min(100, ((xp - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%"></i></span>
+    <span>${st.rate ? `<em class="td-dps">⚔ ${fmtDps(dpsOf(st))} DPS</em> · ` : ''}${u.kills} kills${u.hero === 'mercy' ? ` · 👻 ${u.souls ?? 0} souls` : ''}</span></div>
+    ${st.rate ? `<button class="td-chip ${targetPick ? 'on' : ''}" data-td="target" title="Who it shoots first">🎯 ${TARGET_NAME[u.target]} ▾</button>` : ''}
+    ${mine && !run.mode.noSell ? `<button class="td-chip sell" data-td="hsell" data-arg="${u.id}">Sell ${money(run.sellValue(u))}</button>` : ''}${inTab ? '' : '<button class="td-x" data-td="close" aria-label="Close">✕</button>'}</div>`;
+  if (targetPick && !inTab) return head + targetPicker(u);
+  const path = u.hero === 'mercy' && !u.path ? (lv >= 3 && mine ? `<div class="hp-path"><b>Choose a path</b><button class="btn sm" data-td="hpath" data-arg="${u.id}:heaven">😇 Heaven</button><button class="btn sm danger" data-td="hpath" data-arg="${u.id}:hell">😈 Hell</button></div>` : `<p class="td-hint">At level 3, choose Heaven or Hell.</p>`) : '';
+  const abil = ([0, 1] as const).map((k) => {
+    const a = d.abilities[k], open = abilityOpen(u.hero!, lv, k, u.path), wait = run.abilityWait(u, k);
+    const nm = abilityName(u.hero!, k, lv, u.path), ic = abilityIcon(u.hero!, k, u.path);
+    const btn = !open ? `<button class="hp-ab locked" disabled>${ic}<span>🔒 Lv ${a.at}</span></button>`
+      : `<button class="hp-ab ${wait ? 'cd' : 'ready'}" data-td="ability" data-arg="${u.id}:${k}" ${wait || !mine ? 'disabled' : ''} style="--cd:${wait ? Math.round((wait / a.cd) * 100) : 0}%">${ic}<span>${wait ? `${Math.ceil(wait)}s` : 'Ready'}</span></button>`;
+    return `<div class="hp-row">${btn}<div><b>${esc(nm)}</b><span>${esc(a.desc)}</span></div></div>`;
+  }).join('');
+  return head + `<div class="hp-body">${path}${abil}<p class="hp-pass">⭐ ${esc(d.passive)}${lv >= HERO_MAX ? '' : ` <em>Level 20: ${esc(d.lv20)}</em>`}</p></div>`;
+}
+/** The quick ability buttons over the battlefield (your hero only). */
+function abilityBar() {
+  const u = run.s && !menuUp ? run.myHero() : undefined;
+  if (!u) return '';
+  const lv = run.heroLevel(u);
+  return ([0, 1] as const).filter((k) => abilityOpen(u.hero!, lv, k, u.path)).map((k) => {
+    const wait = run.abilityWait(u, k), a = heroDef(u.hero!).abilities[k];
+    return `<button class="ab-btn ${wait ? 'cd' : 'ready'}" data-td="ability" data-arg="${u.id}:${k}" ${wait ? 'disabled' : ''} style="--cd:${wait ? Math.round((wait / a.cd) * 100) : 0}%" title="${esc(abilityName(u.hero!, k, lv, u.path))}">${abilityIcon(u.hero!, k, u.path)}${wait ? `<i>${Math.ceil(wait)}</i>` : ''}</button>`;
+  }).join('');
 }
 
 // ---------- upgrade pictures: what a tier does, at a glance ----------
@@ -460,7 +511,7 @@ function renderHub() {
       <div class="hub-squad">${stage.map((c, i) => `<img class="px" src="${unitPic(c)}" alt="" style="--d:${i * 0.23}s">`).join('')}</div><div class="hub-roof"></div></div>
     <div class="hub-bottom">
       ${rb('roster', `<img class="px" src="${unitPic('pistol')}" alt="">`, 'Soldiers', 'big')}
-      ${rb('heroes', '🦸', 'Heroes', 'big new')}
+      ${rb('heroes', '🦸', 'Heroes', 'big')}
       <button class="hub-play" data-td="solo"><span>▶</span><b>PLAY</b></button>
       ${rb('coop-menu', '👥', 'Co-op', 'big co')}
       ${rb('know', '📘', 'Knowledge', `big ${run.knowPoints ? 'glow' : ''}`)}
@@ -552,6 +603,18 @@ function showJukebox() {
     <div class="jk-cols"><section><h4>Songs</h4><div class="jk-songs">${songs}</div></section>
     <section><h4>Playlist <small>${pl.ids.length ? `${pl.ids.length} song${pl.ids.length === 1 ? '' : 's'}${pl.shuffle ? ' · shuffled' : ''}` : ''}</small></h4><div class="jk-list">${list}</div>
       <div class="jk-plbtns"><button class="btn ghost sm" data-td="pl-all">Add all</button>${pl.ids.length ? '<button class="btn ghost sm" data-td="pl-clear">Clear</button>' : ''}</div></section></div>`);
+}
+/** Heroes (from the hub, or a card's i): every hero, what they do, their abilities and unlock level. */
+function showHeroes(focus?: HeroId) {
+  menuKind = 'heroes';
+  const back = run.s ? 'resume' : 'main';
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="${back}" aria-label="Back">↩</button><h2>Heroes</h2></div>
+    <p class="sub">One hero per player, placed on a rooftop slot from the Heroes tab in a game. Heroes level 1 → 20 from every kill and wave cleared.</p>
+    <div class="hr-list">${HERO_DEFS.map((h) => `<div class="hr-card ${focus === h.id ? 'focus' : ''} ${run.heroOk(h.id) ? '' : 'locked'}"><div class="hr-top"><img class="px" src="${heroPic(h.id)}" alt=""><div><b>${h.icon} ${esc(h.name)}</b><small>${esc(h.title)}</small>
+      <span class="hr-tag">${run.heroOk(h.id) ? `✅ Unlocked · $${h.cost}` : `🔒 Account level ${h.level}`}</span></div></div><p>${esc(h.desc)}</p>
+      <ul>${h.abilities.map((a) => `<li><em>${a.icon}</em><div><b>${esc(a.name)} <small>Lv ${a.at} · ${a.cd}s</small></b><span>${esc(a.desc)}</span></div></li>`).join('')}
+      <li><em>⭐</em><div><b>Passive</b><span>${esc(h.passive)}</span></div></li><li><em>👑</em><div><b>Level 20</b><span>${esc(h.lv20)}</span></div></li></ul></div>`).join('')}</div>`);
+  if (focus) window.setTimeout(() => document.querySelector('.hr-card.focus')?.scrollIntoView({ block: 'center' }), 30);
 }
 /** Friends: your code, adding by code, requests, and the friend list (online, in a lobby: Join; you in a lobby: Invite). */
 let friendMsg = '';
