@@ -426,7 +426,7 @@ export class BattleScene extends Phaser.Scene {
     this.floatText(TD ? `-${z.lives ?? 1} ♥` : `-${dmg} BASE`, x - 4 * this.px, y - 24 * this.px, true);
     this.shake(z.boss ? 400 : 90, z.boss ? 0.012 : 0.003);
     if (z.boss) { this.cameras.main.flash(300, 255, 0, 0); sfx.boom(); }
-    if (TD) { if (!run.mirror && run.loseLives(z.lives ?? 1)) this.tdLost(); }
+    if (TD) { if (!run.mirror && run.loseLives(z.lives ?? 1, !!z.boss)) this.tdLost(); }
     else if (game.baseHit(dmg) && this.phase === 'wave') this.gameOver();
   }
   /** The base fell: the run is over. */

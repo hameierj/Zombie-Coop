@@ -6,6 +6,8 @@ import type { ClassId } from '../model.ts';
 import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
+import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
+import { SELL_BACK } from './data.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
 export const TD = true;
@@ -39,6 +41,8 @@ export interface RunSave {
   v: 2; diff: DiffId; map?: MapId; mode?: ModeId; wave: number; lives: number; soldiers: Placed[]; players: Player[]; nextId: number; kills: number;
   /** Set once the final wave is cleared; play can go on (Endless). */
   won?: boolean; over?: boolean; startedAt: number;
+  /** Lives at the start (Field Medic heals up to this), and whether Last Breath has been used. */
+  maxLives?: number; breath?: boolean;
   /** Co-op: the room code. */
   room?: string;
 }
@@ -52,6 +56,8 @@ export interface Profile {
   /** XP per soldier type (from its kills), and the upgrade tiers bought with it ("path-tier", tiers 2–4 = 3rd–5th). */
   sxp?: Partial<Record<ClassId, number>>;
   unl?: Partial<Record<ClassId, string[]>>;
+  /** Command Knowledge bought, and whether it's switched on. */
+  know?: string[]; knowOff?: boolean;
 }
 export const winKey = (map: MapId, d: DiffId, m: ModeId) => `${map}:${d}:${m}`;
 /** XP for clearing wave n on a difficulty: harder difficulties pay more. Account levels come from total XP. */
@@ -92,6 +98,30 @@ export class Run {
   get mode() { return modeDef(this.s?.mode); }
   get wins() { return this.profile.wins ?? []; }
   get bounty() { return this.profile.bounty ?? 0; }
+  // ---------- Command Knowledge ----------
+  get knowOwned() { return this.profile.know ?? []; }
+  get knowPoints() { return Math.max(0, this.level - 1 - this.knowOwned.length); }
+  get knowOn() { return !this.profile.knowOff; }
+  set knowOn(v: boolean) { this.profile.knowOff = !v; this.knowCache = null; this.statsCache.clear(); this.saveProfile(); this.emit('change'); }
+  private knowCache: KnowEffects | null = null;
+  /** Knowledge in effect for this game: solo games only (co-op stays even), and only while switched on. */
+  get know(): KnowEffects {
+    if (!this.knowOn || (this.s && this.s.room)) return noEffects();
+    return (this.knowCache ??= knowEffects(this.knowOwned));
+  }
+  buyKnow(id: string) {
+    if (this.knowPoints < 1 || !knowOpen(id, this.knowOwned)) return false;
+    this.profile.know = [...this.knowOwned, id];
+    this.knowCache = null; this.statsCache.clear(); this.saveProfile(); this.emit('change');
+    return true;
+  }
+  /** Take back every knowledge point, for Bounty. */
+  respecKnow() {
+    if (!this.knowOwned.length || this.bounty < RESPEC_BOUNTY) return false;
+    this.profile.bounty = this.bounty - RESPEC_BOUNTY; this.profile.know = [];
+    this.knowCache = null; this.statsCache.clear(); this.saveProfile(); this.emit('change');
+    return true;
+  }
   /** Can this soldier be placed in the current mode? */
   allowed(cls: ClassId) { const o = this.mode.only; return !o || o.includes(cls); }
   // ---------- progression: soldiers by account level, upgrade tiers by soldier XP ----------
@@ -122,8 +152,11 @@ export class Run {
     const d = diffDef(diff), md = modeDef(mode);
     this.profile.map = map;
     this.mirror = false;
-    this.s = { v: 2, diff, map, mode, wave: 1, lives: md.lives ?? d.lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room,
-      players: players.map((p, i) => ({ id: p.id, name: p.name, cash: md.startCash ?? START_CASH, section: i, kills: 0 })) };
+    this.knowCache = null;
+    const k = room || !this.knowOn ? noEffects() : knowEffects(this.knowOwned);
+    const lives = md.lives ?? d.lives + k.startLives;
+    this.s = { v: 2, diff, map, mode, wave: 1, lives, maxLives: lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room,
+      players: players.map((p, i) => ({ id: p.id, name: p.name, cash: (md.startCash ?? START_CASH) + (md.startCash ? 0 : k.startCash), section: i, kills: 0 })) };
     this.profile.runs++;
     this.statsCache.clear();
     this.save();
@@ -136,18 +169,22 @@ export class Run {
   private pay(c: number, by: string) { const p = this.player(by); if (!p || p.cash < c) return false; p.cash -= c; return true; }
   /** Earn cash (kills, wave bonus): split equally among everyone still in the game; auto waves add 10%. Cash keeps
    * its fractions and is shown rounded down. */
-  gain(c: number) {
+  gain(c: number, kind: 'kill' | 'bonus' = 'kill') {
     const ps = this.inGame;
     if (!ps.length || this.mode.noIncome) return;
-    const each = (c * this.cashMult) / ps.length;
+    const k = this.know, extra = 1 + (kind === 'kill' ? k.killCash : k.waveBonus);
+    const each = (c * this.cashMult * extra) / ps.length;
     for (const p of ps) p.cash += each;
     this.emit('cash');
   }
   /** A zombie reached the barricade. Returns true if that ended the run. */
-  loseLives(n: number) {
+  loseLives(n: number, boss = false) {
     const s = this.s;
     if (!s || s.over) return false;
+    const k = this.know;
+    if (boss && k.bossLives) n = Math.max(1, Math.round(n * (1 - k.bossLives)));
     s.lives = Math.max(0, s.lives - n);
+    if (s.lives <= 0 && k.lastBreath && !s.breath) { s.breath = true; s.lives = 1; this.emit('lives', n); this.emit('last-breath'); return false; }
     this.emit('lives', n);
     if (s.lives > 0) return false;
     s.over = true;
@@ -166,8 +203,10 @@ export class Run {
   waveCleared(n: number) {
     const s = this.s;
     if (!s || s.over || n !== s.wave) return;
-    this.gain(waveBonus(n));
+    this.gain(waveBonus(n), 'bonus');
     this.earnXp(n);
+    const regen = this.know.liveRegen;
+    if (regen && s.lives < (s.maxLives ?? s.lives)) s.lives = Math.min(s.maxLives ?? s.lives, s.lives + regen);
     s.wave = n + 1;
     this.record();
     const final = n === this.diff.waves && !s.won;
@@ -199,7 +238,7 @@ export class Run {
   canBuildAt(slot: number, by = this.me) { const o = this.slotOwner(slot); return !!o && (o.id === by || !!o.out); }
   soldierAt(slot: number) { return this.s?.soldiers.find((u) => u.slot === slot); }
   soldier(id: number) { return this.s?.soldiers.find((u) => u.id === id); }
-  placeCost(cls: ClassId) { return price(soldierDef(cls).cost, this.diff); }
+  placeCost(cls: ClassId) { return price(soldierDef(cls).cost * (this.know.price[cls] ?? 1), this.diff); }
   /** Actions. On a co-op guest they go to the host; on the host (and in solo) they're applied for player `by`. */
   place(cls: ClassId, slot: number, by = this.me) {
     if (this.mirror) { this.forward?.('place', { cls, slot }); return null; }
@@ -214,7 +253,7 @@ export class Run {
     this.emit('place', u); this.emit('change');
     return u;
   }
-  upgradeCost(u: Placed, p: number) { return upgradeCost(u.cls, p, u.tiers[p], this.diff); }
+  upgradeCost(u: Placed, p: number) { const c = upgradeCost(u.cls, p, u.tiers[p], this.diff), m = u.tiers[p] === 0 ? this.know.tier1[u.cls] ?? 1 : 1; return m === 1 ? c : Math.max(5, Math.round((c * m) / 5) * 5); }
   canUpgrade(u: Placed, p: number) {
     const r = canUpgrade(u.tiers, p);
     if (!r.ok) return { ok: false, why: r.why ?? '' };
@@ -233,7 +272,7 @@ export class Run {
     this.emit('upgrade', { id, p }); this.emit('change');
     return true;
   }
-  sellValue(u: Placed) { return sellValue(u.spent); }
+  sellValue(u: Placed) { return Math.floor(u.spent * (SELL_BACK + this.know.sellBack)); }
   sell(id: number, by = this.me) {
     if (this.mirror) { this.forward?.('sell', { id }); return; }
     const s = this.s, u = this.soldier(id), p = this.player(by);
@@ -256,6 +295,11 @@ export class Run {
     const own = baseStats(u.cls, u.tiers);
     st = withAuras(own.aura ? { ...own } : own, own.aura ? [...near, { stats: own, dist: 0 }] : near, u.cls);
     if (u.slot % COLS === COLS - 1) st = { ...st, range: Math.min(u.cls === 'sniper' ? 1 : 0.95, st.range + FRONT_RANGE) };
+    const k = this.know, c = u.cls;
+    if (k.dmg[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c]) {
+      st = { ...st, dmg: st.dmg + (k.dmg[c] ?? 0), rate: st.rate * (k.rate[c] ?? 1), range: Math.min(c === 'sniper' ? 1 : 0.95, st.range + (k.range[c] ?? 0)), crit: Math.min(0.9, st.crit + (k.crit[c] ?? 0)),
+        targets: st.targets + (k.targets[c] ?? 0), splash: st.splash * (k.splash[c] ?? 1), burn: st.burn * (k.burn[c] ?? 1), bossDmg: st.bossDmg * (k.bossDmg[c] ?? 1) };
+    }
     this.statsCache.set(u.id, st);
     return st;
   }
@@ -313,7 +357,7 @@ export class Run {
     try {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
       if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: !!p.autoWave, map: p.map, xp: p.xp ?? 0, bounty: p.bounty ?? 0,
-        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {} };
+        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {}, know: p.know ?? [], knowOff: p.knowOff };
       const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as (RunSave | RunSaveV1) & { over?: boolean } | null;
       if (!r || r.over) return;
       let s = r as RunSave;

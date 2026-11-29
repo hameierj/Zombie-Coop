@@ -13,6 +13,7 @@ import * as sfx from '../audio/sfx.ts';
 import { log } from '../core/log.ts';
 import { coop, myName, setMyName } from './coop.ts';
 import { winKey, xpForLevel } from '../core/td/run.ts';
+import { KNOWLEDGE, KNOW_CATS, RESPEC_BOUNTY, knowOpen, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
 
@@ -143,6 +144,11 @@ function onClick(e: Event) {
     case 'tier': { const [c, p, k] = arg.split(':'); infoTier = [Number(p), Number(k)]; showInfo(c as ClassId); break; }
     case 'unlock': { const [c, p, k] = arg.split(':'); if (run.unlockTier(c as ClassId, Number(p), Number(k))) sfx.allocate(); else sfx.denied(); showInfo(c as ClassId); break; }
     case 'rtab': rosterTab = arg; showRoster(); break;
+    case 'know': showKnowledge(); break;
+    case 'know-cat': knowCat = arg as KnowCat; knowSel = ''; showKnowCat(); break;
+    case 'know-node': { if (knowSel === arg && run.buyKnow(arg)) sfx.allocate(); knowSel = arg; showKnowCat(); break; }
+    case 'know-toggle': run.knowOn = !run.knowOn; sfx.click(); showKnowledge(); break;
+    case 'know-respec': if (confirm(`Take back all your knowledge points for 💰${RESPEC_BOUNTY} Bounty?`) && run.respecKnow()) sfx.buy(); showKnowledge(); break;
     case 'info-close': if (run.s && !run.s.over) closeMenu(); else showRoster(); break;
     case 'resume': closeMenu(); break;
     case 'restart': { const d = run.s?.diff ?? 'medium'; closeMenu(); if (run.coop) coop.begin(); else run.start(d); break; }
@@ -268,7 +274,7 @@ function renderHub() {
     </div>
     ${coop.notice ? `<p class="hub-notice">${esc(coop.notice)}</p>` : ''}
     <div class="hub-side l">${rb('', '⚙️', 'Settings', 'sm', '', 'settings')}${rb('records', '🏅', 'Records', 'sm')}${rb('jukebox', '🎵', 'Jukebox', 'sm')}${rb('help', '❓', 'How to play', 'sm')}</div>
-    <div class="hub-side r">${rejoin ? rb('rejoin', '↩️', `Rejoin ${rejoin}`, 'sm glow', rejoin) : ''}${rb('join-open', '🔑', 'Join code', 'sm')}${rb('maps', '🗺️', 'Maps', 'sm')}</div>
+    <div class="hub-side r">${rejoin ? rb('rejoin', '↩️', `Rejoin ${rejoin}`, 'sm glow', rejoin) : ''}${rb('join-open', '🔑', 'Join code', 'sm')}${rb('maps', '🗺️', 'Maps', 'sm')}${rb('gadgets', '🧰', 'Gadgets', 'sm')}</div>
     <div class="hub-stage"><h1 class="hub-logo">ZOMBIE <span>CO-OP</span></h1>
       <div class="hub-squad">${stage.map((c, i) => `<img class="px" src="${classIcon(c)}" alt="" style="--d:${i * 0.23}s">`).join('')}</div><div class="hub-roof"></div></div>
     <div class="hub-bottom">
@@ -276,7 +282,7 @@ function renderHub() {
       ${rb('heroes', '🦸', 'Heroes', 'big new')}
       <button class="hub-play" data-td="solo"><span>▶</span><b>PLAY</b></button>
       ${rb('coop-menu', '👥', 'Co-op', 'big co')}
-      ${rb('gadgets', '🧰', 'Gadgets', 'big new')}
+      ${rb('know', '📘', 'Knowledge', `big ${run.knowPoints ? 'glow' : ''}`)}
     </div>`;
   el.hidden = false;
   if (html !== hubSig) { hubSig = html; el.innerHTML = html; }
@@ -291,6 +297,32 @@ function showCoopMenu() {
     <div class="td-mbtns"><button class="btn td-big-btn co" data-td="host">👥 Host a game</button><button class="btn ghost td-big-btn" data-td="join-open">🔑 Join with a code</button>
     ${rejoin ? `<button class="btn ghost td-big-btn re" data-td="rejoin" data-arg="${rejoin}">↩ Rejoin room ${rejoin}</button>` : ''}</div>
     ${nameBox()}<div class="td-mbtns"><button class="btn ghost" data-td="main">Back</button></div>`);
+}
+/** Command Knowledge: points from account levels, spent on permanent perks (solo games). */
+let knowCat: KnowCat = 'infantry';
+let knowSel = '';
+function showKnowledge() {
+  menuKind = 'know';
+  const own = run.knowOwned;
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="main" aria-label="Back">↩</button><h2>Command Knowledge</h2></div>
+    <div class="kn-bar"><span class="kn-pts">📘 <b>${run.knowPoints}</b> point${run.knowPoints === 1 ? '' : 's'} to spend</span><span class="sub small">1 per account level · level ${run.level}</span></div>
+    <div class="kn-cats">${KNOW_CATS.map((c) => { const have = KNOWLEDGE.filter((k) => k.cat === c.id && own.includes(k.id)).length; return `<button class="kn-cat" data-td="know-cat" data-arg="${c.id}" style="--cc:${c.color}"><span>${c.icon}</span><b>${c.name}</b><em>📘 ${have}/6</em></button>`; }).join('')}</div>
+    <div class="kn-foot"><button class="td-chip ${run.knowOn ? 'on-g' : ''}" data-td="know-toggle">${run.knowOn ? '✅ Knowledge on' : '⬜ Knowledge off'}</button><span class="sub small">Applies in solo games.</span>
+      <button class="td-chip" data-td="know-respec" ${own.length && run.bounty >= RESPEC_BOUNTY ? '' : 'disabled'}>♻️ Respec · 💰${RESPEC_BOUNTY}</button></div>`);
+}
+function showKnowCat() {
+  menuKind = 'know';
+  const c = KNOW_CATS.find((x) => x.id === knowCat)!, own = run.knowOwned;
+  const node = (chain: 0 | 1, step: number) => {
+    const k = KNOWLEDGE.find((x) => x.cat === knowCat && x.chain === chain && x.step === step)!;
+    const has = own.includes(k.id), open = knowOpen(k.id, own), can = open && run.knowPoints > 0;
+    return `<button class="kn-node ${has ? 'has' : can ? 'can' : open ? 'open' : 'shut'} ${knowSel === k.id ? 'sel' : ''}" data-td="know-node" data-arg="${k.id}" style="--cc:${c.color}"><span>${k.icon}</span><b>${esc(k.name)}</b></button>`;
+  };
+  const sel = KNOWLEDGE.find((x) => x.id === knowSel);
+  const selHtml = sel ? `<div class="ti-detail"><div><b>${sel.icon} ${esc(sel.name)}</b><span>${esc(sel.desc)}</span></div>${own.includes(sel.id) ? '<span class="good">Learned</span>' : knowOpen(sel.id, own) ? (run.knowPoints ? `<button class="btn" data-td="know-node" data-arg="${sel.id}">Learn · 📘1</button>` : '<span class="sub small">No points left</span>') : '<span class="sub small">Learn the one above first</span>'}</div>` : '<p class="sub small">Tap a perk to read it, tap again to learn it.</p>';
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="know" aria-label="Back">↩</button><h2>${c.icon} ${c.name} Knowledge</h2></div>
+    <div class="kn-bar"><span class="kn-pts">📘 <b>${run.knowPoints}</b></span></div>
+    <div class="kn-tree">${[0, 1].map((ch) => `<div class="kn-chain">${[0, 1, 2].map((st) => node(ch as 0 | 1, st)).join('<i class="kn-arrow">▼</i>')}</div>`).join('')}</div>${selHtml}`);
 }
 let rosterTab = 'infantry';
 function showRoster() {
