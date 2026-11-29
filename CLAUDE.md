@@ -195,12 +195,13 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Streams:** the Pyro's fire is drawn every frame while it fires (`flameStream`: a rippling ribbon plus puffs; the
   Cutting Beam is a steady lance), not one burst per shot (owner 2026-11-29). `shoot` only records where it points.
 - **Sandbox** opens everything for that game (`run.open`: every soldier, hero, gadget and tier) and earns no XP.
-- **Knowledge perks** (`knowledge.ts`; owner 2026-11-29): each unit's tree follows its three upgrade paths. Per path:
-  a Deal (that path 12% cheaper, `pathCost`), Training (a bonus once the path is started), and a capstone (works from
-  tier 3). Plus three combos, one per pair of paths (both at tier 2; needs both Training perks, `KnowNode.needs`).
-  Capstones and combos are in `UNIT_PERKS` as `Mods`; they reach a soldier through `run.knowMods` → `baseStats(…,
-  extra)`, so anything a tier can do a perk can do. Descriptions are generated (`describe`). Old perk ids are gone,
-  so points spent on them come back.
+- **Knowledge perks** (`knowledge.ts`; owner 2026-11-29: unique and on brand for each unit, discounts only as two
+  one-offs): each unit has chains of Gear, Training and Tactics (three perks each, in `UNIT_PERKS` as `Mods`, e.g. the
+  Rifleman's Night Vision Goggles, AP Rounds, Grenade Launcher) and a Supply chain (15% off placing, 15% off
+  upgrades, one more perk). They reach every soldier of that type through `run.knowMods` → `baseStats(…, extra)`.
+  Two perk-only mods: `vet` (stronger for every wave since it was placed, `Placed.w0`) and `pzone` (a zone left where
+  it shoots, as well as any zone from its tiers). Descriptions are generated (`describe`). Changing perk ids returns
+  the points spent on them.
 - **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
   are placed at `l` 0 and their lane is ignored when checking who's on them.
 - **Burrower** (`ZTYPES`, wave 13+): digs under for 1.5 s at a time (`z.under`: can't be hit, moves faster, drawn as

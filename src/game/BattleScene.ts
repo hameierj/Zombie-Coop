@@ -103,7 +103,7 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
   /** Tower defense: which way it faces (1 right, -1 left), seconds since its last shot, and the size of its muzzle flash. */
   face?: 1 | -1; idle?: number; flashK?: number;
   /** Signature moves: spin-up (0…1), seconds to the next fan of shots / called shot / thing left on the road, shots left in a fan. */
-  spinUp?: number; burstT?: number; burstLeft?: number; powerT?: number; zoneT?: number;
+  spinUp?: number; burstT?: number; burstLeft?: number; powerT?: number; zoneT?: number; pzT?: number;
   /** Flying units: the aircraft's shadow on the ground. */
   shade?: Phaser.GameObjects.Image; craft?: Phaser.GameObjects.Image;
   /** Attack moves: the weapon swinging through an arc (radians, relative to its aim), and a lunge toward the target (1 → 0). */
@@ -1404,6 +1404,7 @@ export class BattleScene extends Phaser.Scene {
       this.shoot(s, u.cls, hits, st.evo, called ? { ...sfxs, big: true } : sfxs);
       if (called) { const [cx, cy] = this.zombieCenter(target); this.floatText('CALLED SHOT', cx, cy - 22 * this.px, true); this.shake(120, 0.004); }
       if (st.zone && !st.zone.aimed) { s.zoneT = (s.zoneT ?? 0) - 1 / drawn; if (s.zoneT <= 0) { s.zoneT = st.zone.every; this.tdDrop(u.id, st.zone, { path: target.path ?? 0, p: target.p, l: target.l }); } }
+      if (st.pzone) { s.pzT = (s.pzT ?? st.pzone.every * 0.5) - 1 / drawn; if (s.pzT <= 0) { s.pzT = st.pzone.every; this.tdDrop(u.id, st.pzone, { path: target.path ?? 0, p: target.p, l: target.l }); } }
       const splashed = st.splash > 0 ? this.zombies.filter((z) => z.alive && !hits.includes(z) && this.dist(z, target!) < st.splash) : [];
       if (st.splash > 0 && u.cls !== 'chemist' && u.cls !== 'farmer') { const [tx, ty] = this.zombieCenter(target); this.explode(tx, ty + 6 * this.px, Math.min(1.4, 0.4 + st.splash * 6)); }
       if (run.mirror) continue;   // guests only draw the shots
