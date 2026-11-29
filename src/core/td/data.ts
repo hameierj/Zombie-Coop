@@ -230,7 +230,7 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
       { name: 'Heavy', tiers: [
         t('Hollow Points', 160, '+1 damage a shot.', { dmg: 1 }),
-        t('Revolver', 380, 'Punches through 3 more zombies, a little slower.', { targets: 3, rate: 0.85 }),
+        t('Revolver', 380, 'Swaps the pistol for a revolver: punches through 3 more zombies, a little slower.', { targets: 3, rate: 0.85, evo: 0 }),
         t('.357 Magnum', 1200, '+2 damage, breaks armour and shoves zombies back.', { dmg: 2, ap: true, knock: 0.008, evo: 0 }),
         t('Desert Hawk', 4000, '+4 damage, +4 pierce, double damage to bosses and big zombies.', { dmg: 4, targets: 4, bossDmg: 2, evo: 0 }),
         t('Hand Cannon', 20000, 'One shot through the whole line: +14 damage, +20 pierce, triple damage to big ones.', { dmg: 14, targets: 20, bossDmg: 3, knock: 0.02, evo: 0 }),

@@ -4,6 +4,7 @@
 // px / RES, so layout code keeps working in art units. The same canvases are exported as data URLs for the DOM.
 import type { ClassId } from '../core/model.ts';
 import { ULTS } from '../core/model.ts';
+import { soldierDef, type Tier } from '../core/td/data.ts';
 type DamageType = 'physical' | 'fire' | 'shock' | 'toxic' | 'cryo';
 type StrainId = string;
 type Ctx = CanvasRenderingContext2D;
@@ -526,6 +527,8 @@ interface HeroLook {
   emblem?: string; cape?: string; aura?: string; pack?: string; banner?: string; quiver?: string; tanks?: string; coil?: string; horns?: string;
   /** Sitting on something (the Farmer's tractor). */
   ride?: 'tractor';
+  /** A sentry gun set up in front (the Engineer): 1 single, 2 twin, 3 a nest. */
+  sentry?: number;
   over?: 'orange-vest' | 'plate' | 'bandolier' | 'ammo-belt' | 'coils' | 'none';
   back?: 'tank' | 'antenna' | 'radio' | 'none'; ears?: boolean;
 }
@@ -705,6 +708,13 @@ function paintHero(L: HeroLook, i: number, frame: number): HTMLCanvasElement {
     if (L.mask) { ctx.beginPath(); ctx.moveTo(9.4, 6.9 + b); ctx.lineTo(13, 7.1 + b); ctx.quadraticCurveTo(12.8, 9.8 + b, 10.6, 9.8 + b); ctx.quadraticCurveTo(8.8, 9.4 + b, 9.4, 6.9 + b); ctx.closePath(); shade(ctx, L.mask, 9, 6.9 + b, 4.2, 3); edge(ctx, 0.3); }
     if (L.pads) { ell(ctx, 8.4, 10.3 + b, 2.5, 1.7); shade(ctx, L.pads, 5.9, 8.6 + b, 5, 3.4, 0.45, 0.3); edge(ctx, 0.4); ell(ctx, 8.2, 9.8 + b, 0.5, 0.4); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fill(); }
     if (L.knee) { ell(ctx, 13.3, 19.5, 1.8, 1.5); shade(ctx, L.knee, 11.5, 18, 3.6, 3); edge(ctx, 0.35); ell(ctx, 5.4, 22, 1.5, 1.2); shade(ctx, darken(L.knee, 0.2), 3.9, 20.8, 3, 2.4); edge(ctx, 0.3); }
+    if (L.sentry) {   // a sentry gun on a tripod in front of the builder
+      ctx.strokeStyle = '#2a2e36'; ctx.lineWidth = 0.6; for (const x of [15.2, 17.4, 19.4]) { ctx.beginPath(); ctx.moveTo(17.4, 20.6); ctx.lineTo(x, 24.2); ctx.stroke(); }
+      const n = L.sentry >= 2 ? 2 : 1;
+      rr(ctx, 15, 18.2 - (L.sentry >= 3 ? 0.6 : 0), 3.6, 2.6 + (L.sentry >= 3 ? 0.6 : 0), 0.7); shade(ctx, L.sentry >= 3 ? '#5ab4ff' : '#4a505c', 15, 17.6, 3.6, 3.2); edge(ctx, 0.35);
+      for (let i = 0; i < n; i++) { rr(ctx, 18, 18.5 + i * 1.1 - (n - 1) * 0.5, 2, 0.8, 0.3); shade(ctx, '#23262d', 18, 18.5 + i * 1.1, 2, 0.8); edge(ctx, 0.25); }
+      ell(ctx, 16, 19.2, 0.45, 0.45); ctx.fillStyle = '#ff5a4a'; ctx.fill();
+    }
   }, { outline: 0.6, shadow: [8, base, 7.5, 1.4] });
   if (!L.aura) return body;
   // a legend's glow: soft light behind the soldier (not outlined)
@@ -1466,7 +1476,7 @@ const OUTFITS: Record<ClassId, [Fit[], Fit[], Fit[]]> = {
   engineer: [
     [{ knee: '#8a8a90' }, { tanks: '#8a8a90' }, { top: '#3a3e47', sleeves: '#3a3e47', over: 'none', armor: '#5a5e68', hatCol: '#c0c6ce' }, { pads: '#c0c6ce', face: 'goggles' }, { aura: '#e8e8f0', coat: '#2a2e36', hat: 'horned', hatCol: '#5a5e68', horns: '#c0c6ce' }],
     [{ scarf: '#ff8a3c' }, { face: 'goggles' }, { top: '#c8502a', sleeves: '#c8502a', over: 'none', hatCol: '#ff8a3c', face: 'gasmask' }, { armor: '#7a2a16', pads: '#ff8a3c' }, { aura: '#ff8a3c', cape: '#5a1e12', coil: '#ffb03a' }],
-    [{ emblem: '#5ab4ff' }, { banner: '#5ab4ff' }, { top: '#2a4a8a', sleeves: '#2a4a8a', over: 'none', vest: '#5ab4ff', face: 'nvg', visorCol: '#5ab4ff' }, { coil: '#5ab4ff', pads: '#5ab4ff' }, { aura: '#5ab4ff', coat: '#1e3460', hat: 'officer', hatCol: '#1e3460', hatCol2: '#5ab4ff' }],
+    [{ emblem: '#5ab4ff' }, { banner: '#5ab4ff' }, { top: '#2a4a8a', sleeves: '#2a4a8a', over: 'none', vest: '#5ab4ff', face: 'nvg', visorCol: '#5ab4ff', sentry: 1 }, { coil: '#5ab4ff', pads: '#5ab4ff', sentry: 2 }, { aura: '#5ab4ff', coat: '#1e3460', hat: 'officer', hatCol: '#1e3460', hatCol2: '#5ab4ff', sentry: 3 }],
   ],
   zoo: [
     [{ gloves: '#7a5230' }, { quiver: '#8ad0ff' }, { top: '#5a8ab0', sleeves: '#5a8ab0', hat: 'cap', hatCol: '#3a6a90', face: 'goggles' }, { cape: '#3a6a90', pads: '#8ad0ff' }, { aura: '#8ad0ff', hat: 'horned', hatCol: '#3a6a90', horns: '#f2f2ee', coat: '#2a4a6a' }],
@@ -1510,6 +1520,27 @@ function outfit(cls: ClassId, tiers: readonly number[]): HeroLook {
 export function drawGearHero(cls: ClassId, frame: number, tiers: readonly number[]): HTMLCanvasElement {
   return paintHero(outfit(cls, tiers), CLASS_ORDER.indexOf(cls), frame);
 }
+type GunPart = 'muzzle' | 'mag' | 'scope' | 'laser' | 'tank' | 'grip' | 'antenna' | 'wrap';
+/** The part a tier adds to the gun, so the picture shows what was bought (owner 2026-11-29): its name decides first
+ * ("Marksman Scope" is a scope, "Extended Mags" a magazine, "Laser Sight" a laser), then what it does. */
+function gunPartOf(t: Tier): GunPart {
+  const n = t.name.toLowerCase(), m = t.mods;
+  if (/laser|designat|mark\b|marked/.test(n)) return 'laser';
+  if (/scope|sight|vision|optic|thermal|eye|spot|camera|goggle|tracer|search/.test(n)) return 'scope';
+  if (/mag|drum|belt|clip|load|feed|quiver|ammo|hopper|flask/.test(n)) return 'mag';
+  if (/barrel|muzzle|choke|suppress|brake|nozzle|bore|tube|tip|head|tine|round|slug|shell|point|calibre|caliber/.test(n)) return 'muzzle';
+  if (/tank|fuel|canister|battery|capacitor|coil|gel|goo|brew|acid|cryo|frost|chill|gas|cell/.test(n)) return 'tank';
+  if (/grip|tripod|bipod|stock|steady|prod|handle/.test(n)) return 'grip';
+  if (/antenna|aerial|radio|comms|channel|signal|uplink|command|leader|orders/.test(n)) return 'antenna';
+  if (m.aura) return 'antenna';
+  if (m.detect || m.range || m.crit) return 'scope';
+  if (m.mark) return 'laser';
+  if (m.slow || m.burn || m.stun) return 'tank';
+  if (m.rate) return 'mag';
+  if (m.dmg || m.ap || m.targets || m.splash) return 'muzzle';
+  if (m.knock) return 'grip';
+  return 'wrap';
+}
 /** A gun with what its upgrades bolt onto it (owner 2026-11-29: the gun should change as it's upgraded). Each path
  * adds its own parts in its own colour: path 1 a muzzle device, a bigger magazine, a rib along the barrel; path 2 a
  * sight, an under-barrel grip, a long scope; path 3 a laser, coloured wraps, a canister. Tier 5 glows. The parts are
@@ -1526,21 +1557,32 @@ export function drawGearGun(cls: ClassId, tiers: readonly number[], evo: 0 | 1 |
   let xr = 0; for (let x = GUN_W - 0.2; x > 4; x -= 0.2) if (col(x)) { xr = x; break; }
   const at = (x: number): [number, number] => col(x) ?? col(x - 1) ?? col(x + 1) ?? [5, 7];
   const [a, b, k] = tiers, [cA, cB, cK] = acc, DARK = '#23262d';
+  // one part per tier owned, chosen from what the tier is (its name first, then what it does), in its path's colour
+  const owned: { kind: GunPart; col: string }[] = [];
+  soldierDef(cls).paths?.forEach((p, i) => { for (let t = 0; t < tiers[i]; t++) owned.push({ kind: gunPartOf(p.tiers[t]), col: acc[i] }); });
+  const seen: Partial<Record<GunPart, number>> = {};
   const parts = sprite(GUN_W, GUN_H, (ctx) => {
     const mid = (x: number) => { const [t, bo] = at(x); return (t + bo) / 2; };
-    // path 1: muzzle device, bigger magazine, rib
-    if (a >= 1) { const m = mid(xr - 0.6); rr(ctx, Math.min(GUN_W - 2.4, xr - 0.8), m - 1.3, 2.2, 2.6, 0.5); shade(ctx, a >= 3 ? cA : DARK, xr - 0.8, m - 1.3, 2.2, 2.6); edge(ctx, 0.3); ctx.fillStyle = cA; ctx.fillRect(Math.min(GUN_W - 2.2, xr - 0.6), m - 1.3, 0.5, 2.6); }
-    if (a >= 2) { const [, bo] = at(8.4); rr(ctx, 7.2, bo - 0.6, 2.4, Math.min(3.6, GUN_H - bo + 0.2), 0.6); shade(ctx, DARK, 7.2, bo - 0.6, 2.4, 3.6); edge(ctx, 0.3); ctx.fillStyle = cA; ctx.fillRect(7.4, bo + 0.6, 2, 0.6); }
-    if (a >= 4) { for (let x = 10; x < xr - 1.4; x += 1.6) { const [t] = at(x); ctx.fillStyle = cA; ctx.fillRect(x, t - 0.1, 1, 0.7); } }
-    // path 2: sight, under-barrel grip, long scope
-    if (b >= 1) { const [t] = at(8.6); rr(ctx, 7, Math.max(0.2, t - 1.5), 3.4, 1.7, 0.6); shade(ctx, DARK, 7, t - 1.5, 3.4, 1.7); edge(ctx, 0.3); ell(ctx, 10.2, Math.max(1, t - 0.65), 0.6, 0.6); ctx.fillStyle = cB; ctx.fill(); }
-    if (b >= 2) { const [, bo] = at(13); rr(ctx, 12, bo - 0.4, 1.8, Math.min(3, GUN_H - bo), 0.6); shade(ctx, cB, 12, bo - 0.4, 1.8, 3); edge(ctx, 0.3); }
-    if (b >= 4) { const [t] = at(9); rr(ctx, 5.6, Math.max(0.1, t - 2.2), 7.4, 1.5, 0.7); shade(ctx, DARK, 5.6, t - 2.2, 7.4, 1.5); edge(ctx, 0.3); ell(ctx, 13, Math.max(0.9, t - 1.45), 0.75, 0.75); ctx.fillStyle = cB; ctx.fill(); ctx.fillStyle = cB; ctx.fillRect(7, Math.max(0.1, t - 2.2), 0.7, 1.5); }
-    // path 3: laser, wraps, canister
-    if (k >= 1) { const m = mid(14); rr(ctx, 13.2, m + 0.2, 2.4, 1.2, 0.4); shade(ctx, DARK, 13.2, m + 0.2, 2.4, 1.2); edge(ctx, 0.25); ell(ctx, 15.6, m + 0.8, 0.45, 0.45); ctx.fillStyle = cK; ctx.fill(); }
-    if (k >= 2) { const [t, bo] = at(6); ctx.fillStyle = cK; ctx.fillRect(5.6, t, 0.9, bo - t); }
-    if (k >= 3) { const [, bo] = at(4.6); ell(ctx, 5.2, Math.min(GUN_H - 1.3, bo + 0.6), 1.5, 1.2); shade(ctx, cK, 3.7, bo - 0.6, 3, 2.4, 0.45, 0.3); edge(ctx, 0.3); }
-    if (k >= 4) { for (const x of [10.4, 16]) { if (x > xr - 1) continue; const [t, bo] = at(x); ctx.fillStyle = cK; ctx.fillRect(x, t, 0.8, bo - t); } }
+    for (const { kind, col: c } of owned) {
+      const n = (seen[kind] = (seen[kind] ?? 0) + 1);
+      if (n > 3) continue;
+      switch (kind) {
+        case 'muzzle': { const m = mid(xr - 0.6), len = 1.6 + n * 0.9, x0 = Math.min(GUN_W - len - 0.2, xr - 0.8); rr(ctx, x0, m - 1.1 - n * 0.2, len, 2.2 + n * 0.4, 0.5); shade(ctx, n > 1 ? c : DARK, x0, m - 1.3, len, 2.6); edge(ctx, 0.3); ctx.fillStyle = c; ctx.fillRect(x0 + 0.2, m - 1.1 - n * 0.2, 0.5, 2.2 + n * 0.4); break; }
+        case 'mag': { const [, bo] = at(8.4);
+          if (n === 1) { rr(ctx, 7.2, bo - 0.6, 2.4, Math.min(3.6, GUN_H - bo + 0.2), 0.6); shade(ctx, DARK, 7.2, bo - 0.6, 2.4, 3.6); edge(ctx, 0.3); ctx.fillStyle = c; ctx.fillRect(7.4, bo + 0.6, 2, 0.6); }
+          else { const cy = Math.min(GUN_H - 2.3, bo + 1.2), r = 1.9 + (n - 2) * 0.4; ell(ctx, 8.4, cy, r, r); shade(ctx, DARK, 8.4 - r, cy - r, r * 2, r * 2); edge(ctx, 0.35); ell(ctx, 8.4, cy, r * 0.45, r * 0.45); ctx.fillStyle = c; ctx.fill(); }   // a drum
+          break; }
+        case 'scope': { const [t] = at(8.6);
+          if (n === 1) { rr(ctx, 7, Math.max(0.2, t - 1.5), 3.4, 1.7, 0.6); shade(ctx, DARK, 7, t - 1.5, 3.4, 1.7); edge(ctx, 0.3); ell(ctx, 10.2, Math.max(1, t - 0.65), 0.6, 0.6); ctx.fillStyle = c; ctx.fill(); }
+          else { const y = Math.max(0.1, t - 2.2); rr(ctx, 5.6, y, 7.4 + (n - 2), 1.5, 0.7); shade(ctx, DARK, 5.6, y, 7.4, 1.5); edge(ctx, 0.3); ell(ctx, 13 + (n - 2), y + 0.75, 0.75, 0.75); ctx.fillStyle = c; ctx.fill(); ctx.fillRect(7, y, 0.7, 1.5); }
+          break; }
+        case 'laser': { const m = mid(14), y = m + 0.2 + (n - 1) * 1.3; rr(ctx, 13.2, y, 2.4, 1.2, 0.4); shade(ctx, DARK, 13.2, y, 2.4, 1.2); edge(ctx, 0.25); ell(ctx, 15.6, y + 0.6, 0.45, 0.45); ctx.fillStyle = c; ctx.fill(); break; }
+        case 'tank': { const [, bo] = at(4.6), x = 5.2 + (n - 1) * 2.6, r = 1.5; ell(ctx, x, Math.min(GUN_H - 1.3, bo + 0.6), r, 1.2); shade(ctx, c, x - r, bo - 0.6, 3, 2.4, 0.45, 0.3); edge(ctx, 0.3); break; }
+        case 'grip': { const x = 12 + (n - 1) * 2.4, [, bo] = at(x + 1); rr(ctx, x, bo - 0.4, 1.8, Math.min(3, GUN_H - bo), 0.6); shade(ctx, c, x, bo - 0.4, 1.8, 3); edge(ctx, 0.3); break; }
+        case 'antenna': { const x = 6 + (n - 1) * 2, [t] = at(x); ctx.strokeStyle = DARK; ctx.lineWidth = 0.45; ctx.beginPath(); ctx.moveTo(x, t); ctx.lineTo(x + 1.6, Math.max(0.6, t - 3.4)); ctx.stroke(); ell(ctx, x + 1.6, Math.max(0.6, t - 3.4), 0.6, 0.6); ctx.fillStyle = c; ctx.fill(); break; }
+        default: { const x = [5.6, 10.4, 15][n - 1]; if (x > xr - 1) break; const [t, bo] = at(x); ctx.fillStyle = c; ctx.fillRect(x, t, 0.9, bo - t); }
+      }
+    }
   }, { outline: 0.3 });
   const [c, g] = makeCanvas(W, H);
   // tier 5: the whole gun glows in its path's colour
