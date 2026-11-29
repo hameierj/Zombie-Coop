@@ -108,6 +108,8 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
   shade?: Phaser.GameObjects.Image;
   /** Attack moves: the weapon swinging through an arc (radians, relative to its aim), and a lunge toward the target (1 → 0). */
   swing?: { t: number; dur: number; from: number; to: number }; dash?: number; dashK?: number;
+  /** Where its stream or beam is pointed, which of two guns fires next, and a shot counter. */
+  tx?: number; ty?: number; alt?: boolean; n?: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
   wait?: number; run?: number; hop?: number }
 /** The light a coloured fire throws. */
@@ -1163,6 +1165,8 @@ export class BattleScene extends Phaser.Scene {
     for (const [id, t] of this.heroTags) if (!want.has(`td-${id}`)) { t.destroy(); this.heroTags.delete(id); }
     const px = this.px, fit = this.tdFit(), sc = this.S * fit;
     this.crowd = fit;   // muzzle flashes and shadows follow the soldiers' size
+    if (!this.streamG) this.streamG = this.add.graphics().setDepth(8590).setBlendMode(Phaser.BlendModes.ADD);
+    this.streamG.clear();
     for (const u of list) {
       const key = `td-${u.id}`;
       let s = this.shooters.get(key);
@@ -1209,6 +1213,7 @@ export class BattleScene extends Phaser.Scene {
       s.flash.setVisible(s.flashT > 0);
       if (s.flashT > 0) { const [mx, my] = this.muzzle(s); s.flash.setPosition(mx, my).setDepth(fy + 2); }
       if (dt > 0 && this.phase === 'wave') { this.tdFire(u, st, s, dt); if (st.zone?.aimed) this.tdZoneAimed(u, st, s, dt); }
+      if (u.cls === 'flamer' && !u.hero && this.phase === 'wave' && (s.idle ?? 9) < 0.45 && s.tx !== undefined) this.flameStream(s, this.shotFx(u, st), dt);
     }
   }
   // ---------- flying units: they fight from where they are in the air ----------
@@ -1956,8 +1961,18 @@ export class BattleScene extends Phaser.Scene {
     };
     if (evo !== undefined) this.ultShot(s, cls, evo, hits, mx, my);
     switch (cls) {
-      case 'pistol': s.flashT = 0.04; this.tracer(mx, my, tx, ty, 1, fx?.col ?? 0xffe2b0, 0.08); this.hitFx(tx, ty); break;
-      case 'engineer': s.flashT = 0.03; this.tracer(mx, my, tx, ty, 0.9, fx?.col ?? 0xe8e8f0, 0.07); this.hitFx(tx, ty); break;
+      case 'pistol': {   // a sharp crack: flash, a bright streak, a spark where it lands. Two pistols take turns
+        s.flashT = 0.05; s.alt = !s.alt;
+        const o = evo === 1 ? (s.alt ? -2.2 : 2.2) * px * this.crowd : 0, nx = -Math.sin(s.aim) * o, ny = Math.cos(s.aim) * o;
+        this.tracer(mx + nx, my + ny, tx, ty, 1.2, fx?.col ?? 0xffe2b0, 0.09); this.tracer(mx + nx, my + ny, tx, ty, 0.5, 0xffffff, 0.06);
+        this.hitFx(tx, ty); this.light(tx, ty, 9, fx?.col ?? 0xffd89a, 0.6, 0.07); this.light(mx + nx, my + ny, 12, 0xffd89a, 0.6, 0.05);
+        break;
+      }
+      case 'engineer': {   // a nail gun: a quick pneumatic thud and a thin steel streak that pins into the target
+        s.flashT = 0.03; this.tracer(mx, my, tx, ty, 0.7, fx?.col ?? 0xe8eef6, 0.08);
+        this.spark(tx, ty); this.hitFx(tx, ty); this.part('smoke', mx, my, { vx: Math.cos(s.aim) * 20 * px, vy: Math.sin(s.aim) * 20 * px, life: 0.3, s0: (2 * px) / 56, s1: (6 * px) / 56, damp: 3, v: 1, a: 0.4 });
+        break;
+      }
       case 'heli': case 'plane': {
         if (fx?.rocket && Math.random() < 0.5) {   // a rocket streaks in on a smoke trail
           const r = this.take('shell').setPosition(mx, my).setScale(this.S * this.crowd).setRotation(Math.atan2(ty - my, tx - mx)).setDepth(8650).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);
@@ -2029,20 +2044,53 @@ export class BattleScene extends Phaser.Scene {
             for (let i = 0; i < 5; i++) this.part('gas', tx + (Math.random() - 0.5) * 20 * px, ty + (Math.random() - 0.3) * 12 * px, { vx: (Math.random() - 0.5) * 30 * px, vy: -10 * px, life: 0.7 + Math.random() * 0.5, s0: (8 * px) / 56, s1: (22 * px) / 56, a: 0.6 }); } });
         break;
       }
-      case 'rifle': s.flashT = 0.04; this.tracer(mx, my, tx, ty, fx?.col ? 1.5 : 1.1, fx?.col ?? 0xffd69a, 0.07); this.hitFx(tx, ty); break;
-      case 'bow': { const last = this.zombieCenter(hits[hits.length - 1]); fly('arrow', last[0], last[1], 160, () => this.spark(last[0], last[1])); break; }
-      case 'shotgun': s.flashT = 0.07; for (const z of hits) { const [x, y] = this.zombieCenter(z); for (let i = 0; i < 3; i++) this.tracer(mx, my, x + (Math.random() - 0.5) * 8 * px, y + (Math.random() - 0.5) * 8 * px, 0.8, fx?.col ?? 0xffc890, 0.06); this.hitFx(x, y, true); } break;
-      case 'sniper': { s.flashT = 0.08; const d = Math.hypot(tx - mx, ty - my) || 1, ox = ((tx - mx) / d) * 40 * px, oy = ((ty - my) / d) * 40 * px; this.tracer(mx, my, tx + ox, ty + oy, fx?.big ? 4.5 : 2, fx?.big ? 0xff5a4a : fx?.col ?? 0xfff6e0, fx?.big ? 0.22 : 0.1); this.hitFx(tx, ty, true); this.light(mx, my, fx?.big ? 60 : 30, 0xffd0a0, 0.6, 0.06); break; }
-      case 'flamer': {
-        if (fx?.beam) {   // a cutting beam: a hot core with a coloured sheath, and flames where it bites
-          const far = hits.map((z) => this.zombieCenter(z)).reduce((a, b) => (Math.hypot(b[0] - mx, b[1] - my) > Math.hypot(a[0] - mx, a[1] - my) ? b : a));
-          this.tracer(mx, my, far[0], far[1], 1.5, fx.hue === 'w' ? 0xbfe0ff : 0x3a8aff, 0.07); this.tracer(mx, my, far[0], far[1], 0.6, 0xffffff, 0.07);
-          for (const z of hits) { const [x, y] = this.zombieCenter(z); this.part('fire', x, y, { vy: -20 * px, life: 0.3, s0: (4 * px) / 48, s1: (9 * px) / 48, hue: fx.hue }); }
-          this.light(mx, my, 30, HUE_LIGHT[fx.hue ?? ''], 0.6, 0.08);
-        } else this.flame(mx, my, tx + (Math.random() - 0.5) * 8 * px, ty + (Math.random() - 0.5) * 6 * px, 5, fx?.hue);
+      case 'rifle': {   // crisp single rounds: a hot core in a coloured sheath, and a flick of light on the hit
+        s.flashT = 0.05; const c = fx?.col ?? 0xffd69a;
+        this.tracer(mx, my, tx, ty, fx?.col ? 1.7 : 1.3, c, 0.08); this.tracer(mx, my, tx, ty, 0.5, 0xffffff, 0.06);
+        this.hitFx(tx, ty); this.light(tx, ty, fx?.frost ? 14 : 9, c, 0.6, fx?.frost ? 0.16 : 0.07);
+        if (fx?.frost) this.burst(tx, ty, 0xdff6ff, 3);
         break;
       }
-      case 'mg': { s.flashT = 0.05; const ex = tx + (Math.random() - 0.5) * 4 * px, ey = ty + (Math.random() - 0.5) * 4 * px; this.tracer(mx, my, ex, ey, 1.1, fx?.col ?? 0xffc878, 0.06); this.hitFx(ex, ey); if ((s.spinUp ?? 0) > 0.8 && Math.random() < 0.3) this.light(mx, my, 18, 0xff7a3a, 0.5, 0.06); break; }
+      case 'bow': {   // the string snaps forward, the arrow leaves a pale wake and thuds home
+        const last = this.zombieCenter(hits[hits.length - 1]);
+        s.swing = { t: 0, dur: 0.12, from: 0.16, to: 0 }; s.recoil = -2;
+        this.tracer(mx, my, last[0], last[1], 0.5, 0xf4f0e0, 0.16);
+        const ar = this.take('arrow').setPosition(mx, my).setRotation(Math.atan2(last[1] - my, last[0] - mx)).setScale(this.S * 1.5 * this.crowd).setBlendMode(Phaser.BlendModes.NORMAL).setDepth(8600).setAlpha(1);
+        this.tweens.add({ targets: ar, x: last[0], y: last[1], duration: 150, onComplete: () => { this.give(ar.setScale(this.S)); this.spark(last[0], last[1]); } });
+        for (const z of hits) { const [x, y] = this.zombieCenter(z); this.time.delayedCall(110, () => this.hitFx(x, y)); }
+        break;
+      }
+      case 'shotgun': {   // a wide gout of fire and smoke from the muzzle, pellets fanning out to everything in front
+        s.flashT = 0.08; const k = this.crowd, c = fx?.col ?? 0xffc890;
+        const cone = this.add.graphics().setDepth(8690).setBlendMode(Phaser.BlendModes.ADD), L = 30 * px * k;
+        for (const [w, col, al] of [[0.34, c, 0.35], [0.18, 0xfff2c8, 0.7]] as const) { cone.fillStyle(col, al); cone.beginPath(); cone.moveTo(mx, my); cone.arc(mx, my, L, s.aim - w, s.aim + w); cone.closePath(); cone.fillPath(); }
+        this.tweens.add({ targets: cone, alpha: 0, duration: 110, onComplete: () => cone.destroy() });
+        this.light(mx, my, 34, c, 0.8, 0.08);
+        for (const z of hits) { const [x, y] = this.zombieCenter(z); for (let i = 0; i < 3; i++) this.tracer(mx, my, x + (Math.random() - 0.5) * 9 * px, y + (Math.random() - 0.5) * 9 * px, 0.8, c, 0.07); this.hitFx(x, y, true); }
+        break;
+      }
+      case 'sniper': {   // a thunderclap: a ring off the muzzle, a white lance, and a thin trail of vapour hanging in the air
+        s.flashT = 0.09; const d = Math.hypot(tx - mx, ty - my) || 1, ux = (tx - mx) / d, uy = (ty - my) / d, ox = ux * 40 * px, oy = uy * 40 * px;
+        this.tracer(mx, my, tx + ox, ty + oy, fx?.big ? 4.5 : 2.2, fx?.big ? 0xff5a4a : fx?.col ?? 0xfff6e0, fx?.big ? 0.22 : 0.11); this.tracer(mx, my, tx + ox, ty + oy, 0.7, 0xffffff, 0.16);
+        this.rings.push({ x: mx, y: my, t: 0, life: 0.22, r: 16 * px * this.crowd });
+        for (let q = 0.08; q < 1; q += 0.13) this.part('smoke', mx + (tx - mx) * q, my + (ty - my) * q, { vy: -4 * px, life: 0.5 + Math.random() * 0.4, s0: (1.6 * px) / 56, s1: (5 * px) / 56, v: 1, a: 0.28 });
+        this.hitFx(tx, ty, true); this.light(mx, my, fx?.big ? 60 : 34, 0xffd0a0, 0.7, 0.07); this.light(tx, ty, 16, 0xffffff, 0.7, 0.08);
+        break;
+      }
+      case 'flamer': {   // the stream itself is drawn every frame while it's firing (flameStream): here it just follows the target
+        const far = fx?.beam ? hits.map((z) => this.zombieCenter(z)).reduce((a, b) => (Math.hypot(b[0] - mx, b[1] - my) > Math.hypot(a[0] - mx, a[1] - my) ? b : a)) : [tx, ty];
+        s.tx = far[0]; s.ty = far[1];
+        if (fx?.beam) for (const z of hits) { const [x, y] = this.zombieCenter(z); this.part('fire', x, y, { vy: -20 * px, life: 0.3, s0: (4 * px) / 48, s1: (9 * px) / 48, hue: fx.hue }); }
+        break;
+      }
+      case 'mg': {   // a hose of tracers: every third round burns brighter, the muzzle never stops flickering
+        s.flashT = 0.06; s.flashK = 1 + Math.random() * 0.5; s.n = (s.n ?? 0) + 1;
+        const ex = tx + (Math.random() - 0.5) * 5 * px, ey = ty + (Math.random() - 0.5) * 5 * px, hot = s.n % 3 === 0, c = fx?.col ?? (hot ? 0xff9a4a : 0xffc878);
+        this.tracer(mx, my, ex, ey, hot ? 1.7 : 1.1, c, hot ? 0.09 : 0.06); if (hot) this.tracer(mx, my, ex, ey, 0.5, 0xffffff, 0.06);
+        this.hitFx(ex, ey); if (hot) this.light(ex, ey, 9, c, 0.5, 0.06);
+        if ((s.spinUp ?? 0) > 0.8 && Math.random() < 0.3) this.light(mx, my, 18, 0xff7a3a, 0.5, 0.06);
+        break;
+      }
       case 'drone': {
         if (TD && this.petStrike(s, hits, fx)) break;
         const dr = this.drones.get(s);
@@ -2063,6 +2111,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'mortar': {
+        this.rings.push({ x: mx, y: my, t: 0, life: 0.2, r: 12 * px * this.crowd }); this.light(mx, my, 20, 0xffc080, 0.6, 0.06);
         const sh = this.take('shell').setPosition(mx, my).setScale(this.S * 1.6).setDepth(8650).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);
         this.tweens.add({ targets: sh, x: tx, duration: 700, onUpdate: (tw) => { sh.y = my + (ty - my) * tw.progress - Math.sin(tw.progress * Math.PI) * 70 * px; sh.setRotation(-0.9 + 1.8 * tw.progress); if (Math.random() < 0.5) this.part('smoke', sh.x, sh.y, { life: 0.6 + Math.random() * 0.4, s0: (2.5 * px) / 56, s1: (7 * px) / 56, rise: -6 * px, v: 1, a: 0.6 }); },
           onComplete: () => {
@@ -2079,7 +2128,12 @@ export class BattleScene extends Phaser.Scene {
         const beam = this.add.graphics().setDepth(8700).setBlendMode(Phaser.BlendModes.ADD);
         for (const [w, col, a] of [[3.5, 0x3a6aff, 0.4], [1.4, 0xd8ecff, 0.9]] as const) beam.lineStyle(w * px, col, a).lineBetween(mx, my, far[0] + 30 * px, far[1]);
         this.tweens.add({ targets: beam, alpha: 0, duration: 130, onComplete: () => beam.destroy() });
-        for (const z of hits) { const [x, y] = this.zombieCenter(z); this.spark(x, y); }
+        // the air stays lit along the slug's path for a moment, with sparks shaken loose down its length
+        const glowB = this.add.graphics().setDepth(8695).setBlendMode(Phaser.BlendModes.ADD); glowB.lineStyle(8 * px, 0x3a6aff, 0.18).lineBetween(mx, my, far[0] + 30 * px, far[1]);
+        this.tweens.add({ targets: glowB, alpha: 0, duration: 420, onComplete: () => glowB.destroy() });
+        this.rings.push({ x: mx, y: my, t: 0, life: 0.25, r: 18 * px * this.crowd });
+        for (let q = 0.15; q < 1; q += 0.2) this.part('spark', mx + (far[0] - mx) * q, my + (far[1] - my) * q, { vx: (Math.random() - 0.5) * 60 * px, vy: (Math.random() - 0.5) * 60 * px, vz: 30 * px, life: 0.35 });
+        for (const z of hits) { const [x, y] = this.zombieCenter(z); this.spark(x, y); this.light(x, y, 12, 0x8ab4ff, 0.7, 0.1); }
         break;
       }
       case 'tesla': {
@@ -2094,11 +2148,17 @@ export class BattleScene extends Phaser.Scene {
           }
           bolt.strokePath();
         }
-        this.tweens.add({ targets: bolt, alpha: 0, duration: 140, onComplete: () => bolt.destroy() });
-        for (const [x, y] of pts.slice(1)) this.spark(x, y);
+        // forks branching off the main arc, and a second flicker a moment later
+        bolt.lineStyle(0.8 * px, 0xc8c0ff, 0.8);
+        for (let i = 1; i < pts.length; i++) for (let b2 = 0; b2 < 2; b2++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], q = 0.3 + Math.random() * 0.5; let bx = x0 + (x1 - x0) * q, by = y0 + (y1 - y0) * q; bolt.beginPath().moveTo(bx, by); for (let k2 = 0; k2 < 3; k2++) { bx += (Math.random() - 0.5) * 12 * px; by += (Math.random() - 0.5) * 12 * px; bolt.lineTo(bx, by); } bolt.strokePath(); }
+        this.tweens.add({ targets: bolt, alpha: 0, duration: 170, onComplete: () => bolt.destroy() });
+        this.time.delayedCall(60, () => { for (let i = 1; i < pts.length; i++) this.tracer(pts[i - 1][0] + (Math.random() - 0.5) * 4 * px, pts[i - 1][1], pts[i][0], pts[i][1] + (Math.random() - 0.5) * 4 * px, 0.9, 0xe8e4ff, 0.07); });
+        this.light(mx, my, 24, 0x8a7aff, 0.8, 0.14);
+        for (const [x, y] of pts.slice(1)) { this.spark(x, y); this.light(x, y, 14, 0xa89aff, 0.7, 0.12); }
         break;
       }
       case 'grenade': {
+        this.rings.push({ x: mx, y: my, t: 0, life: 0.2, r: 12 * px * this.crowd }); this.light(mx, my, 20, 0xffc080, 0.6, 0.06);
         const g = this.take('grenade').setPosition(mx, my).setScale(this.S * 1.3).setDepth(8600).setAlpha(1);
         this.tweens.add({ targets: g, x: tx, duration: 380, onUpdate: (tw) => { g.y = my + (ty - my) * tw.progress - Math.sin(tw.progress * Math.PI) * 30 * px; if (Math.random() < 0.6) this.part('smoke', g.x, g.y, { life: 0.5 + Math.random() * 0.3, s0: (2 * px) / 56, s1: (6 * px) / 56, rise: -6 * px, v: 1, a: 0.55 }); },
           onComplete: () => {
@@ -2111,6 +2171,41 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private streamG?: Phaser.GameObjects.Graphics;
+  /** A flamethrower's stream, drawn every frame while it fires: a rippling ribbon of fire from the nozzle to the
+   * target (a hot core inside a wider, darker flame), fed with flame puffs that billow as they travel. Blue Flame burns
+   * blue; the Cutting Beam is a steady lance with a white core. */
+  private flameStream(s: Shooter, fx: ShotFx | undefined, dt: number) {
+    const g = this.streamG!, px = this.px, k = this.crowd, [mx, my] = this.muzzle(s), tx = s.tx!, ty = s.ty!, now = this.time.now;
+    const d = Math.hypot(tx - mx, ty - my) || 1, ux = (tx - mx) / d, uy = (ty - my) / d, nx = -uy, ny = ux, hue = fx?.hue ?? '';
+    const [cOut, cMid, cCore] = hue === 'b' ? [0x1a3aff, 0x3a8aff, 0xd8f0ff] : hue === 'w' ? [0x3a6aff, 0x9ad0ff, 0xffffff] : [0xff4a10, 0xff9a20, 0xfff0a0];
+    if (fx?.beam) {
+      const fl = 0.85 + 0.15 * Math.sin(now / 23), j = () => (Math.random() - 0.5) * 1.2 * px;
+      g.lineStyle(7 * px * k * fl, cOut, 0.28).lineBetween(mx, my, tx + j(), ty + j());
+      g.lineStyle(3.4 * px * k * fl, cMid, 0.7).lineBetween(mx, my, tx + j(), ty + j());
+      g.lineStyle(1.3 * px * k, cCore, 1).lineBetween(mx, my, tx, ty);
+      g.fillStyle(cCore, 0.9).fillCircle(tx, ty, (3 + Math.random() * 2) * px * k); g.fillStyle(cMid, 0.5).fillCircle(mx, my, 3.4 * px * k);
+      if (Math.random() < dt * 30) this.part('spark', tx, ty, { vx: (Math.random() - 0.5) * 160 * px, vy: (Math.random() - 0.5) * 120 * px, vz: 50 * px, life: 0.3 });
+      if (Math.random() < dt * 12) this.light(tx, ty, 26, HUE_LIGHT[hue], 0.6, 0.1);
+      return;
+    }
+    // the ribbon: its width swells toward the far end and its edges ripple
+    const N = 12, pts: [number, number, number][] = [];
+    for (let i = 0; i <= N; i++) { const q = i / N, wob = Math.sin(now / 55 - i * 0.9) * q * 2.6 * px * k + Math.sin(now / 31 + i * 1.7) * q * 1.2 * px * k; pts.push([mx + ux * d * q + nx * wob, my + uy * d * q + ny * wob - q * q * 3 * px * k, (1.2 + 8.5 * Math.sqrt(q)) * px * k]); }
+    const ribbon = (col: number, al: number, wk: number, upTo: number) => {
+      g.fillStyle(col, al); g.beginPath();
+      const n = Math.max(2, Math.round(N * upTo));
+      for (let i = 0; i <= n; i++) { const [x, y, w] = pts[i]; if (i) g.lineTo(x + nx * w * wk, y + ny * w * wk); else g.moveTo(x + nx * w * wk, y + ny * w * wk); }
+      for (let i = n; i >= 0; i--) { const [x, y, w] = pts[i]; g.lineTo(x - nx * w * wk, y - ny * w * wk); }
+      g.closePath(); g.fillPath();
+      const [ex, ey, ew] = pts[n]; g.fillCircle(ex, ey, ew * wk);   // a rounded tip
+    };
+    ribbon(cOut, 0.3, 1.25, 1); ribbon(cMid, 0.5, 0.8, 0.92); ribbon(cCore, 0.75, 0.36, 0.7);
+    // puffs riding the stream, and the glow it throws
+    let n = dt * 46; while (n > 0) { if (n >= 1 || Math.random() < n) this.flame(mx, my, tx + (Math.random() - 0.5) * 10 * px, ty + (Math.random() - 0.5) * 8 * px, 1, hue || undefined); n -= 1; }
+    if (Math.random() < dt * 10) this.light(mx + ux * d * 0.6, my + uy * d * 0.6, 60, HUE_LIGHT[hue], 0.4, 0.1);
+    if (Math.random() < dt * 5) this.part('smoke', tx, ty - 4 * px, { vy: -14 * px, life: 0.8 + Math.random() * 0.5, s0: (5 * px) / 56, s1: (14 * px) / 56, rise: -10 * px, v: 2, a: 0.35 });
+  }
   /** How this soldier's upgrades colour its shots. */
   private shotFx(u: Placed, st: Stats): ShotFx | undefined {
     if (u.hero) return undefined;

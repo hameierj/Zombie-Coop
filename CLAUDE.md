@@ -188,6 +188,9 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   whose boost would reach it, and `buffMarks` rings every soldier a dragged (or selected) booster would reach.
 - **Companions** (`tdPets`, `petStrike`): the Zoo Keeper's animals and the Drone Op's drone stay out around their
   owner and go for zombies inside the owner's range; nothing is thrown.
+- **Streams:** the Pyro's fire is drawn every frame while it fires (`flameStream`: a rippling ribbon plus puffs; the
+  Cutting Beam is a steady lance), not one burst per shot (owner 2026-11-29). `shoot` only records where it points.
+- **Sandbox** opens everything for that game (`run.open`: every soldier, hero, gadget and tier) and earns no XP.
 - **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
   are placed at `l` 0 and their lane is ignored when checking who's on them.
 - **Burrower** (`ZTYPES`, wave 13+): digs under for 1.5 s at a time (`z.under`: can't be hit, moves faster, drawn as

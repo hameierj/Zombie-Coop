@@ -162,9 +162,11 @@ export class Run {
   /** Can this soldier be placed in the current mode? */
   allowed(cls: ClassId) { const o = this.mode.only; return !o || o.includes(cls); }
   // ---------- progression: soldiers by account level, upgrade tiers by soldier XP ----------
-  levelOk(cls: ClassId) { return soldierDef(cls).level <= this.level; }
+  /** In a Sandbox game everything is open (owner 2026-11-29): every soldier, hero, gadget and upgrade tier. */
+  private get open() { return !!this.s && this.mode.sandbox === true; }
+  levelOk(cls: ClassId) { return this.open || soldierDef(cls).level <= this.level; }
   soldierXp(cls: ClassId) { return Math.floor(this.profile.sxp?.[cls] ?? 0); }
-  tierOpen(cls: ClassId, p: number, tier: number) { return tier < 2 || !!this.profile.unl?.[cls]?.includes(`${p}-${tier}`); }
+  tierOpen(cls: ClassId, p: number, tier: number) { return this.open || tier < 2 || !!this.profile.unl?.[cls]?.includes(`${p}-${tier}`); }
   /** Unlock tier `tier` (0-based) of path `p` with soldier XP; the tier before it must be open. */
   unlockTier(cls: ClassId, p: number, tier: number) {
     const c = unlockXp(cls, tier);
@@ -352,7 +354,7 @@ export class Run {
   // ---------- street gadgets ----------
   get gadgets() { return this.s?.gadgets ?? []; }
   gadgetCost(kind: GadgetId) { return price(gadgetDef(kind).cost, this.diff); }
-  gadgetOk(kind: GadgetId) { return gadgetDef(kind).level <= this.level && !this.mode.noGadgets && !(kind === 'tower' && this.s?.layout === 'maze'); }
+  gadgetOk(kind: GadgetId) { return (this.open || gadgetDef(kind).level <= this.level) && !this.mode.noGadgets && !(kind === 'tower' && this.s?.layout === 'maze'); }
   gadgetCount(kind: GadgetId, by = this.me) { return this.gadgets.filter((g) => g.kind === kind && g.owner === by).length; }
   placeGadget(kind: GadgetId, p: number, l: number, by = this.me, path = 0) {
     if (this.mirror) { this.forward?.('gadget', { kind, p, l, path }); return null; }
@@ -417,7 +419,7 @@ export class Run {
   heroLevel(u: Placed) { return heroLevelOf(u.hxp ?? 0); }
   /** This player's hero on the roof, if any. */
   myHero(by = this.me) { return this.s?.soldiers.find((u) => u.hero && u.owner === by); }
-  heroOk(id: HeroId) { return heroDef(id).level <= this.level; }
+  heroOk(id: HeroId) { return this.open || heroDef(id).level <= this.level; }
   heroCost(id: HeroId) { return price(heroDef(id).cost, this.diff); }
   placeHero(id: HeroId, slot: number, by = this.me) {
     if (this.mirror) { this.forward?.('hero', { id, slot }); return null; }
