@@ -68,7 +68,9 @@ let gsel = -1;
 let dockSig = '';
 let abSig = '';
 /** A finger is down on the dock (or just lifted, waiting for its click): don't redraw it under the finger. */
-let pressing = false, pressUntil = 0, pressAt = 0;
+let pressing = false, pressUntil = 0, pressAt = 0, fingers = 0, fingerAt = 0;
+/** Hold the dock and the ability bar still: a mouse button or a finger is down (see init). */
+const held = () => (pressing && performance.now() - pressAt < 2000) || (fingers > 0 && performance.now() - fingerAt < 10000) || performance.now() < pressUntil;
 /** The dock's scrolling lists (their scroll position survives a redraw). */
 const SCROLLERS = '.td-shop, .td-paths, .hp-body, .tp-menu, .td-soon, .bz';
 let menuUp = false;
@@ -135,8 +137,20 @@ export function initTD() {
   document.addEventListener('pointercancel', endDrag, { passive: true });
   // Hold the dock still while a finger is on it: redrawing it mid-tap (cash and zombie counts change many times a second
   // at 2–4× speed) swapped the button out from under the finger, and the browser then dropped the tap.
-  // (pressing also lets go by itself after 2 s, in case the browser never sends the finger's pointerup)
-  const hold = (e: Event) => { if ((e.target as Element).closest?.('#tddock, #tdhud')) { pressing = true; pressAt = performance.now(); pressUntil = 0; } };
+  // Mouse: the button held down. Touch: any finger on the screen at all (counted from the touch events' own list of
+  // fingers, which also covers a finger scrolling a list). Replacing the element under a finger loses that finger's
+  // touchend, so nothing is redrawn until every finger is up. Both let go by themselves in case an end never arrives.
+  const hold = (e: Event) => { if ((e as PointerEvent).pointerType === 'mouse' && (e.target as Element).closest?.('#tddock, #tdhud, #tdabil')) { pressing = true; pressAt = performance.now(); pressUntil = 0; } };
+  // the short wait after the last finger lifts (for its click to arrive) is only for touches that began on the panels
+  let onPanel = false;
+  const fingersNow = (e: TouchEvent) => {
+    if (e.type === 'touchstart') { if (e.touches.length === 1) onPanel = false; if ((e.target as Element).closest?.('#tddock, #tdhud, #tdabil')) onPanel = true; }
+    const was = fingers; fingers = e.touches.length; fingerAt = performance.now();
+    if (was && !fingers) { if (onPanel) pressUntil = Math.max(pressUntil, performance.now() + 350); onPanel = false; }
+  };
+  window.addEventListener('touchstart', fingersNow, { capture: true, passive: true });
+  window.addEventListener('touchend', fingersNow, { capture: true, passive: true });
+  window.addEventListener('touchcancel', fingersNow, { capture: true, passive: true });
   const release = () => { if (pressing) { pressing = false; pressUntil = performance.now() + 350; } };
   document.addEventListener('pointerdown', hold, { passive: true, capture: true });
   document.addEventListener('pointerup', release, { passive: true, capture: true });
@@ -346,7 +360,7 @@ function tick() {
   const dock = $('#tddock');
   const info = sc?.tdInfo();
   const html = s ? dockHtml(info) : '';
-  if (html !== dockSig && !(pressing && performance.now() - pressAt < 2000) && performance.now() >= pressUntil) {
+  if (html !== dockSig && !held()) {
     // keep each list where it was scrolled to: the redraw replaces the elements, which would jump them back to the top
     const keep = [...dock.querySelectorAll<HTMLElement>(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]), dockTop = dock.scrollTop;
     dockSig = html; dock.innerHTML = html;
@@ -354,7 +368,7 @@ function tick() {
     dock.scrollTop = dockTop;
   }
   const ab = abilityBar(), bar = $('#tdabil');
-  if (bar && ab !== abSig && !(pressing && performance.now() - pressAt < 2000) && performance.now() >= pressUntil) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }
+  if (bar && ab !== abSig && !held()) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }
 }
 function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
   const s = run.s!, brk = info?.phase === 'break', over = info?.phase === 'over';

@@ -547,6 +547,7 @@ export class BattleScene extends Phaser.Scene {
       game.emit('td-slot', slot);
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      this.ghostDown = false;   // a new press starts fresh, even if the last one's release never arrived
       // a soldier on the map under the finger: select it (even with a card picked, which lets go of the card)
       // hit test against where the soldier is drawn (its whole body, padded to a finger-sized target), nearest wins
       let hit = -1, hd = Infinity;
