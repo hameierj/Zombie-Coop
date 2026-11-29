@@ -8,6 +8,7 @@ import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT
 import { ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl, zombieIcon } from '../game/art.ts';
+import { gearIcon } from '../game/gear.ts';
 import { mapPreview, zonePreview } from '../game/mapart.ts';
 import { mazeDef, isSpot, TIERS } from '../core/td/maze.ts';
 import type { Mods, GadgetId } from '../core/td/data.ts';
@@ -608,7 +609,7 @@ function tierPic(cls: ClassId, m: Mods) {
   return f ? (f.img ? `<img class="px tp-ic" src="${f.icon}" alt="">` : `<span class="tp-em">${f.icon}</span>`) : '';
 }
 /** A soldier's picture with the gun of its furthest path. */
-const unitPic = (cls: ClassId, tiers?: [number, number, number]) => armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined);
+const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined);
 function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla' } as Record<ClassId, string>)[cls]; }
 /** Damage per second against one zombie: shots (crits averaged in) plus burn. */
 const dpsOf = (st: Stats) => dps(st) + st.burn;

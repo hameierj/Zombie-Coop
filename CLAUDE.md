@@ -142,6 +142,14 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   set. Levels 1–20 from hero XP (every kill and wave cleared); two abilities with cooldowns on the run clock
   (`run.s.clock`, wave seconds). Kane (Rally, Airstrike), Chad (interest; Paperwork, Depreciation / Hostile Takeover),
   Ghost (Mark for Death, Overwatch), Father Mercy (souls; Heaven: Rapture, Sanctuary / Hell: Damnation, Hellfire).
+- **Upgrade gear** (owner 2026-11-29: every upgrade must change the unit's look, for every unit type):
+  - Drawing: `drawGearHero` in `art.ts`. Caching, colours, and icons: `src/game/gear.ts` (`gearBody`, `gearIcon`;
+    debug handle `zgear`). The scene's `gearTex` swaps in the geared body; panel pictures use `gearIcon` via `unitPic`.
+  - Path 1 is headgear: earpiece, band, scope eyepiece, crest, then a glowing ring.
+  - Path 2 is armour: shoulder pad, chest emblem, arm guard + second pad, knee pads, then a cape.
+  - Path 3 is kit: belt pouch, pouch + canister, backpack, chevrons, then a banner.
+  - Each piece takes its path's accent colour (`pathAccent`, from its mods: fire orange, slow blue, stun violet,
+    blast khaki, …). Tier 5 adds a glow. The ultimate gun swap (`evo`) is unchanged.
 - **Soldier XP** (1 + wave/10 a kill): on maze maps each soldier earns it for its own kills (`ownXp`); on Rooftop
   Classic every kill is shared equally between the kinds of soldier you've placed (`shareXp`).
 - **Zombies & damage (layers, owner 2026-11-29):** health is counted in hits. A soldier's `dmg` is how many levels one

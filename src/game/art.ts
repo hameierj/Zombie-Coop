@@ -1159,3 +1159,68 @@ export function zombieIcon(s: StrainId): string {
   }
   return iconUrl(`z-${s}-0`, 2, crop);
 }
+
+// ---------- upgrade gear: every tier bought adds something to the soldier ----------
+// Each path has its own place on the body, so any mix of upgrades reads at a glance, on every unit type:
+//   path 1: headgear (earpiece, head band, scope eyepiece, crest, a glowing ring at tier 5)
+//   path 2: armour (shoulder pad, chest emblem, arm guard + second pad, knee pad, a cape at tier 5)
+//   path 3: kit (belt pouch, a second pouch and a canister, backpack, rank chevrons, a banner at tier 5)
+// The gear takes its path's accent colour (what the path does: fire orange, frost blue, …).
+export function drawGearHero(cls: ClassId, frame: number, tiers: [number, number, number], accent: [string, string, string]): HTMLCanvasElement {
+  const i = CLASS_ORDER.indexOf(cls), L = HERO_LOOKS[i % HERO_LOOKS.length];
+  const base = buildArt().canvases[`hero-${cls}-${frame}`];
+  const b = frame ? -0.5 : 0, big = L.over === 'ammo-belt' ? 0.5 : 0, tx = 4.8 - big / 2, tw = 8.4 + big;
+  const [h, a, k] = tiers, [cH, cA, cK] = accent;
+  // behind the soldier: cape, backpack, banner, and a glow for each ultimate
+  const back = sprite(HERO_W, HERO_H, (ctx) => {
+    if (a >= 5) { ctx.beginPath(); ctx.moveTo(tx + 1.2, 9.6 + b); ctx.quadraticCurveTo(1, 14 + b, 1.4, 21.5); ctx.lineTo(5.6, 20.5); ctx.quadraticCurveTo(5.2, 15 + b, tx + 3, 10 + b); ctx.closePath(); shade(ctx, cA, 1, 9.6 + b, 6, 12); edge(ctx, 0.35); }
+    if (k >= 3) { rr(ctx, 2.2, 10.2 + b, 3.6, 5.8, 1); shade(ctx, darken(cK, 0.35), 2.2, 10.2 + b, 3.6, 5.8); edge(ctx, 0.35); ctx.fillStyle = cK; ctx.fillRect(2.5, 12.4 + b, 3, 0.7); }
+    if (k >= 5) { ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(3.4, 11 + b); ctx.lineTo(2.6, 0.8 + b); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(2.7, 1 + b); ctx.lineTo(0.2, 2.4 + b); ctx.lineTo(2.6, 4.2 + b); ctx.closePath(); shade(ctx, cK, 0.2, 1 + b, 2.6, 3.2); edge(ctx, 0.3);
+    }
+  }, { outline: 0.4 });
+  // soft light (not outlined): a glow behind the soldier for each ultimate, the eyepiece, the ring, the banner's tip
+  const backGlow = sprite(HERO_W, HERO_H, (ctx) => { for (const [t, col] of [[h, cH], [a, cA], [k, cK]] as [number, string][]) if (t >= 5) glow(ctx, 9, 14 + b, 9, col, 0.35); }, { outline: 0 });
+  const frontGlow = sprite(HERO_W, HERO_H, (ctx) => {
+    if (h >= 3) glow(ctx, 13.4, 6.3 + b, 1.1, cH, 0.75);
+    if (h >= 5) glow(ctx, 9.6, 1.2 + b, 2.4, cH, 0.6);
+    if (k >= 5) glow(ctx, 2.6, 0.8 + b, 0.9, '#fff6c0', 0.9);
+  }, { outline: 0 });
+  // over the soldier: everything else
+  const front = sprite(HERO_W, HERO_H, (ctx) => {
+    // --- path 1: headgear ---
+    if (h >= 1) { ell(ctx, 8.3, 6.8 + b, 1, 1.2); shade(ctx, '#2a2e36', 7.3, 5.6 + b, 2, 2.4); edge(ctx, 0.3); ctx.strokeStyle = cH; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(8.6, 7.6 + b); ctx.quadraticCurveTo(10, 9.6 + b, 11.6, 8.8 + b); ctx.stroke(); }
+    if (h >= 2) { rr(ctx, 6.4, 3.9 + b, 6.8, 1, 0.5); shade(ctx, cH, 6.4, 3.9 + b, 6.8, 1); edge(ctx, 0.3); }
+    if (h >= 3) { rr(ctx, 11.3, 5.5 + b, 2.6, 1.6, 0.6); shade(ctx, '#2a2e36', 11.3, 5.5 + b, 2.6, 1.6); edge(ctx, 0.3); ell(ctx, 13.4, 6.3 + b, 0.7, 0.7); ctx.fillStyle = cH; ctx.fill(); }
+    if (h >= 4) { ctx.beginPath(); ctx.moveTo(8.2, 3 + b); ctx.quadraticCurveTo(6.6, -0.2 + b, 9.6, 0.4 + b); ctx.quadraticCurveTo(10.6, 1.2 + b, 10.2, 3 + b); ctx.closePath(); shade(ctx, cH, 6.8, 0 + b, 4, 3.2); edge(ctx, 0.3); }
+    if (h >= 5) { ell(ctx, 9.6, 1.2 + b, 3.4, 0.8); ctx.strokeStyle = '#fff4b0'; ctx.lineWidth = 0.6; ctx.stroke(); }
+    // --- path 2: armour ---
+    if (a >= 1) { ell(ctx, 8.8, 10.4 + b, 2, 1.35); shade(ctx, cA, 6.8, 9 + b, 4, 2.8); edge(ctx, 0.35); }
+    if (a >= 2) { rr(ctx, tx + 1.4, 11.6 + b, 3, 2.6, 0.8); shade(ctx, darken(cA, 0.15), tx + 1.4, 11.6 + b, 3, 2.6); edge(ctx, 0.3); ell(ctx, tx + 2.9, 12.9 + b, 0.7, 0.7); ctx.fillStyle = '#fff4c8'; ctx.fill(); }
+    if (a >= 3) { ell(ctx, 6, 10.6 + b, 1.6, 1.1); shade(ctx, darken(cA, 0.2), 4.4, 9.5 + b, 3.2, 2.2); edge(ctx, 0.3);
+      ctx.save(); ctx.translate(11.4, 12.5 + b); ctx.rotate(0.25); rr(ctx, -1.4, -1.15, 2.8, 2.3, 0.7); shade(ctx, cA, -1.4, -1.15, 2.8, 2.3); edge(ctx, 0.3); ctx.restore(); }
+    if (a >= 4) { ell(ctx, 13.3, 19.6, 1.6, 1.3); shade(ctx, cA, 11.7, 18.3, 3.2, 2.6); edge(ctx, 0.3); ell(ctx, 5.4, 22, 1.3, 1.1); shade(ctx, darken(cA, 0.2), 4.1, 20.9, 2.6, 2.2); edge(ctx, 0.3); }
+    // --- path 3: kit ---
+    if (k >= 1) { rr(ctx, tx + tw - 3.4, 15.6 + b, 2.2, 2.2, 0.5); shade(ctx, darken(cK, 0.25), tx + tw - 3.4, 15.6 + b, 2.2, 2.2); edge(ctx, 0.3); ctx.fillStyle = cK; ctx.fillRect(tx + tw - 3.4, 15.6 + b, 2.2, 0.6); }
+    if (k >= 2) { rr(ctx, tx + 0.4, 15.6 + b, 2, 2.2, 0.5); shade(ctx, darken(cK, 0.25), tx + 0.4, 15.6 + b, 2, 2.2); edge(ctx, 0.3);
+      rr(ctx, tx + 2.8, 15 + b, 1.2, 2.8, 0.5); shade(ctx, cK, tx + 2.8, 15 + b, 1.2, 2.8); edge(ctx, 0.3); }
+    if (k >= 4) { ctx.strokeStyle = cK; ctx.lineWidth = 0.45; for (let n = 0; n < 3; n++) { ctx.beginPath(); ctx.moveTo(9.2, 11.4 + b + n * 0.75); ctx.lineTo(9.9, 12 + b + n * 0.75); ctx.lineTo(10.6, 11.4 + b + n * 0.75); ctx.stroke(); } }
+  }, { outline: 0.4 });
+  const [c, ctx] = makeCanvas(base.width, base.height);
+  ctx.drawImage(backGlow, 0, 0); ctx.drawImage(back, 0, 0); ctx.drawImage(base, 0, 0); ctx.drawImage(front, 0, 0); ctx.drawImage(frontGlow, 0, 0);
+  return c;
+}
+/** A soldier with its upgrade gear and gun, as a picture for the DOM (like armedIcon). */
+export function armedGearIcon(cls: ClassId, evo: 0 | 1 | undefined, body: HTMLCanvasElement, key: string): string {
+  const hit = iconCache.get(key);
+  if (hit) return hit;
+  const art = buildArt().canvases, gun = art[evo === undefined ? `gun-${cls}` : `gun-${cls}-u${evo}`];
+  const [x0, y0, w, h] = [0, -0.5, 32, 21], out = 6;
+  const [c, ctx] = makeCanvas(w * out, h * out);
+  const k = out / RES;
+  ctx.drawImage(body, -x0 * out, -y0 * out, body.width * k, body.height * k);
+  ctx.drawImage(gun, (HERO_GRIP.x - 3 - x0) * out, (HERO_GRIP.y - 6 - y0) * out, gun.width * k, gun.height * k);
+  const url = c.toDataURL();
+  iconCache.set(key, url);
+  return url;
+}
