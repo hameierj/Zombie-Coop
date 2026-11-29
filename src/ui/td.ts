@@ -28,7 +28,7 @@ import { fpsMeter } from './ui.ts';
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
-type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdRallied(owner: string): number; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number } | null };
+type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdRallied(owner: string): number; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number } | null; tdSideOf(slot: number): number; tdSideOfRoad(p: number, l: number, path?: number): number };
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const TARGET_NAME: Record<Targeting, string> = { first: 'First', last: 'Last', strong: 'Strong', close: 'Close', 'all-first': 'All · First', 'all-last': 'All · Last', 'all-strong': 'All · Strong', 'all-close': 'All · Close' };
 const TARGET_DESC: Record<Targeting, string> = { first: 'The one furthest along the road', last: 'The one furthest back', strong: 'The one with the most health', close: 'The one nearest this soldier',
@@ -72,7 +72,7 @@ let pressing = false, pressUntil = 0, pressAt = 0, fingers = 0, fingerAt = 0;
 /** Hold the dock and the ability bar still: a mouse button or a finger is down (see init). */
 const held = () => (pressing && performance.now() - pressAt < 2000) || (fingers > 0 && performance.now() - fingerAt < 10000) || performance.now() < pressUntil;
 /** The dock's scrolling lists (their scroll position survives a redraw). */
-const SCROLLERS = '.td-shop, .td-paths, .hp-body, .tp-menu, .td-soon, .bz';
+const SCROLLERS = '.tb-grid, .td-soon, .bz';
 let menuUp = false;
 /** Which menu is open (so co-op updates can redraw the lobby or the players list). */
 let menuKind = '';
@@ -98,6 +98,34 @@ export function initTD() {
   const hub = document.createElement('div');
   hub.id = 'tdhub'; hub.hidden = true;
   document.body.appendChild(hub);
+  // the upgrade panel: in landscape it floats over the map on the side away from the selected soldier; in portrait it
+  // covers the dock (the map stays in full view above it)
+  const upg = document.createElement('div');
+  upg.id = 'tdupg'; upg.hidden = true;
+  document.body.appendChild(upg);
+  // long-press help: holding a finger (or the mouse) on anything with data-help shows its text above it
+  const tip = document.createElement('div');
+  tip.id = 'tdtip'; tip.hidden = true;
+  document.body.appendChild(tip);
+  let tipT = 0, tipFrom: { x: number; y: number } | null = null, tipShown = false;
+  const hideTip = () => { window.clearTimeout(tipT); tipFrom = null; if (tipShown) { tipShown = false; tip.hidden = true; } };
+  document.addEventListener('pointerdown', (e) => {
+    const h = (e.target as Element).closest?.('[data-help]') as HTMLElement | null;
+    hideTip(); if (!h) return;
+    tipFrom = { x: e.clientX, y: e.clientY };
+    tipT = window.setTimeout(() => {
+      tip.textContent = h.dataset.help ?? ''; tip.hidden = false; tipShown = true;
+      const r = h.getBoundingClientRect(), t = tip.getBoundingClientRect(), vw = window.innerWidth;
+      const x = Math.max(8, Math.min(vw - t.width - 8, r.left + r.width / 2 - t.width / 2));
+      const y = r.top - t.height - 8 >= 8 ? r.top - t.height - 8 : Math.min(window.innerHeight - t.height - 8, r.bottom + 8);
+      tip.style.left = `${x}px`; tip.style.top = `${y}px`;
+      swallowClick = performance.now() + 60000;   // the release after a long press isn't a tap
+    }, 420);
+  }, { capture: true, passive: true });
+  document.addEventListener('pointermove', (e) => { if (tipFrom && !tipShown && Math.hypot(e.clientX - tipFrom.x, e.clientY - tipFrom.y) > 10) hideTip(); }, { passive: true });
+  const tipUp = () => { const was = tipShown; hideTip(); if (was) swallowClick = performance.now() + 400; };
+  document.addEventListener('pointerup', tipUp, { capture: true, passive: true });
+  document.addEventListener('pointercancel', tipUp, { capture: true, passive: true });
   // the boss's health: a long bar across the top of the battlefield while a boss is on the road
   const bossBar = document.createElement('div');
   bossBar.id = 'tdboss'; bossBar.hidden = true;
@@ -145,11 +173,11 @@ export function initTD() {
   // Mouse: the button held down. Touch: any finger on the screen at all (counted from the touch events' own list of
   // fingers, which also covers a finger scrolling a list). Replacing the element under a finger loses that finger's
   // touchend, so nothing is redrawn until every finger is up. Both let go by themselves in case an end never arrives.
-  const hold = (e: Event) => { if ((e as PointerEvent).pointerType === 'mouse' && (e.target as Element).closest?.('#tddock, #tdhud, #tdabil')) { pressing = true; pressAt = performance.now(); pressUntil = 0; } };
+  const hold = (e: Event) => { if ((e as PointerEvent).pointerType === 'mouse' && (e.target as Element).closest?.('#tddock, #tdhud, #tdabil, #tdupg')) { pressing = true; pressAt = performance.now(); pressUntil = 0; } };
   // the short wait after the last finger lifts (for its click to arrive) is only for touches that began on the panels
   let onPanel = false;
   const fingersNow = (e: TouchEvent) => {
-    if (e.type === 'touchstart') { if (e.touches.length === 1) onPanel = false; if ((e.target as Element).closest?.('#tddock, #tdhud, #tdabil')) onPanel = true; }
+    if (e.type === 'touchstart') { if (e.touches.length === 1) onPanel = false; if ((e.target as Element).closest?.('#tddock, #tdhud, #tdabil, #tdupg')) onPanel = true; }
     const was = fingers; fingers = e.touches.length; fingerAt = performance.now();
     if (was && !fingers) { if (onPanel) pressUntil = Math.max(pressUntil, performance.now() + 350); onPanel = false; }
   };
@@ -229,7 +257,7 @@ function tapSlot(i: number) {
 /** After a card was dragged onto the field, the click that follows the release isn't a tap on the card. */
 let swallowClick = 0;
 function onClick(e: Event) {
-  if (performance.now() < swallowClick && (e.target as Element).closest?.('#tddock')) { swallowClick = 0; return; }
+  if (performance.now() < swallowClick && (e.target as Element).closest?.('#tddock, #tdupg')) { swallowClick = 0; return; }
   pressUntil = 0;   // the click arrived: the dock can show its result right away
   const el = (e.target as Element).closest<HTMLElement>('[data-td]');
   if (!el || (el as HTMLButtonElement).disabled) return;
@@ -253,6 +281,8 @@ function onClick(e: Event) {
     }
     case 'up': if (u && run.upgrade(u.id, Number(arg))) sfx.buy(); else sfx.denied(); break;
     case 'target': targetPick = !targetPick; sfx.click(); break;
+    case 'tgt-prev': case 'tgt-next': if (u) { const i = TARGETING.indexOf(u.target), n = TARGETING.length; run.setTarget(u.id, TARGETING[(i + (a === 'tgt-next' ? 1 : n - 1)) % n]); sfx.click(); } break;
+    case 'hsel': { const h = run.myHero(); if (h) { sel = h.slot; gsel = -1; targetPick = false; sfx.click(); } break; }
     case 'target-set': if (u) { run.setTarget(u.id, arg as Targeting); sfx.click(); } targetPick = false; break;
     case 'sell': if (u) { run.sell(u.id); sfx.buy(); } break;
     case 'close': sel = -1; pending = null; targetPick = false; sfx.click(); break;
@@ -373,6 +403,7 @@ function tick() {
     dock.querySelectorAll<HTMLElement>(SCROLLERS).forEach((el, i) => { const k = keep[i]; if (k) { el.scrollLeft = k[0]; el.scrollTop = k[1]; } });
     dock.scrollTop = dockTop;
   }
+  panelTick(sc);
   const ab = abilityBar(), bar = $('#tdabil');
   if (bar && ab !== abSig && !held()) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }
 }
@@ -396,16 +427,17 @@ function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
   const s = run.s!, brk = info?.phase === 'break', over = info?.phase === 'over';
   const dc = s.players.find((p) => p.dcAt && !p.out);
   const note = performance.now() < flash.until ? flash.text : dc ? `⚠ ${dc.name} disconnected · ${clock(REJOIN_MS - (Date.now() - dc.dcAt!))} to rejoin` : '';
-  const status = note ? `<b>Wave ${s.wave}</b><span class="warn">${esc(note)}</span>` : over ? '<b class="bad">Overrun</b>' : brk ? `<b>Wave ${s.wave}</b><span>${s.wave % 10 === 0 ? 'Boss wave next' : 'Get ready'}</span>` : `<b>Wave ${s.wave}</b><span>${info?.left ?? 0} left</span>`;
-  const go = brk ? `<button class="btn td-go ${s.wave % 10 === 0 ? 'boss' : ''}" data-td="go">▶ ${run.autoWave ? 'Go now' : `Start wave ${s.wave}`}</button>` : '';
+  const hint = pending ? `Let go where the ${name(pending)} should stand` : hPending ? `Let go where ${heroDef(hPending).name} should stand` : gPending ? `Tap the road to place the ${gadgetDef(gPending).name}` : !s.soldiers.length && brk ? 'Drag a soldier onto the map' : '';
+  const status = note ? `<b>Wave ${s.wave}</b><span class="warn">${esc(note)}</span>` : over ? '<b class="bad">Overrun</b>' : hint ? `<b>Wave ${s.wave}</b><span class="hint">${esc(hint)}</span>` : brk ? `<b>Wave ${s.wave}</b><span>${s.wave % 10 === 0 ? 'Boss wave next' : 'Get ready'}</span>` : `<b>Wave ${s.wave}</b><span>${info?.left ?? 0} left</span>`;
+  const go = brk ? `<button class="btn td-go ${s.wave % 10 === 0 ? 'boss' : ''}" data-td="go" aria-label="Start wave ${s.wave}">▶<span> ${run.autoWave ? 'Go now' : 'Start'}</span></button>` : `<span class="td-go idle" aria-hidden="true">▶</span>`;
   const top = `<div class="td-top"><div class="td-status">${status}</div>
     ${run.coop ? `<button class="td-speed" data-td="players" aria-label="Players">👥 ${run.inGame.length}</button>` : ''}
-    ${run.mirror ? `<span class="td-speed ro" title="The host sets the speed">${run.speed}×</span>` : `<button class="td-speed ${run.autoWave ? 'on' : ''}" data-td="auto" aria-pressed="${run.autoWave}" title="Auto waves: each wave starts by itself, and cash is worth ${Math.round(AUTO_BONUS * 100)}% more">AUTO${run.autoWave ? ` +${Math.round(AUTO_BONUS * 100)}%` : ''}</button>
-    <button class="td-speed ${run.speed > 1 ? 'on' : ''}" data-td="speed" aria-label="Game speed">${run.speed > 1 ? '⏩' : '▶'} ${run.speed}×</button>`}${go}</div>`;
-  const u = sel >= 0 ? run.soldierAt(sel) : undefined;
-  if (u) return top + (u.hero ? heroPanel(u) : soldierPanel(u));
-  const tabs = `<div class="td-tabs" role="tablist">${(['soldiers', 'gadgets', 'heroes'] as DockTab[]).map((t) => `<button class="${dockTab === t ? 'on' : ''}" data-td="tab" data-arg="${t}" role="tab" aria-selected="${dockTab === t}">${{ soldiers: 'Soldiers', gadgets: 'Gadgets', heroes: 'Heroes' }[t]}</button>`).join('')}</div>`;
-  return top + tabs + (dockTab === 'gadgets' ? gadgetsHtml() : dockTab === 'heroes' ? heroesHtml() : shopHtml());
+    ${run.mirror ? `<span class="td-speed ro" title="The host sets the speed">${run.speed}×</span>` : `<button class="td-speed ${run.autoWave ? 'on' : ''}" data-td="auto" aria-pressed="${run.autoWave}" data-help="Auto waves: each wave starts by itself, and cash is worth ${Math.round(AUTO_BONUS * 100)}% more.">AUTO</button>
+    <button class="td-speed ${run.speed > 1 ? 'on' : ''}" data-td="speed" aria-label="Game speed">${run.speed > 1 ? '⏩' : '▶'} ${run.speed}×</button>`}</div>`;
+  const icon = { soldiers: '🪖', heroes: '🎖️', gadgets: '🧰' } as const, label = { soldiers: 'Soldiers', heroes: 'Heroes', gadgets: 'Gadgets' } as const;
+  const tabs = `<div class="tb-tabs" role="tablist">${(['soldiers', 'heroes', 'gadgets'] as DockTab[]).map((t) => `<button class="${dockTab === t ? 'on' : ''}" data-td="tab" data-arg="${t}" role="tab" aria-selected="${dockTab === t}" aria-label="${label[t]}" data-help="${label[t]}">${icon[t]}</button>`).join('')}</div>`;
+  const grid = dockTab === 'gadgets' ? gadgetsHtml() : dockTab === 'heroes' ? heroesHtml() : shopHtml();
+  return `${top}<div class="tb-go">${go}</div>${tabs}<div class="tb-grid">${grid}</div>`;
 }
 /** Tell the player (once) when a soldier on the roof has earned enough XP to unlock its next tier, mid-game. */
 const readyTold = new Set<string>();
@@ -429,16 +461,14 @@ function unlockReady() {
   }
 }
 function shopHtml() {
-  const maze = !!run.maze;
-  const hint = pending ? `Let go where the ${esc(name(pending))} should stand` : run.s!.soldiers.length ? '' : maze ? 'Drag a soldier onto open ground beside the road' : 'Drag a soldier onto a rooftop slot';
-  const cards = SOLDIERS.map((d) => {
+  return SOLDIERS.map((d) => {
     const c = run.placeCost(d.cls), banned = !run.allowed(d.cls), can = !d.soon && !banned && run.canAfford(c);
-    if (!run.levelOk(d.cls)) return `<div class="td-cardw"><button class="td-card soon" disabled><img class="px" src="${unitPic(d.cls)}" alt=""><b>${esc(name(d.cls))}</b><span>🔒 Level ${d.level}</span></button><button class="td-info" data-td="info" data-arg="${d.cls}" aria-label="About">i</button></div>`;
-    if (banned) return `<div class="td-cardw"><button class="td-card soon" disabled title="Not in ${esc(run.mode.name)}"><img class="px" src="${unitPic(d.cls)}" alt=""><b>${esc(name(d.cls))}</b><span>🚫 ${esc(run.mode.name)}</span></button></div>`;
-    return `<div class="td-cardw"><button class="td-card ${d.soon ? 'soon' : can ? 'can' : ''} ${pending === d.cls ? 'on' : ''}" data-td="card" data-arg="${d.cls}" title="${esc(d.desc)}">
-      <img class="px" src="${unitPic(d.cls)}" alt=""><b>${esc(name(d.cls))}</b><span>${d.soon ? `🔒 Level ${d.level}` : money(c)}</span>${d.soon || run.mode.sandbox ? '' : `<em class="td-cxp" title="${esc(name(d.cls))} XP">⭐${short(run.soldierXp(d.cls))}</em>`}</button><button class="td-info" data-td="info" data-arg="${d.cls}" aria-label="About the ${esc(name(d.cls))}">i</button></div>`;
+    const help = `${name(d.cls)}: ${d.desc}`;
+    if (!run.levelOk(d.cls) || d.soon) return `<div class="td-cardw" data-help="${esc(`${help} Unlocks at level ${d.level}.`)}"><button class="td-card soon" disabled><img class="px" src="${unitPic(d.cls)}" alt="${esc(name(d.cls))}"><span>🔒 Lv ${d.level}</span></button></div>`;
+    if (banned) return `<div class="td-cardw" data-help="${esc(`${name(d.cls)} isn't allowed in ${run.mode.name}.`)}"><button class="td-card soon" disabled><img class="px" src="${unitPic(d.cls)}" alt="${esc(name(d.cls))}"><span>🚫</span></button></div>`;
+    return `<div class="td-cardw" data-help="${esc(`${help} Drag it onto the map.`)}"><button class="td-card ${can ? 'can' : ''} ${pending === d.cls ? 'on' : ''}" data-td="card" data-arg="${d.cls}" aria-label="${esc(name(d.cls))}, ${money(c)}">
+      <img class="px" src="${unitPic(d.cls)}" alt=""><span>${money(c)}</span></button></div>`;
   }).join('');
-  return `${hint ? `<p class="td-hint">${hint}</p>` : ''}<div class="td-shop">${cards}</div>`;
 }
 /** Street gadgets and heroes are coming (docs/td-design.md); their tabs show what's on the way. */
 const GADGETS: [string, string, string][] = [
@@ -447,53 +477,87 @@ const GADGETS: [string, string, string][] = [
 ];
 const soonList = (items: [string, string, string][], foot: string) => `<div class="td-soon">${items.map(([i, n, d]) => `<div class="td-sitem"><span>${i}</span><div><b>${esc(n)}</b><em>${esc(d)}</em></div></div>`).join('')}</div><p class="td-hint">${foot}</p>`;
 function gadgetsHtml() {
-  const g = gsel >= 0 ? run.gadgets.find((x) => x.id === gsel) : undefined;
-  if (g) {
-    const d = gadgetDef(g.kind), mine = g.owner === run.me, who = run.coop && !mine ? run.player(g.owner)?.name : '';
-    const state = g.kind === 'tower' ? `${towerSlots(g.id).filter((x) => run.soldierAt(x)).length}/2 soldiers · pick a soldier, then tap the tower` : g.kind === 'junk' ? `${Math.ceil(g.uses ?? 0)} hits left` : g.kind === 'wire' ? `${g.uses} zombies left` : g.kind === 'sandbag' ? `${g.uses}/5 leaks left this wave` : g.kind === 'oil' ? ((g.fire ?? 0) > 0 ? '🔥 Burning' : (g.fire ?? 0) < 0 ? 'Cooling down' : 'Ready to burn') : '';
-    return `<div class="td-uhead"><span class="gd-big">${d.icon}</span><div class="td-uname"><b>${esc(d.name)}</b><span>${esc(state || (who ? `${who}'s` : 'On the street'))}</span></div>
-      ${mine && !run.mode.noSell ? `<button class="td-chip sell" data-td="gsell">Sell ${money(run.gadgetSellValue(g) + (g.kind === 'tower' ? towerSlots(g.id).reduce((a, x) => { const u = run.soldierAt(x); return a + (u ? run.sellValue(u) : 0); }, 0) : 0))}</button>` : ''}<button class="td-x" data-td="gclose" aria-label="Close">✕</button></div><p class="td-hint gd-desc">${esc(d.desc)}</p>`;
-  }
   if (run.mode.noGadgets) return `<p class="td-hint">No gadgets in ${esc(run.mode.name)}.</p>`;
-  const hint = gPending ? `Tap the road to place the ${esc(gadgetDef(gPending).name)}${gPending === 'sandbag' ? ' (it goes at the barricade)' : ''}` : 'Pick a gadget, then tap the road. Tap a gadget on the road to sell it.';
-  const cards = GADGET_DEFS.filter((d) => !(d.id === 'tower' && run.maze)).map((d) => {
+  return GADGET_DEFS.filter((d) => !(d.id === 'tower' && run.maze)).map((d) => {
     const ok = run.gadgetOk(d.id), c = run.gadgetCost(d.id), have = run.gadgetCount(d.id), full = have >= d.max, can = ok && !full && run.canAfford(c);
-    if (!ok) return `<div class="td-cardw"><button class="td-card soon gd" disabled title="${esc(d.desc)}"><span class="gd-ic">${d.icon}</span><b>${esc(d.name)}</b><span>🔒 Level ${d.level}</span></button></div>`;
-    return `<div class="td-cardw"><button class="td-card gd ${can ? 'can' : ''} ${gPending === d.id ? 'on' : ''}" data-td="gcard" data-arg="${d.id}" title="${esc(d.desc)}"><span class="gd-ic">${d.icon}</span><b>${esc(d.name)}</b><span>${full ? `${have}/${d.max} out` : money(c)}</span>${have ? `<em class="td-cxp">${have}/${d.max}</em>` : ''}</button></div>`;
+    const help = `${d.name}: ${d.desc}`;
+    if (!ok) return `<div class="td-cardw" data-help="${esc(`${help} Unlocks at level ${d.level}.`)}"><button class="td-card soon gd" disabled><span class="gd-ic">${d.icon}</span><span>🔒 Lv ${d.level}</span></button></div>`;
+    return `<div class="td-cardw" data-help="${esc(`${help} Tap it, then tap the road. ${have}/${d.max} out.`)}"><button class="td-card gd ${can ? 'can' : ''} ${gPending === d.id ? 'on' : ''}" data-td="gcard" data-arg="${d.id}" aria-label="${esc(d.name)}, ${money(c)}"><span class="gd-ic">${d.icon}</span><span>${full ? `${have}/${d.max}` : money(c)}</span>${have && !full ? `<em class="td-cxp">${have}/${d.max}</em>` : ''}</button></div>`;
   }).join('');
-  return `<p class="td-hint">${hint}</p><div class="td-shop">${cards}</div>`;
 }
 function heroesHtml() {
   const mine = run.myHero();
-  if (mine) return heroPanel(mine, true);
-  const hint = hPending ? `Let go where ${esc(heroDef(hPending).name)} should stand` : 'Drag a hero onto the map to place them. One hero per player. Heroes level up 1 → 20 during the game and unlock two abilities.';
-  const cards = HERO_DEFS.map((h) => {
-    if (!run.heroOk(h.id)) return `<div class="td-cardw"><button class="td-card soon hc" disabled><img class="px" src="${heroPic(h.id)}" alt=""><b>${esc(h.name)}</b><span>🔒 Level ${h.level}</span></button><button class="td-info" data-td="hero-info" data-arg="${h.id}" aria-label="About">i</button></div>`;
-    const c = run.heroCost(h.id), can = run.canAfford(c);
-    return `<div class="td-cardw"><button class="td-card hc ${can ? 'can' : ''} ${hPending === h.id ? 'on' : ''}" data-td="hcard" data-arg="${h.id}" title="${esc(h.desc)}"><em class="hc-ic">${h.icon}</em><img class="px" src="${heroPic(h.id)}" alt=""><b>${esc(h.name)}</b><span>${money(c)}</span></button><button class="td-info" data-td="hero-info" data-arg="${h.id}" aria-label="About ${esc(h.name)}">i</button></div>`;
+  return HERO_DEFS.map((h) => {
+    const help = `${h.name}: ${h.desc}`;
+    if (mine && mine.hero === h.id) return `<div class="td-cardw" data-help="${esc(`${h.name} is on the map. Tap to open.`)}"><button class="td-card hc can on" data-td="hsel"><img class="px" src="${heroPic(h.id)}" alt="${esc(h.name)}"><span>Lv ${run.heroLevel(mine)}</span></button></div>`;
+    if (!run.heroOk(h.id)) return `<div class="td-cardw" data-help="${esc(`${help} Unlocks at level ${h.level}.`)}"><button class="td-card soon hc" disabled><img class="px" src="${heroPic(h.id)}" alt="${esc(h.name)}"><span>🔒 Lv ${h.level}</span></button></div>`;
+    const c = run.heroCost(h.id), can = !mine && run.canAfford(c);
+    return `<div class="td-cardw" data-help="${esc(`${help} One hero per player: drag onto the map.`)}"><button class="td-card hc ${can ? 'can' : ''} ${hPending === h.id ? 'on' : ''}" data-td="hcard" data-arg="${h.id}" ${mine ? 'disabled' : ''} aria-label="${esc(h.name)}, ${money(c)}"><img class="px" src="${heroPic(h.id)}" alt=""><span>${money(c)}</span></button></div>`;
   }).join('');
-  return `<p class="td-hint">${hint}</p><div class="td-shop">${cards}</div>`;
 }
 const heroPic = (id: HeroId) => armedIcon(heroDef(id).look, undefined, id === 'chad');
+/** The panel's frame: name and ✕, the picture with targeting arrows and a stats line, the body, and Sell. */
+function upFrame(o: { title: string; pic: string; picAct?: string; u?: Placed; stat: string; extra?: string; body: string; sell?: string }) {
+  const u = o.u, tgt = u ? `<div class="up-tgt"><button data-td="tgt-prev" aria-label="Previous target">◀</button><button class="up-tname" data-td="target" data-help="${esc(TARGET_DESC[u.target])}">${TARGET_NAME[u.target]}</button><button data-td="tgt-next" aria-label="Next target">▶</button></div>` : '';
+  return `<div class="up"><div class="up-head"><b>${o.title}</b><button class="up-x" data-td="${u ? 'close' : 'gclose'}" aria-label="Close">✕</button></div>
+    <div class="up-card"><button class="up-pic" ${o.picAct ?? ''}>${o.pic}</button>${tgt}<span class="up-stat">${o.stat}</span>${o.extra ?? ''}</div>
+    <div class="up-rows">${o.body}</div>${o.sell ?? ''}</div>`;
+}
+const sellFoot = (value: number, act: string, arg = '') => `<div class="up-foot"><span>${money(value)}</span><button class="up-sell" data-td="${act}" ${arg ? `data-arg="${arg}"` : ''}>Sell</button></div>`;
 /** The hero panel: level and XP, abilities with cooldowns, Father Mercy's path choice. */
-function heroPanel(u: Placed, inTab = false) {
+function heroPanel(u: Placed) {
   const d = heroDef(u.hero!), lv = run.heroLevel(u), xp = u.hxp ?? 0, lo = heroXpFor(lv), hi = heroXpFor(Math.min(HERO_MAX, lv + 1)), mine = u.owner === run.me;
   const st = run.stats(u);
-  const head = `<div class="td-uhead"><img class="px" src="${heroPic(u.hero!)}" alt=""><div class="td-uname"><b>${d.icon} ${esc(d.name)} <em class="hp-lv">Lv ${lv}</em></b>
-    <span class="hp-bar"><i style="width:${lv >= HERO_MAX ? 100 : Math.min(100, ((xp - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%"></i></span>
-    <span>${st.rate ? `<em class="td-dps">⚔ ${fmtDps(dpsOf(st))} DPS</em> · ` : ''}${u.kills} kills${u.hero === 'mercy' ? ` · 👻 ${u.souls ?? 0} souls` : ''}</span></div>
-    ${st.rate ? `<button class="td-chip ${targetPick ? 'on' : ''}" data-td="target" title="Who it shoots first">🎯 ${TARGET_NAME[u.target]} ▾</button>` : ''}
-    ${mine && !run.mode.noSell ? `<button class="td-chip sell" data-td="hsell" data-arg="${u.id}">Sell ${money(run.sellValue(u))}</button>` : ''}${inTab ? '' : '<button class="td-x" data-td="close" aria-label="Close">✕</button>'}</div>`;
-  if (targetPick && !inTab) return head + targetPicker(u);
+  if (targetPick) return upFrame({ title: `${esc(d.name)}`, pic: `<img class="px" src="${heroPic(u.hero!)}" alt="">`, u: st.rate ? u : undefined, stat: '', body: targetPicker(u) });
   const path = u.hero === 'mercy' && !u.path ? (lv >= 3 && mine ? `<div class="hp-path"><b>Choose a path</b><button class="btn sm" data-td="hpath" data-arg="${u.id}:heaven">😇 Heaven</button><button class="btn sm danger" data-td="hpath" data-arg="${u.id}:hell">😈 Hell</button></div>` : `<p class="td-hint">At level 3, choose Heaven or Hell.</p>`) : '';
   const abil = ([0, 1] as const).map((k) => {
     const a = d.abilities[k], open = abilityOpen(u.hero!, lv, k, u.path), wait = run.abilityWait(u, k);
     const nm = abilityName(u.hero!, k, lv, u.path), ic = abilityIcon(u.hero!, k, u.path);
     const btn = !open ? `<button class="hp-ab locked" disabled>${ic}<span>🔒 Lv ${a.at}</span></button>`
       : `<button class="hp-ab ${wait ? 'cd' : 'ready'}" data-td="ability" data-arg="${u.id}:${k}" ${wait || !mine ? 'disabled' : ''} style="--cd:${wait ? Math.round((wait / a.cd) * 100) : 0}%">${ic}<span>${wait ? `${Math.ceil(wait)}s` : 'Ready'}</span></button>`;
-    return `<div class="hp-row">${btn}<div><b>${esc(nm)}</b><span>${esc(a.desc)}</span></div></div>`;
+    return `<div class="hp-row" data-help="${esc(`${nm}: ${a.desc}`)}">${btn}<div><b>${esc(nm)}</b><span>${esc(a.desc)}</span></div></div>`;
   }).join('');
-  return head + `<div class="hp-body">${boostsHtml(u)}${path}${abil}<p class="hp-pass">⭐ ${esc(d.passive)}${lv >= HERO_MAX ? '' : ` <em>Level 20: ${esc(d.lv20)}</em>`}</p></div>`;
+  const bar = `<span class="hp-bar"><i style="width:${lv >= HERO_MAX ? 100 : Math.min(100, ((xp - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%"></i></span>`;
+  return upFrame({ title: `${d.icon} ${esc(d.name)} <em class="hp-lv">Lv ${lv}</em>`, pic: `<img class="px" src="${heroPic(u.hero!)}" alt="">`, picAct: `data-td="hero-info" data-arg="${u.hero}"`, u: st.rate ? u : undefined,
+    stat: `${st.rate ? `⚔ ${fmtDps(dpsOf(st))} · ` : ''}${u.kills} kills${u.hero === 'mercy' ? ` · 👻 ${u.souls ?? 0}` : ''}`, extra: bar,
+    body: `${boostsHtml(u)}${path}${abil}<p class="hp-pass" data-help="${esc(d.passive)}">⭐ ${esc(d.passive)}${lv >= HERO_MAX ? '' : ` <em>Level 20: ${esc(d.lv20)}</em>`}</p>`,
+    sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'hsell', String(u.id)) : '' });
+}
+/** A selected gadget on the road. */
+function gadgetPanel(g: NonNullable<typeof run.gadgets>[number]) {
+  const d = gadgetDef(g.kind), mine = g.owner === run.me, who = run.coop && !mine ? run.player(g.owner)?.name : '';
+  const state = g.kind === 'tower' ? `${towerSlots(g.id).filter((x) => run.soldierAt(x)).length}/2 soldiers` : g.kind === 'junk' ? `${Math.ceil(g.uses ?? 0)} hits left` : g.kind === 'wire' ? `${g.uses} zombies left` : g.kind === 'sandbag' ? `${g.uses}/5 leaks left this wave` : g.kind === 'oil' ? ((g.fire ?? 0) > 0 ? '🔥 Burning' : (g.fire ?? 0) < 0 ? 'Cooling down' : 'Ready to burn') : '';
+  const value = run.gadgetSellValue(g) + (g.kind === 'tower' ? towerSlots(g.id).reduce((a, x) => { const u = run.soldierAt(x); return a + (u ? run.sellValue(u) : 0); }, 0) : 0);
+  return upFrame({ title: esc(d.name), pic: `<span class="gd-big">${d.icon}</span>`, stat: esc(state || (who ? `${who}'s` : 'On the road')),
+    body: `<p class="up-desc">${esc(d.desc)}${g.kind === 'tower' ? ' Drag soldiers onto the tower.' : ''}</p>`, sell: mine && !run.mode.noSell ? sellFoot(value, 'gsell') : '' });
+}
+/** Which panel is open (a soldier, a hero or a gadget), its HTML, and where on the battlefield it is (0 left … 1 right). */
+function panelHtml(sc: Scene | null | undefined): { key: string; html: string; at: number } | null {
+  if (!run.s || menuUp) return null;
+  const u = sel >= 0 ? run.soldierAt(sel) : undefined;
+  if (u) return { key: `u${u.id}`, html: u.hero ? heroPanel(u) : soldierPanel(u), at: sc ? sc.tdSideOf(u.slot) : 0.5 };
+  const g = gsel >= 0 ? run.gadgets.find((x) => x.id === gsel) : undefined;
+  if (g) return { key: `g${g.id}`, html: gadgetPanel(g), at: sc ? sc.tdSideOfRoad(g.p, g.l, g.path ?? 0) : 0.5 };
+  return null;
+}
+let panelSig = '', panelKey = '';
+function panelTick(sc: Scene | null | undefined) {
+  const el = document.getElementById('tdupg'); if (!el) return;
+  const p = panelHtml(sc);
+  if (!p) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; panelSig = ''; panelKey = ''; document.body.classList.remove('td-upg', 'upg-r'); } return; }
+  // the side is chosen when the panel opens (and kept while it stays open): away from the soldier, so it stays in view
+  if (p.key !== panelKey) {
+    panelKey = p.key;
+    // a side that doesn't cover the soldier (in real pixels: the panel is a good part of the field's width); if both do,
+    // or neither, the side with more room
+    const f = document.getElementById('field')?.getBoundingClientRect(), fw = f?.width ?? 1, x = p.at * fw, pw = Math.min(360, Math.max(236, window.innerWidth * 0.3)) + 16;
+    const leftOk = x > pw, rightOk = fw - x > pw, right = rightOk && !leftOk ? true : leftOk && !rightOk ? false : p.at < 0.5;
+    el.classList.toggle('left', !right); el.classList.toggle('right', right); document.body.classList.toggle('upg-r', right);
+  }
+  if (p.html === panelSig || held()) return;
+  const keep = [...el.querySelectorAll<HTMLElement>('.up-rows')].map((x) => x.scrollTop);
+  panelSig = p.html; el.innerHTML = p.html; el.hidden = false; document.body.classList.add('td-upg');
+  el.querySelectorAll<HTMLElement>('.up-rows').forEach((x, i) => { x.scrollTop = keep[i] ?? 0; });
 }
 /** The quick ability buttons over the battlefield (your hero only). */
 function abilityBar() {
@@ -568,25 +632,28 @@ function targetPicker(u: Placed) {
     <div class="tp-col"><h5>All <small>${util.length ? `spreads its ${util.join(' + ')}` : 'no effect to spread yet: works like Focus'}</small></h5>${(['all-first', 'all-last', 'all-strong', 'all-close'] as Targeting[]).map(opt).join('')}</div></div>`;
 }
 function soldierPanel(u: Placed) {
-  const d = soldierDef(u.cls), xp = run.soldierXp(u.cls), mine = u.owner === run.me;
-  const head = `<div class="td-uhead"><img class="px" src="${unitPic(u.cls, u.tiers)}" alt=""><div class="td-uname"><b>${esc(name(u.cls))} <button class="td-info in" data-td="info" data-arg="${u.cls}" aria-label="Upgrade paths">i</button></b><span><em class="td-dps">⚔ ${fmtDps(dpsOf(run.stats(u)))} DPS</em> · ${u.kills.toLocaleString('en-US')} kills${mine && !run.mode.sandbox ? ` · <em class="td-uxp">⭐ ${xp.toLocaleString('en-US')} XP</em>` : ''}</span></div>
-    <button class="td-chip ${targetPick ? 'on' : ''}" data-td="target" title="Who it shoots first" aria-expanded="${targetPick}">🎯 ${TARGET_NAME[u.target]} ▾</button>
-    ${run.mode.noSell ? '' : `<button class="td-chip sell" data-td="sell">Sell ${money(run.sellValue(u))}</button>`}<button class="td-x" data-td="close" aria-label="Close">✕</button></div>`;
+  const d = soldierDef(u.cls), xp = run.soldierXp(u.cls), mine = u.owner === run.me, st = run.stats(u);
+  const owner = run.coop && !mine ? ` · ${esc(run.player(u.owner)?.name ?? '')}'s` : '';
+  const frame = (body: string) => upFrame({ title: esc(name(u.cls)), pic: `<img class="px" src="${unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
+    stat: `⚔ ${fmtDps(dpsOf(st))} · ${u.kills.toLocaleString('en-US')} kills${mine && !run.mode.sandbox ? ` · ⭐${short(xp)}` : ''}${owner}`,
+    body, sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'sell') : '' });
+  if (targetPick) return frame(targetPicker(u));
   const rows = d.paths!.map((p, i) => {
     const tier = u.tiers[i], pips = [0, 1, 2, 3, 4].map((k) => `<i class="${k < tier ? 'on' : ''}"></i>`).join('');
-    const rule = canUpgrade(u.tiers, i), nt = p.tiers[Math.min(tier, 4)];
-    let btn: string;
-    if (tier >= 5) btn = `<button class="td-up done" disabled>${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>✓ Max</span></button>`;
-    else if (!rule.ok) btn = `<button class="td-up locked" disabled>${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>🔒 ${esc(rule.why ?? '')}</span></button>`;
+    const rule = canUpgrade(u.tiers, i), nt = p.tiers[Math.min(tier, 4)], prev = tier ? p.tiers[tier - 1] : null;
+    let btn: string, help = `${nt.name}: ${nt.desc}`;
+    if (tier >= 5) { btn = `<button class="up-btn done" disabled><b>Maxed</b></button>`; help = `${p.name} is maxed.`; }
+    else if (!rule.ok) { btn = `<button class="up-btn locked" disabled>${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>🔒</span></button>`; help += ` (${rule.why})`; }
     else if (!run.tierOpen(u.cls, i, tier)) {
       const c = unlockXp(u.cls, tier), ready = mine && xp >= c && run.tierOpen(u.cls, i, tier - 1);
-      btn = ready ? `<button class="td-up unlock" data-td="unlock-here" data-arg="${u.cls}:${i}:${tier}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>⭐ Unlock · ${c.toLocaleString('en-US')} XP</span></button>`
-        : `<button class="td-up locked xp" disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%" title="${run.maze ? `${name(u.cls)}s earn XP for their own kills` : 'Every kill earns XP, shared equally between the kinds of soldier you have placed'}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>🔒 ${short(xp)}/${short(c)} XP</span></button>`;
-    } else { const c = run.upgradeCost(u, i), can = run.canAfford(c); btn = `<button class="td-up ${can ? 'can' : ''} ${tier === 4 ? 'ult' : ''}" data-td="up" data-arg="${i}" ${can ? '' : 'disabled'} title="${esc(nt.desc)}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>${money(c)}</span></button>`; }
-    const now = tier ? p.tiers[tier - 1].name : 'Not started';
-    return `<div class="td-path ${rule.ok || tier ? '' : 'shut'}"><div class="td-pinfo"><span class="td-pname">${esc(p.name)} <em>${esc(now)}</em></span><span class="td-pips">${pips}</span>${tier < 5 ? fxChips(nt.mods).replace('<span class="fx-chips">', `<span class="fx-chips">${dpsDelta(u, i)}`) : ''}<span class="td-pdesc">${esc(nt.desc)}</span></div>${btn}</div>`;
+      help += ready ? ` Unlock it for ${c.toLocaleString('en-US')} XP.` : ` Needs ${c.toLocaleString('en-US')} ${name(u.cls)} XP (${run.maze ? 'earned by its own kills' : 'every kill is shared between your kinds of soldier'}).`;
+      btn = ready ? `<button class="up-btn unlock" data-td="unlock-here" data-arg="${u.cls}:${i}:${tier}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>⭐ Unlock</span></button>`
+        : `<button class="up-btn locked xp" disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>⭐${short(xp)}/${short(c)}</span></button>`;
+    } else { const c = run.upgradeCost(u, i), can = run.canAfford(c) && mine; btn = `<button class="up-btn ${can ? 'can' : ''} ${tier === 4 ? 'ult' : ''}" data-td="up" data-arg="${i}" ${can ? '' : 'disabled'}>${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>${money(c)}</span></button>`; }
+    const have = prev ? `${tierPic(u.cls, prev.mods)}<b>${esc(prev.name)}</b>` : `<em>Not upgraded</em>`;
+    return `<div class="up-row ${rule.ok || tier ? '' : 'shut'}"><div class="up-have" data-help="${esc(prev ? `${prev.name}: ${prev.desc}` : `${p.name}: not upgraded yet.`)}">${have}<span class="up-pips">${pips}</span></div><div class="up-next" data-help="${esc(help)}">${btn}</div></div>`;
   }).join('');
-  return head + (targetPick ? targetPicker(u) : `${boostsHtml(u)}<div class="td-paths">${rows}</div>`);
+  return frame(`${boostsHtml(u)}${rows}`);
 }
 
 // ---------- menus ----------
