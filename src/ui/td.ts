@@ -295,6 +295,7 @@ function onClick(e: Event) {
     }
     case 'up': if (u && run.upgrade(u.id, Number(arg))) sfx.buy(); else sfx.denied(); break;
     case 'target': targetPick = !targetPick; sfx.click(); break;
+    case 'route': if (u) { run.setRoute(u.id, ((u.route ?? 0) + 1) % ROUTES.length); sfx.click(); } break;
     case 'aim': aiming = !aiming; if (aiming) flashNote('Tap the road where it should land'); sfx.click(); break;
     case 'tgt-prev': case 'tgt-next': if (u) { const i = TARGETING.indexOf(u.target), n = TARGETING.length; run.setTarget(u.id, TARGETING[(i + (a === 'tgt-next' ? 1 : n - 1)) % n]); sfx.click(); } break;
     case 'hsel': { const h = run.myHero(); if (h) { sel = h.slot; gsel = -1; targetPick = false; sfx.click(); } break; }
@@ -626,6 +627,7 @@ function fitPic(cls: ClassId, tiers: readonly number[], p: number, t = tiers[p] 
   const n = [tiers[0], tiers[1], tiers[2]] as [number, number, number]; n[p] = Math.min(5, t);
   return `<img class="px tp-gun" src="${unitPic(cls, n)}" alt="">`;
 }
+const ROUTES = ['Circles its base', 'Circles the map', 'Figure 8 across', 'Figure 8 up and down'];
 const ZONE_ICON: Record<string, string> = { fire: '🔥', frost: '❄️', trap: '🪤', mine: '💣', gas: '☣️', shock: '⚡', bomb: '✈️', shredder: '⚙️' };
 /** The soldier's signature moves, and the Aim button for the ones the player points. */
 function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
@@ -635,7 +637,8 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
     out.push(`<i class="bz-sig" data-help="${esc(`${z.name}: every ${z.every} seconds, ${what}. ${z.aimed ? 'Lands on the spot you pick: tap Aim, then the road.' : 'Lands where it is shooting.'}`)}">${ZONE_ICON[z.kind]} ${esc(z.name)} · ${z.every}s</i>`);
     if (z.aimed && mine) out.push(`<button class="bz-aim ${aiming ? 'on' : ''}" data-td="aim" data-help="Pick where it lands: tap this, then tap the road inside the ring.">🎯 ${aiming ? 'Tap the road…' : 'Aim'}</button>`);
   }
-  if (FLYERS[u.cls]) { out.push(`<i class="bz-sig" data-help="It flies: it fights from where it is in the air. Station it over any spot on the road (${FLYERS[u.cls]!.orbit ? 'it circles the spot' : 'it hovers there'}).">${u.cls === 'heli' ? '🚁' : '✈️'} Station</i>`); if (mine) out.push(`<button class="bz-aim ${aiming ? 'on' : ''}" data-td="aim" data-help="Send it somewhere: tap this, then tap the road.">🎯 ${aiming ? 'Tap the road…' : 'Move'}</button>`); }
+  if (u.cls === 'heli') out.push(`<i class="bz-sig" data-help="The helicopter flies anywhere on the map: it chases the zombie its targeting picks (First, Last, Strong or Close) and fights whatever is in range of where it is. It comes back to its pad between waves.">🚁 Hunts across the whole map</i>`);
+  if (u.cls === 'plane') { const r = u.route ?? 0; out.push(mine ? `<button class="bz-aim" data-td="route" data-help="The plane strafes whatever it flies over. Tap to change its route: ${ROUTES.join(', ')}.">✈️ ${ROUTES[r]} ▸</button>` : `<i class="bz-sig">✈️ ${ROUTES[r]}</i>`); }
   const cashNow = run.player(u.owner)?.cash ?? 0, wave = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, cashNow * st.interest.pct) : 0));
   if (wave > 0) out.push(`<i class="bz-sig" data-help="Pays its owner at the end of every wave${st.interest ? ` (${Math.round(st.interest.pct * 100)}% of your cash, up to $${st.interest.cap.toLocaleString('en-US')}${st.income ? `, plus $${st.income}` : ''})` : ''}.">💰 +$${wave.toLocaleString('en-US')} a wave</i>`);
   if (st.bounty) out.push(`<i class="bz-sig" data-help="Zombies ${soldierDef(u.cls).passive ? 'in its range' : 'it hits'} pay ${Math.round(st.bounty * 100)}% more cash for every hit they take, from anyone.">🪙 +${Math.round(st.bounty * 100)}% cash</i>`);

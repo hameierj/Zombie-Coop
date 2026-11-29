@@ -1266,6 +1266,25 @@ export function buildArt(): ArtSet {
   canvases['vial-dna'] = drawVial('#7ddc5a');
   canvases['arrow'] = sprite(9, 3, (c) => { c.strokeStyle = '#8a5a2e'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(0.5, 1.5); c.lineTo(7, 1.5); c.stroke(); c.beginPath(); c.moveTo(7, 0.4); c.lineTo(8.8, 1.5); c.lineTo(7, 2.6); c.closePath(); c.fillStyle = '#d6dbe2'; c.fill(); c.fillStyle = '#ff5a5a'; c.beginPath(); c.moveTo(0.2, 0.3); c.lineTo(2, 1.5); c.lineTo(0.2, 2.7); c.fill(); }, { outline: 0.25 });
   for (const k of ['bird', 'ape', 'cat'] as const) canvases[`pet-${k}`] = drawPet(k);
+  // what's placed for a flying unit: a helipad with a control hut, and a hangar with a windsock
+  canvases['base-heli'] = sprite(HERO_W, HERO_H, (c) => {
+    ell(c, 10, 21, 9.4, 3.6); shade(c, '#3a3e47', 0.6, 17.4, 18.8, 7.2, 0.2, 0.3); edge(c, 0.45);
+    ell(c, 10, 21, 7.6, 2.8); c.strokeStyle = '#ffd23f'; c.lineWidth = 0.6; c.stroke();
+    c.strokeStyle = '#f4f4f4'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(7.6, 19.6); c.lineTo(7.6, 22.4); c.moveTo(12.4, 19.6); c.lineTo(12.4, 22.4); c.moveTo(7.6, 21); c.lineTo(12.4, 21); c.stroke();
+    rr(c, 1.4, 10.4, 6, 7.4, 0.8); shade(c, '#6a7a52', 1.4, 10.4, 6, 7.4); edge(c, 0.4);
+    rr(c, 2.2, 11.4, 4.4, 2.2, 0.5); c.fillStyle = '#9ff2ff'; c.fill(); edge(c, 0.3);
+    c.strokeStyle = '#22222a'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(4.4, 10.4); c.lineTo(4.4, 5); c.stroke(); glow(c, 4.4, 4.8, 1, '#ff5a4a', 0.9);
+    for (const [x, y] of [[2, 21], [18, 21], [10, 17.8], [10, 24.2]]) glow(c, x, y, 0.8, '#7dff6a', 0.9);
+  }, { outline: 0.5 });
+  canvases['base-plane'] = sprite(HERO_W, HERO_H, (c) => {
+    rr(c, 0.8, 20.4, 18.4, 3.6, 0.8); shade(c, '#3a3e47', 0.8, 20.4, 18.4, 3.6, 0.2, 0.3); edge(c, 0.4);
+    c.fillStyle = '#f4f4f4'; for (let x = 2.4; x < 18; x += 3.2) c.fillRect(x, 22, 1.8, 0.5);
+    c.beginPath(); c.moveTo(2, 20.6); c.lineTo(2, 13); c.quadraticCurveTo(9.4, 6.4, 16.8, 13); c.lineTo(16.8, 20.6); c.closePath(); shade(c, '#7a8068', 2, 8, 14.8, 12.6); edge(c, 0.5);
+    c.strokeStyle = rgba(INK, 0.3); c.lineWidth = 0.3; for (let x = 4; x < 16; x += 1.8) { c.beginPath(); c.moveTo(x, 20.4); c.lineTo(x, 11); c.stroke(); }
+    c.beginPath(); c.moveTo(5, 20.6); c.lineTo(5, 15); c.quadraticCurveTo(9.4, 12, 13.8, 15); c.lineTo(13.8, 20.6); c.closePath(); c.fillStyle = '#15151a'; c.fill(); edge(c, 0.35);
+    c.strokeStyle = '#22222a'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(18, 20.4); c.lineTo(18, 9); c.stroke();
+    c.beginPath(); c.moveTo(18, 9); c.lineTo(14.4, 9.8); c.lineTo(14.6, 11.2); c.lineTo(18, 10.8); c.closePath(); shade(c, '#ff7a1a', 14.4, 9, 3.6, 2.2); edge(c, 0.3);
+  }, { outline: 0.5 });
   canvases['coin'] = sprite(5, 5, (c) => { ell(c, 2.5, 2.5, 1.9, 1.9); shade(c, '#f0c838', 0.6, 0.6, 3.8, 3.8, 0.5, 0.3); ell(c, 2.5, 2.5, 1.2, 1.2); c.strokeStyle = '#b8902a'; c.lineWidth = 0.3; c.stroke(); ell(c, 1.9, 1.8, 0.45, 0.35); c.fillStyle = 'rgba(255,255,255,.85)'; c.fill(); }, { outline: 0.35 });
   canvases['pellet'] = fx(2, 2, (c) => glow(c, 1, 1, 1, '#ffd88a', 1));
   canvases['grenade'] = sprite(6, 6, (c) => { ell(c, 3, 3, 2.2, 2.2); shade(c, '#56693a', 0.8, 0.8, 4.4, 4.4, 0.45, 0.35); ell(c, 2.4, 2.3, 0.6, 0.5); c.fillStyle = 'rgba(255,255,255,.6)'; c.fill(); }, { outline: 0.35 });

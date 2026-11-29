@@ -171,11 +171,14 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   in shells). `bounty`: zombies it hits pay that much more per hit (`z.bounty` in `tdHit`).
   - Engineer (aimed road traps; a `shredder` zone that drags zombies in and grinds them; a sentry path) and Zoo
     Keeper (its attacks are animals: `pet-bird` / `pet-ape` / `pet-cat` by its furthest path, in `shoot`).
-- **Flying units** (`FLYERS` in `data.ts`: Helicopter, Plane): they fight from where they are in the air, not from
-  where they were placed. The player stations them over any road spot (panel 🎯 Move, `Placed.aim`); the helicopter
-  hovers there, the plane circles it. Scene: `tdFly`, `flyers`, `unitXY` (used by `inReach`), a pad drawn at the
-  slot (auras are measured from the pad). Art: `vehicle()` in `art.ts` (airframe changes at tier 3 of a path:
-  gunship / twin-rotor; jet / bomber / cargo; a stripe per tier). Owner 2026-11-29: no picking up units.
+- **Flying units** (`FLYERS` in `data.ts`: Helicopter, Plane; owner 2026-11-29): what's placed and tapped is a base
+  (`base-heli` helipad, `base-plane` hangar; the shooter's `body`). The aircraft (`Shooter.craft`) can't be tapped and
+  goes anywhere on the map, fighting whatever is within its own range of where it is (`unitXY`, used by `inReach`).
+  The helicopter chases the zombie its targeting picks and comes home between waves. The plane flies a route
+  (`Placed.route`, `run.setRoute`, `routePoint`): round its base, round the map, a figure 8 across, or a figure 8 up
+  and down; the panel button cycles them and the selected plane's route is drawn. Scene: `tdFly`. Art: `vehicle()`
+  in `art.ts` (airframe changes at tier 3 of a path; a stripe per tier). Boosts are measured from the base. No
+  picking up units.
 - **Attack moves** (owner 2026-11-29: the animation must match the attack): `Shooter.swing` (the weapon swings through
   an arc) and `Shooter.dash` (a lunge at the target), set in `shoot`. Farmer: a jab, a sweep from Wide Sweep on
   (`ShotFx.style`), a tractor charge. Banker: no gun; it flicks spinning `coin` sprites (it holds a coin, a gold bar

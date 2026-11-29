@@ -666,7 +666,7 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // Helicopter: hovers over a spot you pick and fights from there. Gunship = firepower; Support = boosts and supplies; Pursuit = speed and reach.
-  { cls: 'heli', level: 5, cost: 1400, dmg: 1, rate: 3, range: 0.3, targets: 2, crit: 0, desc: 'Flies. Hovers over the spot on the road you send it to (Station) and covers the ground around it.',
+  { cls: 'heli', level: 5, cost: 1400, dmg: 1, rate: 3, range: 0.3, targets: 2, crit: 0, desc: 'You place its helipad; the helicopter itself flies anywhere on the map, chasing the zombies its targeting picks.',
     paths: [
       { name: 'Gunship', tiers: [
         t('Door Gunner', 500, 'Fires 30% faster.', { rate: 1.3 }),
@@ -691,7 +691,7 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // Plane: circles the spot you pick, strafing what it passes. Fighter = guns; Bomber = bombs; Cargo = a flying gun platform that pays.
-  { cls: 'plane', level: 6, cost: 1200, dmg: 2, rate: 2, range: 0.24, targets: 2, crit: 0, desc: 'Flies. An old prop plane that circles the spot you send it to (Station), strafing whatever it passes over.',
+  { cls: 'plane', level: 6, cost: 1200, dmg: 2, rate: 2, range: 0.24, targets: 2, crit: 0, desc: 'You place its hangar; the plane flies a route you choose (round its base, round the map, or a figure of eight), strafing whatever it passes over.',
     paths: [
       { name: 'Fighter', tiers: [
         t('Twin Guns', 450, 'Fires 40% faster.', { rate: 1.4 }),

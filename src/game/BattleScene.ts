@@ -105,7 +105,7 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
   /** Signature moves: spin-up (0…1), seconds to the next fan of shots / called shot / thing left on the road, shots left in a fan. */
   spinUp?: number; burstT?: number; burstLeft?: number; powerT?: number; zoneT?: number;
   /** Flying units: the aircraft's shadow on the ground. */
-  shade?: Phaser.GameObjects.Image;
+  shade?: Phaser.GameObjects.Image; craft?: Phaser.GameObjects.Image;
   /** Attack moves: the weapon swinging through an arc (radians, relative to its aim), and a lunge toward the target (1 → 0). */
   swing?: { t: number; dur: number; from: number; to: number }; dash?: number; dashK?: number;
   /** Where its stream or beam is pointed, which of two guns fires next, and a shot counter. */
@@ -556,7 +556,7 @@ export class BattleScene extends Phaser.Scene {
     if (gh.slot < 0) fy += 0;
     if (this.mz) {
       const [cx, cy] = gh.slot >= 0 ? this.mzScreen(...slotSpot(gh.slot)) : [gh.x, gh.y];
-      if (pend.range < 0.95) { const r = pend.range * RANGE_UNITS * this.mz.k; g.fillStyle(col, 0.1).fillCircle(cx, cy, r); g.lineStyle(px, col, 0.7).strokeCircle(cx, cy, r); }
+      if (pend.range < 0.95 && !FLYERS[pend.cls]) { const r = pend.range * RANGE_UNITS * this.mz.k; g.fillStyle(col, 0.1).fillCircle(cx, cy, r); g.lineStyle(px, col, 0.7).strokeCircle(cx, cy, r); }
       g.fillStyle(col, 0.3).fillCircle(cx, cy, SPOT_R * this.mz.k);
       // boosts, before it's placed: a line from every soldier whose boost would reach it, and a mark on every soldier its own boost would reach
       const [gmx, gmy] = gh.slot >= 0 ? slotSpot(gh.slot) : this.mzMap(gh.x, gh.y);
@@ -575,8 +575,9 @@ export class BattleScene extends Phaser.Scene {
     } else if (gh.slot >= 0) { const b = this.slotBox(gh.slot); g.lineStyle(px * 1.2, gh.ok ? 0xffd34d : 0xff4a4a, 1).strokeRoundedRect(b.x, b.y, b.w, b.h, 3 * px); }
     const fit = this.tdFit(), sc = this.S * fit;
     if (!this.ghostImg) { this.ghostImg = this.add.image(0, 0, `hero-${pend.cls}-0`).setOrigin(0.5, 1).setDepth(9500); this.ghostGun = this.add.image(0, 0, `gun-${pend.cls}`).setOrigin(3 / GUN_W, 6 / GUN_H).setDepth(9501); }
-    this.ghostImg.setTexture(`hero-${pend.cls}-0`).setPosition(fx, fy).setScale(sc).setVisible(true).setAlpha(gh.ok ? 0.9 : 0.55).setTint(gh.ok ? 0xffffff : 0xff8080);
+    this.ghostImg.setTexture(FLYERS[pend.cls] ? `base-${pend.cls}` : `hero-${pend.cls}-0`).setPosition(fx, fy).setScale(sc).setVisible(true).setAlpha(gh.ok ? 0.9 : 0.55).setTint(gh.ok ? 0xffffff : 0xff8080);
     this.ghostGun!.setTexture(`gun-${pend.cls}`).setPosition(fx + (HERO_GRIP.x - HERO_W / 2) * px * fit, fy - (HERO_H - HERO_GRIP.y) * px * fit).setScale(sc).setVisible(true).setAlpha(gh.ok ? 0.9 : 0.55);
+    if (FLYERS[pend.cls]) this.ghostGun!.setVisible(false);
   }
   private tdInit() {
     this.phase = 'break';
@@ -962,6 +963,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const st = run.stats(u);
     if (st.range < 0.95) { const r = st.range * RANGE_UNITS * m.k, [rx, ry] = this.mzScreen(...this.unitXY(u)); g.fillStyle(0xffd34d, 0.08).fillCircle(rx, ry, r); g.lineStyle(px, 0xffd34d, 0.6).strokeCircle(rx, ry, r); }
+    if (!u.hero && u.cls === 'plane') { g.lineStyle(1.2 * px, 0x8ad0ff, 0.7); for (let i = 0; i < 64; i += 2) { const [x0, y0] = this.mzScreen(...this.routePoint(u.route ?? 0, (i / 64) * 6.283, x, y)), [x1, y1] = this.mzScreen(...this.routePoint(u.route ?? 0, ((i + 1) / 64) * 6.283, x, y)); g.lineBetween(x0, y0, x1, y1); } }
     const own = run.ownStats(u);
     if (own.aura) { const ar = auraUnits(own); g.lineStyle(px * 0.8, 0xb77bff, 0.7).strokeCircle(cx, cy, ar * m.k); this.buffMarks(g, x, y, ar, u.id); }
     g.lineStyle(px, 0xffd34d, 0.95).strokeEllipse(cx, cy + 12 * m.k, 34 * m.k, 12 * m.k);
@@ -1159,7 +1161,7 @@ export class BattleScene extends Phaser.Scene {
   private tdShooters(dt: number) {
     const list = run.s?.soldiers ?? [];
     const want = new Set(list.map((u) => `td-${u.id}`));
-    for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.gun.destroy(); s.flash.destroy(); s.shade?.destroy(); this.shooters.delete(key); }
+    for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.gun.destroy(); s.flash.destroy(); s.shade?.destroy(); s.craft?.destroy(); this.shooters.delete(key); }
     for (const id of this.flyers.keys()) if (!want.has(`td-${id}`)) this.flyers.delete(id);
     for (const [id, arr] of this.pets) if (!want.has(`td-${id}`)) { for (const p of arr) p.img.destroy(); this.pets.delete(id); }
     for (const [id, t] of this.heroTags) if (!want.has(`td-${id}`)) { t.destroy(); this.heroTags.delete(id); }
@@ -1223,18 +1225,46 @@ export class BattleScene extends Phaser.Scene {
     const f = !u.hero && FLYERS[u.cls] ? this.flyers.get(u.id) : undefined;
     return f ? [f.x, f.y] : slotSpot(u.slot);
   }
-  /** A helicopter or plane: fly toward its station (planes circle it), draw the aircraft and its shadow, and fire. */
+  /** Where a plane is on its route at angle `a`, in map units. Routes: 0 circles its base, 1 circles the whole map,
+   * 2 a figure of eight across the map, 3 a figure of eight up and down it. */
+  private routePoint(route: number, a: number, bx: number, by: number): [number, number] {
+    const cx = MW / 2, cy = MH / 2;
+    if (route === 1) return [cx + Math.cos(a) * MW * 0.4, cy + Math.sin(a) * MH * 0.4];
+    if (route === 2) return [cx + Math.sin(a) * MW * 0.42, cy + Math.sin(a * 2) * MH * 0.2];
+    if (route === 3) return [cx + Math.sin(a * 2) * MW * 0.3, cy + Math.sin(a) * MH * 0.42];
+    return [Math.max(40, Math.min(MW - 40, bx + Math.cos(a) * 230)), Math.max(40, Math.min(MH - 40, by + Math.sin(a) * 200))];
+  }
+  /** A helicopter or plane. What's placed (and tapped) is its base: a helipad or a hangar. The aircraft itself goes
+   * anywhere on the map: the helicopter chases the zombie its targeting picks and comes home when there's nothing
+   * to shoot; the plane flies its route. Each fights whatever is within its own range of where it is. */
   private tdFly(u: Placed, st: Stats, s: Shooter, fl: { orbit: number; speed: number }, padX: number, padY: number, dt: number, sc: number) {
     const px = this.px, fit = this.crowd;
-    let gx = padX, gy = padY, hd = 0;
+    // the base on the ground
+    s.body.setTexture(`base-${u.cls}`).setOrigin(0.5, 1).setPosition(padX, padY).setDepth(padY).setRotation(0).setFlipX(false).setFlipY(false).setScale(sc);
+    let gx = padX, gy = padY - 6 * px * fit, hd = 0;
     if (this.mz && isSpot(u.slot)) {
+      const [bx, by] = slotSpot(u.slot);
       let f = this.flyers.get(u.id);
-      if (!f) { const [x0, y0] = slotSpot(u.slot); f = { x: x0, y: y0, a: Math.random() * 6.283, hd: 0 }; this.flyers.set(u.id, f); }
-      const at = this.tdAimSpot(u, st), [tx, ty] = roadPoint(this.mz.m, at.path, at.p, at.l), fast = u.cls === 'plane' && u.tiers[0] >= 3 ? 1.6 : 1;
-      let wx = tx, wy = ty;
-      if (fl.orbit) { f.a += ((fl.speed * fast) / fl.orbit) * dt; wx = tx + Math.cos(f.a) * fl.orbit; wy = ty + Math.sin(f.a) * fl.orbit * 0.8; }
-      const [ox, oy] = this.mzScreen(f.x, f.y);
-      const dx = wx - f.x, dy = wy - f.y, d = Math.hypot(dx, dy), step = fl.speed * fast * (fl.orbit ? 1.5 : 1) * dt;
+      if (!f) { f = { x: bx, y: by, a: Math.random() * 6.283, hd: 0 }; this.flyers.set(u.id, f); }
+      const [ox, oy] = this.mzScreen(f.x, f.y), fast = u.cls === 'plane' && u.tiers[0] >= 3 ? 1.6 : 1;
+      let wx = bx, wy = by, step = fl.speed * fast * dt;
+      if (u.cls === 'plane') {
+        const route = u.route ?? 0, len = route === 0 ? 1350 : route === 1 ? 4200 : 5200;   // rough length of one lap, to keep the same air speed on every route
+        if (dt > 0) f.a += (fl.speed * fast * 6.283 / len) * dt;
+        [wx, wy] = this.routePoint(route, f.a, bx, by); step *= 2.5;
+      } else if (this.phase === 'wave') {
+        // chase what its targeting asks for, anywhere on the map
+        let best: Zombie | undefined, bv = -Infinity;
+        for (const z of this.zombies) {
+          if (!z.alive || !z.wave || z.p >= 1 || !this.hittable(z) || !this.canSee(st, z)) continue;
+          const [zx, zy] = roadPoint(this.mz.m, z.path ?? 0, z.p, z.l), near = -Math.hypot(zx - f.x, zy - f.y);
+          const order = u.target.startsWith('all-') ? u.target.slice(4) : u.target;
+          const v = order === 'last' ? -z.p : order === 'strong' ? (z.boss ? 1e9 : this.tdLeft(z)) + z.p * 0.01 : order === 'close' ? near : z.p;
+          if (v > bv) { bv = v; best = z; }
+        }
+        if (best) { const [zx, zy] = roadPoint(this.mz.m, best.path ?? 0, best.p, best.l); const d0 = Math.hypot(zx - f.x, zy - f.y), keep = st.range * RANGE_UNITS * 0.55; if (d0 > keep) { wx = zx - ((zx - f.x) / d0) * keep; wy = zy - ((zy - f.y) / d0) * keep; } else { wx = f.x; wy = f.y; } }
+      }
+      const dx = wx - f.x, dy = wy - f.y, d = Math.hypot(dx, dy);
       if (d > 0.5) { const k = Math.min(1, step / d); f.x += dx * k; f.y += dy * k; }
       [gx, gy] = this.mzScreen(f.x, f.y);
       if (Math.hypot(gx - ox, gy - oy) > 0.2) f.hd = Math.atan2(gy - oy, gx - ox);
@@ -1244,13 +1274,14 @@ export class BattleScene extends Phaser.Scene {
     const v = gearVehicle(u.cls, u.tiers, Math.floor(this.time.now / 50) % 2);
     if (!this.textures.exists(v.key)) this.textures.addCanvas(v.key, v.canvas);
     if (!s.shade) s.shade = this.add.image(0, 0, v.key).setTintFill(0x000000).setAlpha(0.26).setDepth(4);
+    if (!s.craft) s.craft = this.add.image(0, 0, v.key).setDepth(8640);
     s.shade.setTexture(v.key).setPosition(gx + 3 * px, gy).setScale(sc * 0.8, sc * 0.4);
     s.idle = (s.idle ?? 9) + dt;
     s.recoil = 0;
     const plane = u.cls === 'plane', face = s.face ?? 1;
-    s.body.setTexture(v.key).setOrigin(0.5, 0.5).setPosition(gx, ay).setDepth(8640).setScale(sc * 0.95);
-    if (plane) { s.body.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); s.shade.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); }
-    else { s.body.setRotation(face * 0.1).setFlipY(false).setFlipX(face < 0); s.shade.setRotation(0).setFlipY(false).setFlipX(face < 0); }
+    s.craft.setTexture(v.key).setPosition(gx, ay).setScale(sc * 0.95);
+    if (plane) { s.craft.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); s.shade.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); }
+    else { const lean = Math.abs(Math.cos(hd)) > 0.3 && s.idle > 0.4 ? Math.sign(Math.cos(hd)) : face; s.craft.setRotation(lean * 0.1).setFlipY(false).setFlipX(lean < 0); s.shade.setRotation(0).setFlipY(false).setFlipX(lean < 0); }
     s.gun.setVisible(false).setPosition(gx, ay + 2 * px * fit);
     s.flash.setScale(sc * 0.9).setRotation(s.aim);
     s.flashT -= dt; s.flash.setVisible(s.flashT > 0);
@@ -2242,7 +2273,6 @@ export class BattleScene extends Phaser.Scene {
   /** Can soldier u aim at road spot r? Maze maps: within reach of where it stands. Rooftop: anywhere on the street. */
   tdAimOk(u: Placed, st: Stats, r: { path?: number; p: number; l: number }) {
     if (!(r.p > 0.01 && r.p < 0.99)) return false;
-    if (!u.hero && FLYERS[u.cls]) return true;   // aircraft can be stationed anywhere
     if (!this.mz || !isSpot(u.slot)) return true;
     const [sx, sy] = slotSpot(u.slot), [x, y] = roadPoint(this.mz.m, r.path ?? 0, r.p, r.l);
     return Math.hypot(x - sx, y - sy) <= this.aimReach(st);
@@ -2405,13 +2435,11 @@ export class BattleScene extends Phaser.Scene {
       if (zn.t > 0) keep.push(zn);
     }
     this.zones = keep;
-    // a landing pad where each aircraft was placed (its neighbours' boosts are measured from here)
-    for (const f of run.s?.soldiers ?? []) if (!f.hero && FLYERS[f.cls]) { const [hx, hy] = this.slotFeet(f.slot), r = 9 * px * this.crowd; g.fillStyle(0x2a2e36, 0.85).fillEllipse(hx, hy, r * 2, r * 1.4); g.lineStyle(px, 0xffd34d, 0.9).strokeEllipse(hx, hy, r * 2, r * 1.4); g.lineBetween(hx - r * 0.35, hy - r * 0.35, hx - r * 0.35, hy + r * 0.35).lineBetween(hx + r * 0.35, hy - r * 0.35, hx + r * 0.35, hy + r * 0.35).lineBetween(hx - r * 0.35, hy, hx + r * 0.35, hy); }
     // the selected soldier's aim: a crosshair on its spot, and (while picking) how far it can reach
     const u = this.tdSel >= 0 ? run.soldierAt(this.tdSel) : undefined;
     if (u && !u.hero) {
       const st = run.stats(u);
-      const flies = !!FLYERS[u.cls];
+      const flies = false;
       if (st.zone?.aimed || flies) {
         const at = this.tdAimSpot(u, st), [ax, ay] = this.toScreen(at.p, at.l, at.path), [fx, fy] = this.slotFeet(u.slot), R = st.zone?.aimed ? this.zoneR({ def: st.zone, ...at }) : 14 * px;
         const pick = this.tdAiming === u.id, col = pick ? 0xffd34d : 0xffffff;
