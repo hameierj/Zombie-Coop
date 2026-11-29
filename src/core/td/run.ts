@@ -285,7 +285,7 @@ export class Run {
     this.statsCache.clear();   // (soldiers with training perks just got a wave more experienced)
     for (const g of s.gadgets ?? []) if (g.kind === 'sandbag') g.uses = SANDBAG_LEAKS;
     // Bankers (and anything else with an income) pay their owner at the end of the wave
-    if (!this.mode.noIncome) for (const u of s.soldiers) if (!u.hero) {
+    if (!this.mode.noIncome) for (const u of s.soldiers) {
       const st = this.ownStats(u), p = this.player(u.owner);
       if (!p || (!st.income && !st.interest)) continue;
       const pay = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, p.cash * st.interest.pct) : 0));
