@@ -492,7 +492,7 @@ export class BattleScene extends Phaser.Scene {
     const y = cy - (touch ? 64 : 26) * this.dpr;
     let slot: number;
     if (this.mz) { const [x2, y2] = this.mzMap(cx, y); slot = x2 < 0 || y2 < 0 || x2 > MW || y2 > MH ? -1 : spotSlot(x2, y2); }
-    else slot = this.slotAt(cx, y);
+    else { slot = this.slotAt(cx, y); if (slot < 0) slot = this.towerSlotAt(cx, y); }
     const ok = slot >= 0 && (this.mz ? run.spotOk(slot) : !run.soldierAt(slot)) && run.canBuildAt(slot);
     this.ghost = { slot, ok, x: cx, y };
   }
@@ -562,7 +562,6 @@ export class BattleScene extends Phaser.Scene {
       }
       if (hit < 0 && !this.mz) { const s = this.slotAt(p.x, p.y); if (s >= 0 && run.soldierAt(s)) hit = s; }
       if (hit >= 0 && run.soldierAt(hit)) { this.tdGhostClear(); game.emit('td-slot', hit); return; }
-      if (this.tdPend && run.s) { this.ghostDown = true; this.tdGhostAt(p.x, p.y, p.wasTouch); return; }   // drop where it's let go
       if (this.mz) {
         const [x, y] = this.mzMap(p.x, p.y);
         const n = nearest(this.mz.m, x, y);
@@ -800,6 +799,13 @@ export class BattleScene extends Phaser.Scene {
   /** Height of one rooftop row, in art px. */
   private rowH() { return (this.lay.laneBot - this.lay.laneTop + 8) / ROWS; }
   /** The slot under a tap, or -1. */
+  /** Rooftop Classic: a free place on a Watch Tower under this point (or -1). */
+  private towerSlotAt(x: number, y: number) {
+    const r = this.roadAt(x, y); if (!r) return -1;
+    const t = run.gadgets.find((g) => g.kind === 'tower' && Math.abs(g.p - r.p) < 0.06 && Math.abs(g.l - r.l) < 0.4); if (!t) return -1;
+    const [a, b] = towerSlots(t.id), want = r.l < t.l ? a : b, other = want === a ? b : a;
+    return !run.soldierAt(want) ? want : !run.soldierAt(other) ? other : want;
+  }
   private slotAt(x: number, y: number) {
     // slots are small on a phone, so a tap takes the nearest slot (as long as it's on the rooftop)
     if (x > (this.lay.bunkerRight + 4) * this.px) return -1;

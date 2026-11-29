@@ -1,6 +1,6 @@
 // Tower defense interface: the HUD (cash, lives, wave), the dock under the battlefield (Start wave, speed, the soldier
 // shop, and a selected soldier's three upgrade paths), the difficulty menu and the end-of-run cards.
-// Flow: tap an empty rooftop slot, then a soldier card (or a card, then a slot). Tap a soldier to upgrade it.
+// Flow: drag a soldier (or hero) card onto the map to place it; that's the only way to place. Tap a soldier to upgrade it.
 // The main menu leads to solo play or co-op (host a room, join with a code, rejoin after a drop; see coop.ts).
 import type { ClassId } from '../core/model.ts';
 import { game } from '../core/state.ts';
@@ -128,7 +128,7 @@ export function initTD() {
     if (!d.out) return;   // a plain tap on the card: the click picks it as before
     swallowClick = performance.now() + 500;
     const sc = scene(); if (!sc) return;
-    if (e.type === 'pointercancel') { sc.tdGhostClear(); return; }
+    if (e.type === 'pointercancel') { sc.tdGhostClear(); pending = null; hPending = null; dockSig = ''; tick(); return; }
     sc.tdGhostClient(e.clientX, e.clientY, e.pointerType !== 'mouse');
     const slot = sc.tdGhostDrop();
     if (slot >= 0) tapSlot(slot); else { pending = null; hPending = null; dockSig = ''; tick(); }
@@ -213,11 +213,11 @@ function tapSlot(i: number) {
   else if (run.soldierAt(i)) { sel = sel === i ? -1 : i; pending = null; hPending = null; sfx.click(); }
   // a placement that can't happen says why and lets go of the picked soldier: staying in "place" mode turned every
   // later tap on the map into another try, so soldiers on the field couldn't be selected or upgraded
+  else if (!pending && !hPending) { sel = -1; }   // a tap on empty ground closes the panel (placing is drag only)
   else if (isSpot(i) && !run.spotOk(i)) { flash = { text: 'Too close to the road or another soldier', until: performance.now() + 1500 }; sel = -1; pending = null; hPending = null; sfx.denied(); }
   else if (!run.canBuildAt(i)) { const o = run.slotOwner(i); flash = { text: o ? `That's ${o.name}'s ${isSpot(i) ? 'zone' : 'section of the roof'}` : 'Nobody can build there', until: performance.now() + 1800 }; sel = -1; pending = null; hPending = null; sfx.denied(); }
   else if (hPending) { const u = run.placeHero(hPending, i); if (u || run.mirror) { sfx.buy(); sel = i; } else { sfx.denied(); sel = -1; } hPending = null; }
   else if (pending) { const u = run.place(pending, i); if (u || run.mirror) { sfx.buy(); sel = i; } else { sfx.denied(); sel = -1; } pending = null; }
-  else { sel = sel === i ? -1 : i; sfx.click(); }
   dockSig = '';
   tick();
 }
@@ -242,8 +242,8 @@ function onClick(e: Event) {
     case 'card': {
       const cls = arg as ClassId;
       if (soldierDef(cls).soon) { sfx.denied(); break; }
-      if (sel >= 0 && !run.soldierAt(sel)) { if (run.place(cls, sel) || run.mirror) sfx.buy(); else sfx.denied(); }
-      else { pending = pending === cls ? null : cls; sel = -1; sfx.click(); }
+      // placing is drag only: a tap on the card just says so
+      pending = null; hPending = null; sel = -1; flashNote(`Drag the ${name(cls)} onto the map to place it`); sfx.click();
       break;
     }
     case 'up': if (u && run.upgrade(u.id, Number(arg))) sfx.buy(); else sfx.denied(); break;
@@ -289,7 +289,7 @@ function onClick(e: Event) {
     case 'vote': { const [kind, target] = arg.split(':'); coop.vote(kind as 'kick' | 'split', target); sfx.click(); break; }
     case 'song': sfx.setSoundtrack(arg as sfx.SoundtrackId); if (!sfx.soundPrefs().music) sfx.setMusic(true); sfx.click(); if (menuReopen) menuReopen(); break;
     case 'settings': showSettings(); break;
-    case 'hcard': { const h = arg as HeroId; if (!run.heroOk(h)) { sfx.denied(); break; } if (sel >= 0 && !run.soldierAt(sel)) { if (run.placeHero(h, sel) || run.mirror) sfx.buy(); else sfx.denied(); } else { hPending = hPending === h ? null : h; pending = null; gPending = null; } sfx.click(); break; }
+    case 'hcard': { const h = arg as HeroId; if (!run.heroOk(h)) { sfx.denied(); break; } hPending = null; pending = null; gPending = null; sel = -1; flashNote(`Drag ${heroDef(h).name} onto the map to place them`); sfx.click(); break; }
     case 'hpath': { const [id, path] = arg.split(':'); run.heroPath(Number(id), path as 'heaven' | 'hell'); sfx.allocate(); break; }
     case 'ability': { const [id, k] = arg.split(':'); if (run.useAbility(Number(id), Number(k) as 0 | 1)) sfx.allocate(); else sfx.denied(); break; }
     case 'hsell': if (confirm('Sell your hero? Their level is lost.')) { run.sell(Number(arg)); sel = -1; sfx.buy(); } break;
@@ -408,7 +408,7 @@ function unlockReady() {
 }
 function shopHtml() {
   const maze = !!run.maze;
-  const hint = pending ? (maze ? `Drag onto open ground, or tap the map: the ${esc(name(pending))} drops where you let go` : `Tap an empty rooftop slot to place the ${esc(name(pending))}`) : sel >= 0 ? (maze ? 'Pick a soldier for this spot' : 'Pick a soldier for this slot') : run.s!.soldiers.length ? '' : maze ? 'Drag a soldier onto the map (or tap one, then the map)' : 'Tap a rooftop slot, then a soldier (or a soldier, then a slot)';
+  const hint = pending ? `Let go where the ${esc(name(pending))} should stand` : run.s!.soldiers.length ? '' : maze ? 'Drag a soldier onto open ground beside the road' : 'Drag a soldier onto a rooftop slot';
   const cards = SOLDIERS.map((d) => {
     const c = run.placeCost(d.cls), banned = !run.allowed(d.cls), can = !d.soon && !banned && run.canAfford(c);
     if (!run.levelOk(d.cls)) return `<div class="td-cardw"><button class="td-card soon" disabled><img class="px" src="${unitPic(d.cls)}" alt=""><b>${esc(name(d.cls))}</b><span>🔒 Level ${d.level}</span></button><button class="td-info" data-td="info" data-arg="${d.cls}" aria-label="About">i</button></div>`;
@@ -444,7 +444,7 @@ function gadgetsHtml() {
 function heroesHtml() {
   const mine = run.myHero();
   if (mine) return heroPanel(mine, true);
-  const hint = hPending ? (run.maze ? `Drag onto open ground, or tap the map, for ${esc(heroDef(hPending).name)}` : `Tap an empty rooftop slot for ${esc(heroDef(hPending).name)}`) : 'One hero per player. Heroes level up 1 → 20 during the game and unlock two abilities.';
+  const hint = hPending ? `Let go where ${esc(heroDef(hPending).name)} should stand` : 'Drag a hero onto the map to place them. One hero per player. Heroes level up 1 → 20 during the game and unlock two abilities.';
   const cards = HERO_DEFS.map((h) => {
     if (!run.heroOk(h.id)) return `<div class="td-cardw"><button class="td-card soon hc" disabled><img class="px" src="${heroPic(h.id)}" alt=""><b>${esc(h.name)}</b><span>🔒 Level ${h.level}</span></button><button class="td-info" data-td="hero-info" data-arg="${h.id}" aria-label="About">i</button></div>`;
     const c = run.heroCost(h.id), can = run.canAfford(c);
@@ -792,7 +792,7 @@ function showMaps() {
 function showHelp() {
   menuKind = 'help';
   openMenu(`<h2>How to play</h2><div class="td-help">
-    <p><b>Build.</b> Drag a soldier card onto open ground beside the road (or tap the card, then the map): it drops where you let go, and its range circle shows while you move it. On Rooftop Classic, tap a slot then a soldier; front-column slots reach a little further.</p>
+    <p><b>Build.</b> Drag a soldier card onto open ground beside the road: it drops where you let go, and its range circle shows while you move it. Dragging is the only way to place. On Rooftop Classic, drag onto a rooftop slot (or a Watch Tower); front-column slots reach a little further.</p>
     <p><b>Upgrade.</b> Tap a soldier: three paths of 5 tiers. Take one path to its ultimate and a second to tier 2.</p>
     <p><b>Zombies.</b> Every hit knocks levels off (a soldier's damage is how many levels one hit removes, its pierce how many zombies one shot passes through), and each level pays $1. Bigger zombies break into smaller ones. Red ones are armoured, Black ones ignore explosions, White ones can't be slowed, Purple ones ignore burns and effects, and stealth ones need a soldier that can see them. See 🧟 Zombies on the main screen.</p>
     <p><b>Survive.</b> Zombies that reach the barricade cost a life for every hit they had left. Every 10th wave brings a boss. Reach the final wave for a medal, then keep going.</p>
