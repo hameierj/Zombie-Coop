@@ -112,7 +112,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   position p / lane l (`roadPoint`, `along`, `nearest`); soldiers stand anywhere off the road, stored as slot
   `MAZE_SLOT + x×2000 + y` (`spotSlot`/`slotSpot`, `run.spotOk`); range is a circle (`RANGE_UNITS`), splash uses map
   distance (`DIST_UNITS`), auras `AURA_UNIT`. Zombies walk `MAZE_WALK` map units a second (`pK`; tuned with an in-browser bot so the mazes match Rooftop Classic on
-  Medium, the Scrapyard harder); placing is drag-and-drop (`tdGhost*` in the scene) or tap card then map. Speeds are 1×, 2× and 4×. gadget sizes along
+  Medium, the Scrapyard harder); placing is drag-and-drop only (`tdGhost*` in the scene; owner 2026-11-29: a tap on a card or the map never places, a map tap on empty ground just closes the panel). A reload turns AUTO off, so a resumed game waits in the break. Speeds are 1×, 2× and 4×. gadget sizes along
   the road scale with `pU`. Co-op build space is chosen in the lobby: a zone each (`zoneOf`, `zoneRects`) or shared
   (`run.s.space`). `run.s.layout` is 'maze' or 'roof' (Rooftop Classic and old saves); the Watch Tower is roof-only.
 - **Gadgets** (`GADGETS` in `data.ts`, `placeGadget`/`sellGadget` in `run.ts`, `tdGadgets` in the scene): Barbed Wire,
