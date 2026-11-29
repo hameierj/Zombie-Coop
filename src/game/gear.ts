@@ -2,12 +2,13 @@
 // gear, cached by unit type and tiers (for the battlefield and for the panels).
 import type { ClassId } from '../core/model.ts';
 import { soldierDef, type Mods } from '../core/td/data.ts';
-import { drawGearHero, armedGearIcon } from './art.ts';
+import { drawGearHero, drawGearGun, armedGearIcon } from './art.ts';
 
 /** A path's colour, from the strongest theme in its tiers. */
 export function pathAccent(cls: ClassId, p: number): string {
   const tiers = soldierDef(cls).paths?.[p]?.tiers ?? [];
   const has = (f: (m: Mods) => unknown) => tiers.some((t) => !!f(t.mods));
+  if (has((m) => m.bounty || m.income || m.interest)) return '#ffd23f';
   if (has((m) => m.burn)) return '#ff7a1a';
   if (has((m) => m.slow)) return '#7fd8ff';
   if (has((m) => m.stun)) return '#b98aff';
@@ -35,7 +36,16 @@ export function gearBody(cls: ClassId, tiers: readonly number[], frame: number):
 /** The picture of a soldier with its gear and gun, for the DOM. */
 export function gearIcon(cls: ClassId, tiers: readonly number[], evo: 0 | 1 | undefined): string | null {
   const g = gearBody(cls, tiers, 0);
-  return g ? armedGearIcon(cls, evo, g.canvas, `gear-${cls}-${tiers.join('')}-${evo ?? 'b'}`) : null;
+  return g ? armedGearIcon(cls, evo, g.canvas, `gear-${cls}-${tiers.join('')}-${evo ?? 'b'}`, gearGun(cls, tiers, evo)?.canvas) : null;
+}
+const guns = new Map<string, HTMLCanvasElement>();
+/** The gun with what its upgrades add to it. Null with no upgrades: the plain gun is used. */
+export function gearGun(cls: ClassId, tiers: readonly number[], evo: 0 | 1 | undefined): { key: string; canvas: HTMLCanvasElement } | null {
+  if (!tiers.some((t) => t > 0)) return null;
+  const key = `gun-${cls}-${evo ?? 'b'}-g${tiers.join('')}`;
+  let c = guns.get(key);
+  if (!c) { c = drawGearGun(cls, tiers, evo, accentsOf(cls)); guns.set(key, c); }
+  return { key, canvas: c };
 }
 // test handle (like ztd / zscene): render a soldier's gear picture from the console
 (window as unknown as { zgear?: unknown }).zgear = { gearIcon, accentsOf };

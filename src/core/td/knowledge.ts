@@ -20,7 +20,7 @@ const add = (m: Partial<Record<ClassId, number>>, c: ClassId, v: number) => { m[
 export interface KnowNode { id: string; cat: KnowCat; chain: number; step: 0 | 1 | 2; name: string; icon: string; desc: string; apply: (e: KnowEffects) => void }
 const n = (id: string, cat: KnowCat, chain: number, step: 0 | 1 | 2, icon: string, name: string, desc: string, apply: (e: KnowEffects) => void): KnowNode => ({ id, cat, chain, step, icon, name, desc, apply });
 
-export const UNIT_NAMES: Record<ClassId, string> = { pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla' } as Record<ClassId, string>;
+export const UNIT_NAMES: Record<ClassId, string> = { pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer' } as Record<ClassId, string>;
 /** Each soldier's two special perks: the end of its Firepower chain and of its Supply chain. */
 const SPECIAL: Record<string, [[string, string, string, (e: KnowEffects, c: ClassId) => void], [string, string, string, (e: KnowEffects, c: ClassId) => void]]> = {
   pistol: [['🎯', 'Quick Draw', '+10% crit chance.', (e, c) => add(e.crit, c, 0.1)], ['💵', 'Surplus Sidearms', 'Costs another 15% less to place.', (e, c) => mul(e.price, c, 0.85)]],
@@ -35,6 +35,10 @@ const SPECIAL: Record<string, [[string, string, string, (e: KnowEffects, c: Clas
   rail: [['⚡', 'Overcharge', 'Slugs go through 1 more zombie.', (e, c) => add(e.targets, c, 1)], ['🧊', 'Rail Cooling', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
   mortar: [['💣', 'Heavy Shells', 'Blasts are 20% bigger.', (e, c) => mul(e.splash, c, 1.2)], ['👹', 'Bunker Buster', '+20% damage to bosses.', (e, c) => mul(e.bossDmg, c, 1.2)]],
   tesla: [['⚡', 'Capacitors', 'Chains to 1 more zombie.', (e, c) => add(e.targets, c, 1)], ['🔌', 'Quick Discharge', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  chemist: [['🧪', 'Bigger Flasks', 'Splashes are 20% bigger.', (e, c) => mul(e.splash, c, 1.2)], ['⚗️', 'Fast Mixing', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  comms: [['📡', 'Booster Mast', '+8% range.', (e, c) => add(e.range, c, 0.08)], ['📻', 'Clear Signal', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  banker: [['🪙', 'Heavy Coins', '+10% damage.', (e, c) => mul(e.dmgMul, c, 1.1)], ['💼', 'Fast Hands', '+15% fire rate.', (e, c) => mul(e.rate, c, 1.15)]],
+  farmer: [['🔱', 'Long Tines', 'Jabs 1 more zombie.', (e, c) => add(e.targets, c, 1)], ['💪', 'Farm Strong', '+15% attack speed.', (e, c) => mul(e.rate, c, 1.15)]],
 };
 function unitTree(c: ClassId): KnowNode[] {
   const nm = UNIT_NAMES[c], [s0, s1] = SPECIAL[c];

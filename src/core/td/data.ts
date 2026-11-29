@@ -38,6 +38,7 @@ export const GREEN_TINT = [0, 0xb8f0b0, 0x7ce07c, 0x3cb84a, 0x2a8a5a, 0x1e6a3a];
 export const ZTYPES: ZType[] = [
   { id: 'green', name: 'Green', look: 'shambler', hp: 1, speed: 1, from: 1, tint: 0x7ce07c, desc: 'The basic zombie, levels 1–5: each hit knocks a level off, and the higher levels walk faster.' },
   { id: 'yellow', name: 'Yellow', look: 'runner', hp: 1, speed: 3, from: 9, tint: 0xffe04a, children: [{ k: 'green', lvl: 4, n: 1 }], desc: 'Very fast. Breaks into a level-4 green.' },
+  { id: 'burrower', name: 'Burrower', look: 'shambler', hp: 2, speed: 1.3, from: 13, tint: 0xb08850, children: [{ k: 'green', lvl: 3, n: 1 }], desc: 'Digs under the road and comes up further along: nothing can hit it while it is underground. 2 hits, then a level-3 green.' },
   { id: 'red', name: 'Red', look: 'bouncer', hp: 1, speed: 1, from: 16, tint: 0xff6a5a, armour: true, children: [{ k: 'green', lvl: 4, n: 2 }], desc: 'Armoured: only armour-piercing or explosive hits break it. Breaks into 2 level-4 greens.' },
   { id: 'black', name: 'Black', look: 'sewer', hp: 1, speed: 1.6, from: 19, tint: 0x6a6a72, blastProof: true, children: [{ k: 'green', lvl: 5, n: 2 }], desc: 'Explosions do nothing to it. Breaks into 2 level-5 greens.' },
   { id: 'white', name: 'White', look: 'chef', hp: 1, speed: 1.8, from: 21, tint: 0xf0f4ff, frostProof: true, children: [{ k: 'green', lvl: 5, n: 2 }], desc: 'Slows and freezing do nothing to it. Breaks into 2 level-5 greens.' },
@@ -179,6 +180,9 @@ export interface Mods {
    * every few seconds. power: one much harder shot every few seconds. spin: fires up to this much faster the longer it
    * keeps firing. */
   zone?: ZoneDef; burst?: { every: number; shots: number }; power?: { every: number; mult: number }; spin?: number;
+  /** Money: zombies it hits pay this much more per hit (takes the max); cash paid at the end of every wave (adds up);
+   * a share of the owner's cash paid every wave, up to a cap (the best one counts). */
+  bounty?: number; income?: number; interest?: { pct: number; cap: number };
 }
 /** Something a soldier leaves on the road every `every` seconds, for `dur` seconds, `r` across (like splash).
  * fire burns (dps), frost slows, a trap or mine goes off under the zombies that step on it (`uses` times), gas slows and
@@ -194,7 +198,7 @@ export interface SoldierDef {
   /** Account level that unlocks it (progression arrives with XP; until then, level 1 soldiers are open). */
   level: number;
   cost: number; dmg: number; rate: number; range: number; targets: number; crit: number;
-  splash?: number; knock?: number; ap?: boolean; burn?: number; blast?: boolean; detect?: boolean;
+  splash?: number; knock?: number; ap?: boolean; burn?: number; blast?: boolean; detect?: boolean; income?: number;
   desc: string;
   /** Not playable yet (its paths come in a later update). */
   soon?: boolean;
@@ -505,6 +509,106 @@ export const SOLDIERS: SoldierDef[] = [
         t('Storm Tower', 30000, 'Soldiers next to it do +2 damage and fire 40% faster. A wide shock field zaps for 12 a second.', { aura: { dmg: 2, rate: 1.4 }, zone: { kind: 'shock', name: 'Storm field', every: 6, dur: 5, r: 0.1, dps: 12, stun: 0.6, aimed: true } }),
       ] },
     ] },
+  // Farmer: melee. Reaper = huge sweeps; Machinery = a tractor that runs crowds over; Homestead = slows, sight and a little income.
+  { cls: 'farmer', level: 1, cost: 250, dmg: 2, rate: 1, range: 0.16, targets: 3, crit: 0, knock: 0.004, desc: 'Melee: jabs everything within reach with a pitchfork. Cheap, and strong on a corner.',
+    paths: [
+      { name: 'Reaper', tiers: [
+        t('Sharpened Tines', 150, '+1 damage.', { dmg: 1 }),
+        t('Wide Sweep', 350, '+3 pierce.', { targets: 3 }),
+        t('Scythe', 1300, '+3 damage, +4 pierce, cuts through armour.', { dmg: 3, targets: 4, ap: true, evo: 0 }),
+        t('Harvest Moon', 4500, '+7 damage, double damage to big zombies, 15% crits that hit ×4.', { dmg: 7, bossDmg: 2, crit: 0.15, critx: 2, evo: 0 }),
+        t('Grim Reaper', 20000, '+22 damage, +10 pierce; reaps 6% of what it hits outright.', { dmg: 22, targets: 10, execute: 0.06, evo: 0 }),
+      ] },
+      { name: 'Machinery', tiers: [
+        t('Whetstone', 180, 'Attacks 25% faster.', { rate: 1.25 }),
+        t('Cattle Prod', 420, 'Shoves zombies back and stuns 10% of them.', { knock: 0.01, stun: 0.1 }),
+        t('Tractor', 1600, 'Climbs on a tractor: +6% reach, ×1.6 attack speed, and it runs over the zombies around its target.', { range: 0.06, rate: 1.6, splash: 0.05, evo: 1 }),
+        t('Combine Harvester', 5000, '+3 damage, a wider swath, a hard shove.', { dmg: 3, splash: 0.03, knock: 0.015, evo: 1 }),
+        t('Monster Harvester', 21000, '+10 damage, ×1.5 attack speed, double damage to big zombies.', { dmg: 10, rate: 1.5, bossDmg: 2, splash: 0.04, evo: 1 }),
+      ] },
+      { name: 'Homestead', tiers: [
+        t('Scarecrow', 200, 'Zombies it hits lose their nerve: slowed by 20%.', { slow: 0.2 }),
+        t('Farm Stand', 500, 'Sells produce: $25 at the end of every wave.', { income: 25 }),
+        t('Guard Dogs', 1500, 'Sees stealth zombies, stuns 20%, +4% reach.', { detect: true, stun: 0.2, range: 0.04 }),
+        t('Market Garden', 4000, '$160 more a wave; slows by 40%.', { income: 160, slow: 0.4 }),
+        t('Agri-Empire', 15000, '$700 more a wave; soldiers next to it do +1 damage.', { income: 700, aura: { dmg: 1 } }),
+      ] },
+    ] },
+  // Chemist: splashing flasks, all utility. Corrosion = zombies take more damage; Gel = slows and freezes; Alchemy = more cash.
+  { cls: 'chemist', level: 2, cost: 450, dmg: 1, rate: 0.8, range: 0.38, targets: 1, crit: 0, splash: 0.06, desc: 'Throws flasks that splash a crowd. Its paths make zombies weaker, slower, or worth more cash.',
+    paths: [
+      { name: 'Corrosion', tiers: [
+        t('Acid Flask', 250, '+1 damage and eats through armour.', { dmg: 1, ap: true }),
+        t('Weakening Brew', 500, 'Splashed zombies take 15% more damage from everyone.', { mark: 0.15 }),
+        t('Corrosive Cloud', 1700, '+2 damage; zombies take 30% more damage; leaves an acid cloud where it lands (3 a second).', { dmg: 2, mark: 0.3, evo: 0, zone: { kind: 'gas', name: 'Acid cloud', every: 5, dur: 4, r: 0.08, dps: 3, slow: 0.1 } }),
+        t('Aqua Regia', 5200, '+4 damage, bigger splash, double damage to big zombies; the cloud burns 8 a second.', { dmg: 4, splash: 0.03, bossDmg: 2, evo: 0, zone: { kind: 'gas', name: 'Acid cloud', every: 5, dur: 4.5, r: 0.09, dps: 8, slow: 0.1 } }),
+        t('Universal Solvent', 22000, '+12 damage; zombies take 60% more damage; triple damage to big ones; the cloud burns 20 a second.', { dmg: 12, mark: 0.6, bossDmg: 3, evo: 0, zone: { kind: 'gas', name: 'Solvent cloud', every: 4, dur: 5, r: 0.11, dps: 20, slow: 0.15 } }),
+      ] },
+      { name: 'Gel', tiers: [
+        t('Sticky Goo', 200, 'Slows zombies by 20%.', { slow: 0.2 }),
+        t('Bigger Flasks', 450, 'Bigger splash; slows by 35%.', { splash: 0.03, slow: 0.35 }),
+        t('Cryo Gel', 1500, 'Slows by 50%. Throws a gel puddle at a spot you pick: zombies wade through at a third of their speed.', { slow: 0.5, evo: 1, zone: { kind: 'frost', name: 'Gel puddle', every: 8, dur: 6, r: 0.08, slow: 0.65, aimed: true } }),
+        t('Flash Set', 4200, 'Freezes 20% solid; ×1.5 fire rate; the puddle freezes a fifth of what steps in it.', { stun: 0.2, rate: 1.5, evo: 1, zone: { kind: 'frost', name: 'Gel puddle', every: 8, dur: 6, r: 0.09, slow: 0.7, stun: 0.2, aimed: true } }),
+        t('Total Lockdown', 17000, 'Slows by 75%, freezes 40%, and a huge puddle that freezes half of what steps in it.', { slow: 0.75, stun: 0.4, splash: 0.04, evo: 1, zone: { kind: 'frost', name: 'Lockdown', every: 7, dur: 7, r: 0.12, slow: 0.85, stun: 0.5, aimed: true } }),
+      ] },
+      { name: 'Alchemy', tiers: [
+        t('Gold Dust', 300, 'Splashed zombies pay 10% more cash for every hit they take.', { bounty: 0.1 }),
+        t('Longer Arm', 400, '+8% range, throws 20% faster.', { range: 0.08, rate: 1.2 }),
+        t('Transmutation', 2000, 'Splashed zombies pay 30% more.', { bounty: 0.3 }),
+        t('Midas Flask', 6000, 'They pay 60% more; +2 damage.', { bounty: 0.6, dmg: 2 }),
+        t("Philosopher's Stone", 24000, 'They pay double, and it makes $600 at the end of every wave.', { bounty: 1, income: 600 }),
+      ] },
+    ] },
+  // Banker: income. Savings = cash every wave; Interest = a share of what you hold; Loan Shark = its coins make zombies pay more.
+  { cls: 'banker', level: 3, cost: 700, dmg: 1, rate: 0.5, range: 0.3, targets: 1, crit: 0, income: 40, desc: 'Pays you $40 at the end of every wave. Tosses the odd coin at zombies.',
+    paths: [
+      { name: 'Savings', tiers: [
+        t('Piggy Bank', 350, '$30 more a wave.', { income: 30 }),
+        t('Savings Account', 800, '$70 more a wave.', { income: 70 }),
+        t('Branch Office', 2600, '$220 more a wave.', { income: 220, evo: 0 }),
+        t('Investment Bank', 8000, '$650 more a wave.', { income: 650, evo: 0 }),
+        t('Central Bank', 30000, '$2,600 more a wave.', { income: 2600, evo: 0 }),
+      ] },
+      { name: 'Interest', tiers: [
+        t('Interest', 400, 'Pays 2% of your cash every wave (up to $150).', { interest: { pct: 0.02, cap: 150 } }),
+        t('Compound Interest', 900, '3% of your cash, up to $400.', { interest: { pct: 0.03, cap: 400 } }),
+        t('Hedge Fund', 3000, '5% of your cash, up to $1,200.', { interest: { pct: 0.05, cap: 1200 }, evo: 1 }),
+        t('Offshore Accounts', 9000, '7% of your cash, up to $4,000.', { interest: { pct: 0.07, cap: 4000 }, evo: 1 }),
+        t('Too Big to Fail', 28000, '10% of your cash, up to $15,000.', { interest: { pct: 0.1, cap: 15000 }, evo: 1 }),
+      ] },
+      { name: 'Loan Shark', tiers: [
+        t('Coin Toss', 200, 'Throws coins twice as fast, +1 damage.', { rate: 2, dmg: 1 }),
+        t('Bounty', 600, 'Zombies it hits pay 20% more cash.', { bounty: 0.2 }),
+        t('Debt Collector', 2200, '+3 damage, +3 pierce; they pay 40% more.', { dmg: 3, targets: 3, bounty: 0.4 }),
+        t('Hostile Audit', 6500, 'Marks zombies (+25% damage from everyone); they pay 70% more.', { mark: 0.25, bounty: 0.7 }),
+        t('Golden Parachute', 22000, '+10 damage, ×2 fire rate; they pay double.', { dmg: 10, rate: 2, bounty: 1 }),
+      ] },
+    ] },
+  // Comms Specialist: barely fights; makes its neighbours better. Recon = sight, range, marks; Tempo = fire rate; Firepower = damage and called-in shells.
+  { cls: 'comms', level: 4, cost: 500, dmg: 1, rate: 0.7, range: 0.4, targets: 1, crit: 0, desc: 'A radio operator. Barely fights, but every soldier next to it fights better.',
+    paths: [
+      { name: 'Recon', tiers: [
+        t('Spotter Scope', 250, 'Sees stealth zombies, and so do the soldiers next to it.', { detect: true, aura: { detect: true } }),
+        t('Field Antenna', 450, 'Soldiers next to it get +6% range.', { aura: { range: 0.06, detect: true } }),
+        t('Target Designator', 1800, 'Marks what it shoots (+20% damage from everyone); neighbours get +10% range.', { mark: 0.2, aura: { range: 0.1, detect: true }, evo: 0 }),
+        t('Satellite Uplink', 5000, 'Marks for +30%; neighbours get +15% range.', { mark: 0.3, aura: { range: 0.15, detect: true }, evo: 0 }),
+        t('Eye in the Sky', 18000, 'Marks for +50%; neighbours get +22% range; its own reach covers most of the map.', { mark: 0.5, range: 0.4, aura: { range: 0.22, detect: true }, evo: 0 }),
+      ] },
+      { name: 'Tempo', tiers: [
+        t('Clear Channel', 300, 'Soldiers next to it fire 10% faster.', { aura: { rate: 1.1 } }),
+        t('Fire Orders', 700, 'They fire 18% faster.', { aura: { rate: 1.18 } }),
+        t('Battle Rhythm', 2400, 'They fire 30% faster.', { aura: { rate: 1.3 }, evo: 1 }),
+        t('Rapid Dispatch', 7000, 'They fire 45% faster.', { aura: { rate: 1.45 }, evo: 1 }),
+        t('War Drums', 24000, 'They fire 65% faster.', { aura: { rate: 1.65 }, evo: 1 }),
+      ] },
+      { name: 'Firepower', tiers: [
+        t('Sidearm Drills', 200, 'Its own shots do +2 damage, 30% faster.', { dmg: 2, rate: 1.3 }),
+        t('Ammo Runner', 700, 'Soldiers next to it do +1 damage.', { aura: { dmg: 1 } }),
+        t('Fire Support', 2500, 'Calls a shell onto a spot you pick every 8 s (12 hits).', { zone: { kind: 'bomb', name: 'Fire support', every: 8, dur: 0, r: 0.09, dmg: 12, aimed: true } }),
+        t('Heavy Ordnance', 7000, 'Neighbours do +2 damage; the shell hits for 30 every 7 s.', { aura: { dmg: 2 }, zone: { kind: 'bomb', name: 'Fire support', every: 7, dur: 0, r: 0.1, dmg: 30, aimed: true } }),
+        t('Supreme Command', 26000, 'Neighbours do +4 damage; an 80-hit shell every 5 s.', { aura: { dmg: 4 }, zone: { kind: 'bomb', name: 'Barrage', every: 5, dur: 0, r: 0.12, dmg: 80, aimed: true } }),
+      ] },
+    ] },
 ];
 export const soldierDef = (c: ClassId) => SOLDIERS.find((s) => s.cls === c)!;
 /** Roster groups. */
@@ -512,6 +616,7 @@ export const CATEGORIES: { id: string; name: string; color: string; cls: ClassId
   { id: 'infantry', name: 'Infantry', color: '#4fd27a', cls: ['pistol', 'bow', 'shotgun', 'rifle'] },
   { id: 'heavy', name: 'Heavy', color: '#ff8a3c', cls: ['sniper', 'grenade', 'mg', 'mortar'] },
   { id: 'tech', name: 'Tech', color: '#5ab4ff', cls: ['flamer', 'drone', 'rail', 'tesla'] },
+  { id: 'support', name: 'Support', color: '#ffd23f', cls: ['farmer', 'chemist', 'banker', 'comms'] },
 ];
 /** Soldier XP to unlock tiers 3, 4 and 5 of a path (tiers 1–2 are always open), scaled up for pricier soldiers. */
 export const unlockXp = (c: ClassId, tier: number) => Math.round([0, 0, 400, 1500, 6000][tier] * Math.max(1, (soldierDef(c).cost / 300) ** 0.4) / 10) * 10;

@@ -162,6 +162,19 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Zombie art:** `tdZombie(kind, look, lv, frame)` in `art.ts`: 8-step shamble (`paintZombie`), each kind its own
   outfit (`TD_KINDS`: Red riot armour, Black blast suit, White parka, Purple cultist, Grey welder), greens wear one
   layer per level (`TD_GREEN`) and lose one per hit. No tint for kinds any more (big ones and bosses keep theirs).
+- **Guns change with upgrades:** `drawGearGun` in `art.ts` bolts parts onto the gun (fitted to its outline): path 1 a
+  muzzle device, magazine, rib; path 2 a sight, grip, long scope; path 3 a laser, wraps, canister; tier 5 glows.
+  Cached by `gearGun` in `gear.ts`.
+- **Support units** (owner 2026-11-29; `ClassId`s that are TD-only, not in `CLASSES`): Farmer (melee; a tractor at
+  Machinery tier 3 via `HeroLook.ride`), Chemist (splash flasks: Corrosion marks, Gel slows, Alchemy `bounty`), Banker
+  (`income` on the soldier def and in `Mods`, `interest`; paid in `run.waveCleared`), Comms Specialist (auras; calls
+  in shells). `bounty`: zombies it hits pay that much more per hit (`z.bounty` in `tdHit`).
+  - Still to build (owner's list): Engineer (road traps, a shredder that pulls zombies in), Zoo Keeper (summoned
+    animals), Helicopter and Plane (flying units with their own routes).
+- **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
+  are placed at `l` 0 and their lane is ignored when checking who's on them.
+- **Burrower** (`ZTYPES`, wave 13+): digs under for 1.5 s at a time (`z.under`: can't be hit, moves faster, drawn as
+  a mound), then walks 3.4 s.
 - **Soldier XP** (1 + wave/10 a kill): on maze maps each soldier earns it for its own kills (`ownXp`); on Rooftop
   Classic every kill is shared equally between the kinds of soldier you've placed (`shareXp`).
 - **Zombies & damage (layers, owner 2026-11-29):** health is counted in hits. A soldier's `dmg` is how many levels one
