@@ -33,7 +33,6 @@ export function baseStats(cls: ClassId, tiers: Tiers, extra: Mods[] = []): Stats
   if (d.income) s.income = d.income;
   let dmgMul = 1;
   // the gun art follows the path that's furthest along (tier 3+)
-  const evoPath = tiers[0] >= 3 || tiers[1] >= 3 ? (tiers[0] >= tiers[1] ? 0 : 1) : -1;
   for (const m of [...mods(cls, tiers), ...extra]) {
     s.dmg += m.dmg ?? 0; dmgMul *= m.dmgMul ?? 1; s.rate *= m.rate ?? 1; s.range += m.range ?? 0; s.targets += m.targets ?? 0;
     s.crit += m.crit ?? 0; s.critx += m.critx ?? 0; s.splash += m.splash ?? 0;
@@ -45,7 +44,10 @@ export function baseStats(cls: ClassId, tiers: Tiers, extra: Mods[] = []): Stats
     if (m.zone) s.zone = m.zone; if (m.pzone) s.pzone = m.pzone; if (m.burst) s.burst = m.burst; if (m.power) s.power = m.power; if (m.spin) s.spin = Math.max(s.spin ?? 0, m.spin);
     if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect) };
   }
-  if (evoPath >= 0) s.evo = soldierDef(cls).paths?.[evoPath as 0 | 1]?.tiers.find((x) => x.mods.evo !== undefined)?.mods.evo;
+  // the weapon swaps at whichever tier says it does (a Revolver at tier 2 is a revolver from tier 2): the swap from the
+  // highest tier bought wins, and the path that's further along breaks a tie
+  let evoT = 0;
+  for (const p of [0, 1]) { const ts = d.paths?.[p]?.tiers; if (!ts) continue; for (let k = 0; k < tiers[p]; k++) if (ts[k].mods.evo !== undefined && (k + 1 > evoT || (k + 1 === evoT && tiers[p] > tiers[1 - p]))) { s.evo = ts[k].mods.evo; evoT = k + 1; } }
   s.dmg *= dmgMul;
   s.range = Math.min(cls === 'sniper' ? 1 : 0.95, s.range);
   s.crit = Math.min(0.9, s.crit);

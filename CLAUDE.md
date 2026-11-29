@@ -162,9 +162,11 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Zombie art:** `tdZombie(kind, look, lv, frame)` in `art.ts`: 8-step shamble (`paintZombie`), each kind its own
   outfit (`TD_KINDS`: Red riot armour, Black blast suit, White parka, Purple cultist, Grey welder), greens wear one
   layer per level (`TD_GREEN`) and lose one per hit. No tint for kinds any more (big ones and bosses keep theirs).
-- **Guns change with upgrades:** `drawGearGun` in `art.ts` bolts parts onto the gun (fitted to its outline): path 1 a
-  muzzle device, magazine, rib; path 2 a sight, grip, long scope; path 3 a laser, wraps, canister; tier 5 glows.
-  Cached by `gearGun` in `gear.ts`.
+- **Guns show what was bought** (owner 2026-11-29): `drawGearGun` in `art.ts` adds one part per tier owned, picked
+  by `gunPartOf` from the tier's name first ("Marksman Scope" a scope, "Extended Mags" a magazine, a second magazine
+  a drum…) and then from what it does, in its path's colour; tier 5 glows. A whole-weapon swap happens at whichever
+  tier carries `evo` (the Pistoleer's Revolver at tier 2), highest tier wins (`baseStats`). When a tier names a
+  different weapon or a built thing, give it `evo` or an outfit piece (e.g. `HeroLook.sentry`). Cached by `gearGun`.
 - **Support units** (owner 2026-11-29; `ClassId`s that are TD-only, not in `CLASSES`): Farmer (melee; a tractor at
   Machinery tier 3 via `HeroLook.ride`), Chemist (splash flasks: Corrosion marks, Gel slows, Alchemy `bounty`), Banker
   (`income` on the soldier def and in `Mods`, `interest`; paid in `run.waveCleared`), Comms Specialist (auras; calls
