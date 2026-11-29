@@ -20,6 +20,7 @@ import { ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP }
 import { heroDef, abilityName } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze } from './mazeart.ts';
+import { gearBody } from './gear.ts';
 import { waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
 /** Every zombie gets an id, so co-op guests can match the host's snapshots to the zombies they draw. */
@@ -590,6 +591,13 @@ export class BattleScene extends Phaser.Scene {
     if (u.slot >= TOWER_SLOT) { const g = run.gadgets.find((x) => x.id === towerOf(u.slot)); return !!g && z.p >= g.p - st.range * 0.6 && z.p <= g.p + st.range * 0.4; }
     return z.p >= Math.max(0.02, 1 - st.range);
   }
+  /** The soldier's body with its upgrade gear (every tier bought adds something), made the first time it's needed. */
+  private gearTex(cls: ClassId, tiers: readonly number[], frame: number) {
+    const g = gearBody(cls, tiers, frame);
+    if (!g) return `hero-${cls}-${frame}`;
+    if (!this.textures.exists(g.key)) this.textures.addCanvas(g.key, g.canvas);
+    return g.key;
+  }
   /** Sprite scale on a maze map: a zombie about as tall as the road is wide. */
   private mzZ() { return Math.max(0.25, Math.min(1.2, (ROAD_HW * 2.1 * this.mz!.k) / (26 * this.px))); }
   /** Seconds of Rally left for a player's soldiers (for the panel). */
@@ -1108,7 +1116,7 @@ export class BattleScene extends Phaser.Scene {
       let [fx, fy] = this.slotFeet(u.slot);
       const bob = Math.floor(this.time.now / 450 + u.slot) % 2;
       if (s.hop !== undefined) { fy -= Math.sin((1 - s.hop / 0.24) * Math.PI) * 4 * px; s.hop -= dt; if (s.hop <= 0) s.hop = undefined; }
-      s.body.setTexture(`hero-${u.cls}-${bob}`).setPosition(fx, fy).setDepth(fy).setScale(sc);
+      s.body.setTexture(u.hero ? `hero-${u.cls}-${bob}` : this.gearTex(u.cls, u.tiers, bob)).setPosition(fx, fy).setDepth(fy).setScale(sc);
       s.recoil = Math.max(0, s.recoil - dt * 30);
       const gx = fx + ((HERO_GRIP.x - HERO_W / 2) * px - Math.cos(s.aim) * s.recoil * px) * fit;
       const gy = fy - ((HERO_H - HERO_GRIP.y) * px + bob * px) * fit;
