@@ -6,6 +6,7 @@ import type { ClassId } from '../model.ts';
 import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId , GADGETS, gadgetDef, WIRE_USES, SANDBAG_LEAKS, JUNK_HP, type GadgetId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
+import { MAZE_SLOT, isSpot, slotSpot, road, spotFree, zoneOf } from './maze.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
 import { SELL_BACK, AURA_SLOTS } from './data.ts';
@@ -59,6 +60,10 @@ export interface RunSave {
   /** Co-op: the room code. */
   room?: string;
   gadgets?: Gadget[];
+  /** 'maze' (a winding road, soldiers anywhere beside it) or 'roof' (the straight road and rooftop slots; old saves). */
+  layout?: 'maze' | 'roof';
+  /** Co-op build space on a maze map: a zone each, or anyone anywhere. */
+  space?: 'zones' | 'shared';
   /** Seconds of wave time so far (hero cooldowns run on it). */
   clock?: number;
 }
@@ -86,11 +91,14 @@ export function levelOf(xp: number) { let lv = 1; while (xpForLevel(lv + 1) <= x
 const RUN_KEY = 'zombie-coop-td-run', PROFILE_KEY = 'zombie-coop-td-profile';
 type Listener = (evt: string, data?: unknown) => void;
 const slotRC = (slot: number) => [Math.floor(slot / COLS), slot % COLS] as const;
+/** On a maze map, one slot of distance (auras reach AURA_SLOTS of them) is this many map units. */
+export const AURA_UNIT = 110;
 /** Watch Tower slots are numbered past the rooftop: TOWER_SLOT + gadget id × 2 + (0 or 1). */
 export const TOWER_SLOT = 1000;
-export const towerOf = (slot: number) => (slot >= TOWER_SLOT ? Math.floor((slot - TOWER_SLOT) / 2) : -1);
+export const towerOf = (slot: number) => (slot >= TOWER_SLOT && slot < MAZE_SLOT ? Math.floor((slot - TOWER_SLOT) / 2) : -1);
 export const towerSlots = (gadgetId: number) => [TOWER_SLOT + gadgetId * 2, TOWER_SLOT + gadgetId * 2 + 1];
 export const slotDist = (a: number, b: number) => {
+  if (isSpot(a) || isSpot(b)) { if (!isSpot(a) || !isSpot(b)) return 99; const [x1, y1] = slotSpot(a), [x2, y2] = slotSpot(b); return Math.hypot(x1 - x2, y1 - y2) / AURA_UNIT; }
   if (a >= TOWER_SLOT || b >= TOWER_SLOT) return towerOf(a) === towerOf(b) ? 1 : 99; const [r1, c1] = slotRC(a), [r2, c2] = slotRC(b); return Math.hypot(r1 - r2, c1 - c2); };
 const shuffle = <T>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -177,7 +185,7 @@ export class Run {
   /** Zombie health multiplier for the party size. */
   get hpMult() { return (1 + COOP_HP * Math.max(0, (this.s?.players.length ?? 1) - 1)) * (this.mode.hp ?? 1); }
 
-  start(diff: DiffId, map: MapId = this.profile.map ?? 'tour', players: { id: string; name: string }[] = [{ id: this.me, name: 'You' }], room?: string, mode: ModeId = 'standard') {
+  start(diff: DiffId, map: MapId = this.profile.map ?? 'tour', players: { id: string; name: string }[] = [{ id: this.me, name: 'You' }], room?: string, mode: ModeId = 'standard', space: 'zones' | 'shared' = 'zones') {
     const d = diffDef(diff), md = modeDef(mode);
     this.profile.map = map;
     this.mirror = false;
@@ -185,7 +193,7 @@ export class Run {
     const k = room || !this.knowOn ? noEffects() : knowEffects(this.knowOwned);
     const lives = md.lives ?? d.lives + k.startLives;
     this.profile.autoWave = false;   // every new game starts with AUTO off
-    this.s = { v: 2, diff, map, mode, wave: 1, lives, maxLives: lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room,
+    this.s = { v: 2, diff, map, mode, wave: 1, lives, maxLives: lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room, layout: map === 'rooftop' ? 'roof' : 'maze', space,
       players: players.map((p, i) => ({ id: p.id, name: p.name, cash: (md.startCash ?? START_CASH) + (md.startCash ? 0 : k.startCash), section: i, kills: 0 })) };
     this.profile.runs++;
     this.statsCache.clear();
@@ -271,14 +279,19 @@ export class Run {
 
   // ---------- the rooftop ----------
   /** Whose section a slot is in (undefined for a leftover slot). */
-  slotOwner(slot: number) { const s = this.s; if (!s) return undefined; const k = sectionOf(slot, s.players.length); return k < 0 ? undefined : s.players.find((p) => p.section === k); }
+  /** A maze map's road (undefined on the rooftop map). */
+  get maze() { return this.s?.layout === 'maze' ? road(this.s.map ?? 'tour') : undefined; }
+  slotOwner(slot: number) { const s = this.s; if (!s) return undefined; if (isSpot(slot)) { if (s.space === 'shared' || s.players.length < 2) return undefined; const [x, y] = slotSpot(slot), k = zoneOf(x, y, s.players.length); return s.players.find((p) => p.section === k); } const k = sectionOf(slot, s.players.length); return k < 0 ? undefined : s.players.find((p) => p.section === k); }
   /** Can this player build in this slot: their own section, or one whose player has left for good. */
   canBuildAt(slot: number, by = this.me) {
+    if (isSpot(slot)) { if (!this.maze) return false; const o = this.slotOwner(slot); return !o ? this.s?.space === 'shared' || (this.s?.players.length ?? 1) < 2 : o.id === by || !!o.out; }
     if (slot >= TOWER_SLOT) { const g = this.gadgets.find((x) => x.kind === 'tower' && x.id === towerOf(slot)); const o = g && this.player(g.owner); return !!g && (g.owner === by || !!o?.out); }
     const o = this.slotOwner(slot); return !!o && (o.id === by || !!o.out);
   }
   /** A real place for a soldier: a rooftop slot, or a slot on a Watch Tower that stands. */
-  slotOk(slot: number) { return (slot >= 0 && slot < SLOTS) || (slot >= TOWER_SLOT && this.gadgets.some((g) => g.kind === 'tower' && towerSlots(g.id).includes(slot))); }
+  /** Open ground for a soldier on a maze map: off the road and clear of the others (`ignore` = a soldier being moved). */
+  spotOk(slot: number, ignore?: number) { const r = this.maze; if (!r || !isSpot(slot)) return false; const [x, y] = slotSpot(slot); return spotFree(r, x, y, (this.s?.soldiers ?? []).filter((u) => u.id !== ignore).map((u) => u.slot)); }
+  slotOk(slot: number) { if (isSpot(slot)) return this.spotOk(slot); if (this.maze) return false; return (slot >= 0 && slot < SLOTS) || (slot >= TOWER_SLOT && this.gadgets.some((g) => g.kind === 'tower' && towerSlots(g.id).includes(slot))); }
   soldierAt(slot: number) { return this.s?.soldiers.find((u) => u.slot === slot); }
   soldier(id: number) { return this.s?.soldiers.find((u) => u.id === id); }
   placeCost(cls: ClassId) { return price(soldierDef(cls).cost * (this.know.price[cls] ?? 1), this.diff); }
@@ -318,7 +331,7 @@ export class Run {
   // ---------- street gadgets ----------
   get gadgets() { return this.s?.gadgets ?? []; }
   gadgetCost(kind: GadgetId) { return price(gadgetDef(kind).cost, this.diff); }
-  gadgetOk(kind: GadgetId) { return gadgetDef(kind).level <= this.level && !this.mode.noGadgets; }
+  gadgetOk(kind: GadgetId) { return gadgetDef(kind).level <= this.level && !this.mode.noGadgets && !(kind === 'tower' && this.s?.layout === 'maze'); }
   gadgetCount(kind: GadgetId, by = this.me) { return this.gadgets.filter((g) => g.kind === kind && g.owner === by).length; }
   placeGadget(kind: GadgetId, p: number, l: number, by = this.me) {
     if (this.mirror) { this.forward?.('gadget', { kind, p, l }); return null; }

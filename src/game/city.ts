@@ -5,8 +5,8 @@
 import type { GroundLayout, GroundTheme } from './art.ts';
 
 type Ctx = CanvasRenderingContext2D;
-interface Mood { road: [string, string]; verge: string; roof: string; puddle: string | null; puddleGlow: number; accent: string; lamp: string }
-const MOODS: Record<GroundTheme, Mood> = {
+export interface Mood { road: [string, string]; verge: string; roof: string; puddle: string | null; puddleGlow: number; accent: string; lamp: string }
+export const MOODS: Record<GroundTheme, Mood> = {
   street:    { road: ['#44454b', '#2c2d33'], verge: '#57585d', roof: '#6c6a64', puddle: '#1e2330', puddleGlow: 0, accent: '#e8c450', lamp: '255,214,150' },
   chem:      { road: ['#3d4640', '#29302b'], verge: '#4f5a52', roof: '#646a60', puddle: '#5f9a1e', puddleGlow: 0.35, accent: '#d8e04a', lamp: '190,255,140' },
   swamp:     { road: ['#3f4236', '#2a2d24'], verge: '#4a5238', roof: '#62645a', puddle: '#3a4a2a', puddleGlow: 0.1, accent: '#c8b860', lamp: '220,230,160' },
@@ -16,14 +16,14 @@ const MOODS: Record<GroundTheme, Mood> = {
   scrapyard: { road: ['#48403a', '#302a25'], verge: '#5c5046', roof: '#6e6458', puddle: '#2a241e', puddleGlow: 0, accent: '#e89a4a', lamp: '255,180,110' },
 };
 
-function rng(seed: number) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
+export function rng(seed: number) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 const shade = (c: string, t: number) => {
   const x = [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
   return `rgb(${x.map((v) => Math.round(t < 0 ? v * (1 + t) : v + (255 - v) * t)).join(',')})`;
 };
 
 let NOISE: HTMLCanvasElement | null = null;
-function noise() {
+export function noise() {
   if (NOISE) return NOISE;
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d')!, id = g.createImageData(128, 128), r = rng(7);

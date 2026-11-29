@@ -8,7 +8,8 @@ import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT
 import { CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl } from '../game/art.ts';
-import { mapPreview } from '../game/mapart.ts';
+import { mapPreview, zonePreview } from '../game/mapart.ts';
+import { mazeDef, isSpot } from '../core/td/maze.ts';
 import type { Mods, GadgetId } from '../core/td/data.ts';
 import { GADGETS as GADGET_DEFS, gadgetDef } from '../core/td/data.ts';
 import { titleUp } from './title.ts';
@@ -165,7 +166,8 @@ function tapSlot(i: number) {
   targetPick = false;
   if (i < 0) { sel = -1; pending = null; hPending = null; }
   else if (run.soldierAt(i)) { sel = sel === i ? -1 : i; pending = null; sfx.click(); }
-  else if (!run.canBuildAt(i)) { const o = run.slotOwner(i); flash = { text: o ? `That's ${o.name}'s section of the roof` : 'Nobody can build there', until: performance.now() + 1800 }; sel = -1; sfx.denied(); }
+  else if (isSpot(i) && !run.spotOk(i)) { flash = { text: 'Too close to the road or another soldier', until: performance.now() + 1500 }; sel = -1; sfx.denied(); }
+  else if (!run.canBuildAt(i)) { const o = run.slotOwner(i); flash = { text: o ? `That's ${o.name}'s ${isSpot(i) ? 'zone' : 'section of the roof'}` : 'Nobody can build there', until: performance.now() + 1800 }; sel = -1; sfx.denied(); }
   else if (hPending) { const u = run.placeHero(hPending, i); if (u || run.mirror) { sfx.buy(); sel = i; hPending = null; } else { sfx.denied(); sel = i; } }
   else if (pending) { const u = run.place(pending, i); if (u || run.mirror) { sfx.buy(); sel = i; pending = null; } else { sfx.denied(); sel = i; } }
   else { sel = sel === i ? -1 : i; sfx.click(); }
@@ -209,6 +211,7 @@ function onClick(e: Event) {
       if (pick.for === 'lobby') { coop.setLobby({ map: pick.map, diff, mode }); showLobby(); break; }
       closeMenu(); run.start(diff, pick.map, undefined, undefined, mode); sfx.startSting(); break;
     }
+    case 'lobby-space': coop.setLobby({ space: arg as 'zones' | 'shared' }); sfx.click(); showLobby(); break;
     case 'lobby-pick': pick = { for: 'lobby', map: coop.lobby.map, diff: coop.lobby.diff }; showMapPick(); break;
     case 'main': closeMenu(); renderHub(); break;
     case 'coop-menu': showCoopMenu(); break;
@@ -373,7 +376,7 @@ function gadgetsHtml() {
   }
   if (run.mode.noGadgets) return `<p class="td-hint">No gadgets in ${esc(run.mode.name)}.</p>`;
   const hint = gPending ? `Tap the road to place the ${esc(gadgetDef(gPending).name)}${gPending === 'sandbag' ? ' (it goes at the barricade)' : ''}` : 'Pick a gadget, then tap the road. Tap a gadget on the road to sell it.';
-  const cards = GADGET_DEFS.map((d) => {
+  const cards = GADGET_DEFS.filter((d) => !(d.id === 'tower' && run.maze)).map((d) => {
     const ok = run.gadgetOk(d.id), c = run.gadgetCost(d.id), have = run.gadgetCount(d.id), full = have >= d.max, can = ok && !full && run.canAfford(c);
     if (!ok) return `<div class="td-cardw"><button class="td-card soon gd" disabled title="${esc(d.desc)}"><span class="gd-ic">${d.icon}</span><b>${esc(d.name)}</b><span>🔒 Level ${d.level}</span></button></div>`;
     return `<div class="td-cardw"><button class="td-card gd ${can ? 'can' : ''} ${gPending === d.id ? 'on' : ''}" data-td="gcard" data-arg="${d.id}" title="${esc(d.desc)}"><span class="gd-ic">${d.icon}</span><b>${esc(d.name)}</b><span>${full ? `${have}/${d.max} out` : money(c)}</span>${have ? `<em class="td-cxp">${have}/${d.max}</em>` : ''}</button></div>`;
@@ -710,7 +713,7 @@ function showMaps() {
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="main" aria-label="Back">↩</button><h2>Maps</h2></div>
     <p class="sub">Pick a map when you start a game. Each one is its own battleground; City Tour moves to a new one after every boss.</p>
     <div class="td-maplist">${MAPS.map((m) => { const won = new Set(medalsOn(m.id).map((k) => k.split(':')[1]));
-      return `<div class="td-mapi" style="--mc:${m.color}"><img class="td-mapimg" src="${mapPreview(m.id)}" alt=""><div><b>${esc(m.name)}</b><span class="td-maptags">${m.tags.map((t) => `<i>${esc(t)}</i>`).join('')}</span><p>${esc(m.blurb)}</p>
+      return `<div class="td-mapi" style="--mc:${m.color}"><img class="td-mapimg" src="${mapPreview(m.id)}" alt=""><div><b>${esc(m.name)}</b><span class="td-maptags">${(m.mazeTags ?? m.tags).map((t) => `<i>${esc(t)}</i>`).join('')}</span><p>${esc(m.blurb)}</p>
         <span class="td-medals">${DIFFS.map((d) => `<i class="${won.has(d.id) ? `on m-${d.id}` : ''}" title="${d.name}">${MEDAL_TAG[d.id]}</i>`).join('')}</span></div></div>`; }).join('')}</div>`);
 }
 function showHelp() {
@@ -741,9 +744,13 @@ function showLobby() {
   const people = ps.map((p, i) => `<div class="td-pl" style="--pc:${PLAYER_COLORS[i] ?? '#888'}"><i></i><b>${esc(p.name)}${p.id === r.me.id ? ' (you)' : ''}</b>${i === 0 ? '<span>👑 host</span>' : ''}${i >= 4 ? '<span class="bad">room full</span>' : ''}</div>`).join('');
   const d = DIFFS.find((x) => x.id === l.diff)!, m = MAPS.find((x) => x.id === l.map)!;
   openMenu(`<h2>Room <span class="td-roomcode">${r.code}</span></h2>
-    <p class="sub">Share the code: up to 4 players. Each gets their own section of the rooftop and their own cash; kill cash is split equally.</p>
+    <p class="sub">Share the code: up to 4 players. Everyone has their own cash; kill cash is split equally.</p>
     <div class="td-pls">${people || '<p class="sub">Connecting…</p>'}</div>
     <div class="td-lobbypick" style="--mc:${m.color}"><div><b>${esc(m.name)}</b><span>${esc(d.name)} · ${esc(modeDef(l.mode).name)}</span></div>${host ? '<button class="td-chip" data-td="lobby-pick">Change</button>' : ''}</div>
+    ${mazeDef(l.map) ? `<div class="lb-space"><div class="lb-seg">${(['zones', 'shared'] as const).map((sp) => `<button class="${(l.space ?? 'zones') === sp ? 'on' : ''}" ${host ? `data-td="lobby-space" data-arg="${sp}"` : 'disabled'}>${sp === 'zones' ? '🗺️ A zone each' : '🤝 Shared map'}</button>`).join('')}</div>
+      <img class="lb-zones" src="${zonePreview(l.map, ps.slice(0, 4).map((p) => p.name), PLAYER_COLORS, (l.space ?? 'zones') === 'shared')}" alt="Where everyone builds">
+      <p class="sub small">${(l.space ?? 'zones') === 'shared' ? 'Everyone can build anywhere on the map.' : 'Each player builds only in their own coloured zone.'}</p></div>`
+    : '<p class="sub small">Rooftop Classic: each player gets their own section of the roof.</p>'}
     ${host ? `<div class="td-mbtns"><button class="btn td-big-btn co" data-td="begin">▶ Start with ${Math.min(4, ps.length)} player${ps.length === 1 ? '' : 's'}</button><button class="btn ghost" data-td="leave">Leave room</button></div>`
     : `<p class="td-lobbyinfo"><span class="sub small">Waiting for the host to start…</span></p><div class="td-mbtns"><button class="btn ghost" data-td="leave">Leave room</button></div>`}`);
 }
@@ -777,7 +784,7 @@ function showMapPick() {
     <div class="td-mapgrid">${MAPS.map((m) => {
       const won = new Set(medalsOn(m.id).map((k) => k.split(':')[1]));
       return `<button class="td-mapcard ${pick.map === m.id ? 'on' : ''}" data-td="pick-map" data-arg="${m.id}" style="--mc:${m.color}"><img class="td-mapimg" src="${mapPreview(m.id)}" alt="">
-        <b>${esc(m.name)}</b><span class="td-mapdesc">${esc(m.desc)}</span><span class="td-maptags">${m.tags.map((t) => `<i>${esc(t)}</i>`).join('')}</span>
+        <b>${esc(m.name)}</b><span class="td-mapdesc">${esc(m.desc)}</span><span class="td-maptags">${(m.mazeTags ?? m.tags).map((t) => `<i>${esc(t)}</i>`).join('')}</span>
         <span class="td-medals">${DIFFS.map((d) => `<i class="${won.has(d.id) ? `on m-${d.id}` : ''}" title="${d.name}">${MEDAL_TAG[d.id]}</i>`).join('')}</span></button>`;
     }).join('')}</div>${partySide()}`);
 }

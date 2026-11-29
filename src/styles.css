@@ -2214,3 +2214,10 @@ body.td:has(#app.wide) #tdabil { right: calc(var(--dock-w) + 12px); bottom: calc
 /* the three paths keep their full height and the list scrolls, instead of rows squeezing into each other */
 .td-paths { overflow-y: auto; min-height: 0; }
 .td-paths .td-path { flex: none; }
+
+/* ---------- maze maps: lobby build space ---------- */
+.lb-space { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 10px 0; }
+.lb-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; background: #0f141b; padding: 4px; border-radius: 10px; }
+.lb-seg button { padding: 9px 0; border-radius: 7px; border: 0; background: transparent; color: var(--muted); font-weight: 700; }
+.lb-seg button.on { background: #3fb661; color: #fff; }
+.lb-zones { width: min(210px, 60%); border-radius: 12px; border: 1px solid var(--line); }

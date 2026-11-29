@@ -39,23 +39,25 @@ export const ALPHA = { from: 50, chance: 0.06, mult: 6 };
 
 // ---------- maps ----------
 /** A map is one of the battlegrounds; Tour moves to the next boss's battleground after every boss (the default). */
-export type MapId = 'tour' | 'street' | 'chem' | 'swamp' | 'badlands' | 'hive' | 'neon' | 'scrapyard';
-export const MAPS: { id: MapId; name: string; desc: string; color: string; blurb: string; tags: string[] }[] = [
-  { id: 'tour', name: 'City Tour', desc: 'A new battleground after every boss', color: '#ffd34d', tags: ['Changes every 10 waves', 'All 7 battlegrounds'],
+export type MapId = 'tour' | 'street' | 'chem' | 'swamp' | 'badlands' | 'hive' | 'neon' | 'scrapyard' | 'rooftop';
+export const MAPS: { id: MapId; name: string; desc: string; color: string; blurb: string; tags: string[]; mazeTags?: string[] }[] = [
+  { id: 'tour', mazeTags: ['A different look every 10 waves', 'Loops back on itself'], name: 'City Tour', desc: 'A new battleground after every boss', color: '#ffd34d', tags: ['Changes every 10 waves', 'All 7 battlegrounds'],
     blurb: 'Hold one rooftop while the fight drags you across the whole city. Every boss you beat moves the battle to a new part of town, so you see every battleground in one game.' },
-  { id: 'street', name: 'Main Street', desc: 'Dusk on the high street', color: '#8f96b4', tags: ['Classic', 'Dusk'],
+  { id: 'street', mazeTags: ['Long zig-zag', 'Beginner'], name: 'Main Street', desc: 'Dusk on the high street', color: '#8f96b4', tags: ['Classic', 'Dusk'],
     blurb: 'Shop fronts, a bus stop and abandoned cars under a purple dusk sky. The place it all started: a long straight road and nowhere to hide.' },
-  { id: 'chem', name: 'Chem Works', desc: 'Toxic puddles everywhere', color: '#7ddc5a', tags: ['Industrial', 'Toxic green'],
+  { id: 'chem', mazeTags: ['Spiral into the plant', 'Intermediate'], name: 'Chem Works', desc: 'Toxic puddles everywhere', color: '#7ddc5a', tags: ['Industrial', 'Toxic green'],
     blurb: 'A chemical plant leaking glowing green sludge across the road. Spitters and Bloaters feel right at home here.' },
-  { id: 'swamp', name: 'The Swamp', desc: 'Mud and murk', color: '#8fa088', tags: ['Bayou', 'Foggy'],
+  { id: 'swamp', mazeTags: ['Winding bayou road', 'Beginner'], name: 'The Swamp', desc: 'Mud and murk', color: '#8fa088', tags: ['Bayou', 'Foggy'],
     blurb: 'A flooded backroad through the bayou: mud, reeds and murky water. The dead come up out of the muck one slow step at a time.' },
-  { id: 'badlands', name: 'Badlands Quarry', desc: 'Sand and stone', color: '#d8b080', tags: ['Desert', 'Heat haze'],
+  { id: 'badlands', mazeTags: ['Switchbacks', 'Intermediate'], name: 'Badlands Quarry', desc: 'Sand and stone', color: '#d8b080', tags: ['Desert', 'Heat haze'],
     blurb: 'A sun-baked quarry road between stone cliffs, dust everywhere. Brutes and Runners pour out of the dig sites.' },
-  { id: 'hive', name: 'The Hive', desc: 'Purple goo', color: '#b77bff', tags: ['Infested', 'Purple goo'],
+  { id: 'hive', mazeTags: ['The road crosses itself', 'Advanced'], name: 'The Hive', desc: 'Purple goo', color: '#b77bff', tags: ['Infested', 'Purple goo'],
     blurb: 'The streets where the infection nests, coated in pulsing purple goo. If anything is breeding them, it\'s here.' },
-  { id: 'neon', name: 'Neon District', desc: 'Signs that never sleep', color: '#ff7ae0', tags: ['Nightlife', 'Neon'],
+  { id: 'neon', mazeTags: ['City blocks', 'Intermediate'], name: 'Neon District', desc: 'Signs that never sleep', color: '#ff7ae0', tags: ['Nightlife', 'Neon'],
     blurb: 'The nightclub strip, still lit up after the end of the world. The music never stopped, and neither did the crowd.' },
-  { id: 'scrapyard', name: 'The Scrapyard', desc: 'Rust and wrecks', color: '#c09070', tags: ['Junkyard', 'Rust'],
+  { id: 'rooftop', name: 'Rooftop Classic', desc: 'The original: hold the roof, one long street', color: '#9aa4b2', tags: ['Straight road', 'Rooftop slots', 'Changes every 10 waves'],
+    blurb: 'Where it started: your squad on a rooftop over one long straight street, the battleground changing after every boss. The only map with rooftop slots and the Watch Tower.' },
+  { id: 'scrapyard', mazeTags: ['Short and fast', 'Expert'], name: 'The Scrapyard', desc: 'Rust and wrecks', color: '#c09070', tags: ['Junkyard', 'Rust'],
     blurb: 'Rusted cars, tyre stacks and scrap metal piled high on both sides of the road. Loud, ugly and full of things that used to be people.' },
 ];
 

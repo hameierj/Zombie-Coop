@@ -22,7 +22,9 @@ const NAME_KEY = 'zombie-coop-name';
 export const myName = () => { try { return localStorage.getItem(NAME_KEY) || 'Player'; } catch { return 'Player'; } };
 export const setMyName = (n: string) => { try { localStorage.setItem(NAME_KEY, n.slice(0, 16)); } catch { /* ignore */ } };
 
-export interface Lobby { diff: DiffId; map: MapId; mode?: ModeId; started: boolean }
+export interface Lobby { diff: DiffId; map: MapId; mode?: ModeId; started: boolean;
+  /** Maze maps: a build zone each, or everyone builds anywhere. */
+  space?: 'zones' | 'shared' }
 export type VoteKind = 'kick' | 'split';
 /** Open votes, by "kind:target": who said yes, and how many are needed. */
 export type Votes = Record<string, { kind: VoteKind; target: string; yes: string[]; need: number }>;
@@ -127,7 +129,7 @@ class Coop {
   begin() {
     if (!this.isHost || !this.room) return;
     const ps = this.peers.slice(0, MAX_PLAYERS).map((p) => ({ id: p.id, name: p.name }));
-    run.start(this.lobby.diff, this.lobby.map, ps, this.room.code, this.lobby.mode ?? 'standard');
+    run.start(this.lobby.diff, this.lobby.map, ps, this.room.code, this.lobby.mode ?? 'standard', this.lobby.space ?? 'zones');
     this.lobby = { ...this.lobby, started: true };
     this.room.send('lobby', this.lobby);
     this.sendState();
