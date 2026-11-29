@@ -186,6 +186,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Pure support units** (owner 2026-11-29): Banker and Comms Specialist never attack (`SoldierDef.passive`; `tdField`
   in the scene). Their marks and bounties apply to every zombie in their range. The Comms unit has a boost from the
   start (`SoldierDef.aura`).
+  They earn soldier XP (and count an assist) for every kill by a soldier standing in their range (`run.killed`).
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
   Rooftop Classic keeps `AURA_SLOTS`). While a unit is dragged, `drawGhost` draws a purple line from every soldier
   whose boost would reach it, and `buffMarks` rings every soldier a dragged (or selected) booster would reach.
