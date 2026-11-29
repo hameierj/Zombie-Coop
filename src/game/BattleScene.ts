@@ -2101,9 +2101,10 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'sniper': {   // a thunderclap: a ring off the muzzle, a white lance, and a thin trail of vapour hanging in the air
-        s.flashT = 0.09; const d = Math.hypot(tx - mx, ty - my) || 1, ux = (tx - mx) / d, uy = (ty - my) / d, ox = ux * 40 * px, oy = uy * 40 * px;
+        s.flashT = 0.09; const ox = 0, oy = 0;   // the lance stops at the zombie it hits
         this.tracer(mx, my, tx + ox, ty + oy, fx?.big ? 4.5 : 2.2, fx?.big ? 0xff5a4a : fx?.col ?? 0xfff6e0, fx?.big ? 0.22 : 0.11); this.tracer(mx, my, tx + ox, ty + oy, 0.7, 0xffffff, 0.16);
-        this.rings.push({ x: mx, y: my, t: 0, life: 0.22, r: 16 * px * this.crowd });
+        // the round lands under the zombie it hits: a ring and a kick of dust at its feet (not at the muzzle, where it read as the sniper shooting the ground)
+        { const [zx, zy] = this.zScreen(hits[0]); this.rings.push({ x: zx, y: zy, t: 0, life: 0.26, r: 16 * px * this.zK() }); for (let i = 0; i < 3; i++) this.part('smoke', zx + (Math.random() - 0.5) * 8 * px, zy - 2 * px, { vx: (Math.random() - 0.5) * 30 * px, vy: -10 * px, life: 0.4 + Math.random() * 0.3, s0: (2 * px) / 56, s1: (7 * px) / 56, damp: 2, v: 0, a: 0.4 }); }
         for (let q = 0.08; q < 1; q += 0.13) this.part('smoke', mx + (tx - mx) * q, my + (ty - my) * q, { vy: -4 * px, life: 0.5 + Math.random() * 0.4, s0: (1.6 * px) / 56, s1: (5 * px) / 56, v: 1, a: 0.28 });
         this.hitFx(tx, ty, true); this.light(mx, my, fx?.big ? 60 : 34, 0xffd0a0, 0.7, 0.07); this.light(tx, ty, 16, 0xffffff, 0.7, 0.08);
         break;
@@ -2142,7 +2143,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'mortar': {
-        this.rings.push({ x: mx, y: my, t: 0, life: 0.2, r: 12 * px * this.crowd }); this.light(mx, my, 20, 0xffc080, 0.6, 0.06);
+        this.light(mx, my, 20, 0xffc080, 0.6, 0.06);
         const sh = this.take('shell').setPosition(mx, my).setScale(this.S * 1.6).setDepth(8650).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);
         this.tweens.add({ targets: sh, x: tx, duration: 700, onUpdate: (tw) => { sh.y = my + (ty - my) * tw.progress - Math.sin(tw.progress * Math.PI) * 70 * px; sh.setRotation(-0.9 + 1.8 * tw.progress); if (Math.random() < 0.5) this.part('smoke', sh.x, sh.y, { life: 0.6 + Math.random() * 0.4, s0: (2.5 * px) / 56, s1: (7 * px) / 56, rise: -6 * px, v: 1, a: 0.6 }); },
           onComplete: () => {
@@ -2162,7 +2163,6 @@ export class BattleScene extends Phaser.Scene {
         // the air stays lit along the slug's path for a moment, with sparks shaken loose down its length
         const glowB = this.add.graphics().setDepth(8695).setBlendMode(Phaser.BlendModes.ADD); glowB.lineStyle(8 * px, 0x3a6aff, 0.18).lineBetween(mx, my, far[0] + 30 * px, far[1]);
         this.tweens.add({ targets: glowB, alpha: 0, duration: 420, onComplete: () => glowB.destroy() });
-        this.rings.push({ x: mx, y: my, t: 0, life: 0.25, r: 18 * px * this.crowd });
         for (let q = 0.15; q < 1; q += 0.2) this.part('spark', mx + (far[0] - mx) * q, my + (far[1] - my) * q, { vx: (Math.random() - 0.5) * 60 * px, vy: (Math.random() - 0.5) * 60 * px, vz: 30 * px, life: 0.35 });
         for (const z of hits) { const [x, y] = this.zombieCenter(z); this.spark(x, y); this.light(x, y, 12, 0x8ab4ff, 0.7, 0.1); }
         break;
@@ -2189,7 +2189,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'grenade': {
-        this.rings.push({ x: mx, y: my, t: 0, life: 0.2, r: 12 * px * this.crowd }); this.light(mx, my, 20, 0xffc080, 0.6, 0.06);
+        this.light(mx, my, 20, 0xffc080, 0.6, 0.06);
         const g = this.take('grenade').setPosition(mx, my).setScale(this.S * 1.3).setDepth(8600).setAlpha(1);
         this.tweens.add({ targets: g, x: tx, duration: 380, onUpdate: (tw) => { g.y = my + (ty - my) * tw.progress - Math.sin(tw.progress * Math.PI) * 30 * px; if (Math.random() < 0.6) this.part('smoke', g.x, g.y, { life: 0.5 + Math.random() * 0.3, s0: (2 * px) / 56, s1: (6 * px) / 56, rise: -6 * px, v: 1, a: 0.55 }); },
           onComplete: () => {
