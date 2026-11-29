@@ -104,7 +104,9 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - A boss every 10 waves (six boss kinds in rotation, with battleground changes).
 - **Gadgets** (`GADGETS` in `data.ts`, `placeGadget`/`sellGadget` in `run.ts`, `tdGadgets` in the scene): Barbed Wire,
   Landmine, Oil Slick (lit by burning zombies or a mine), Floodlight (+20% damage taken), Sandbag Wall (soaks 5 leaks a
-  wave). Pick one in the Gadgets tab, then tap the road (`td-road` event with road position p and lane l).
+  wave), Junk Pile (zombies steer round it; Brutes and bosses wear it down) and Watch Tower (2 soldier slots numbered
+  `TOWER_SLOT + id×2 + k`; its soldiers cover the road around the tower, see `inReach` in the scene). Pick one in the
+  Gadgets tab, then tap the road (`td-road` event with road position p and lane l).
 - **Friends** (`src/core/td/friends.ts`, `showFriends` in `td.ts`): friend codes, requests and the list live in
   `coop_profiles`/`coop_friends`, created by `supabase/coop_friends.sql` (the owner runs it). No logins: player id +
   a random secret (`zombie-coop-secret`); the tables are locked and only `coop_*` functions that check the secret touch
