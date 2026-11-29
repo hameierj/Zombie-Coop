@@ -678,7 +678,7 @@ function soldierPanel(u: Placed) {
   const d = soldierDef(u.cls), xp = run.soldierXp(u.cls), mine = u.owner === run.me, st = run.stats(u);
   const owner = run.coop && !mine ? ` · ${esc(run.player(u.owner)?.name ?? '')}'s` : '';
   const frame = (body: string) => upFrame({ title: esc(name(u.cls)), pic: `<img class="px" src="${unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
-    stat: `${d.passive ? '🤝 Support' : `⚔ ${fmtDps(dpsOf(st))} · ${u.kills.toLocaleString('en-US')} kills`}${mine && !run.mode.sandbox ? ` · ⭐${short(xp)}` : ''}${owner}`,
+    stat: `${d.passive ? `🤝 ${u.kills.toLocaleString('en-US')} assists` : `⚔ ${fmtDps(dpsOf(st))} · ${u.kills.toLocaleString('en-US')} kills`}${mine && !run.mode.sandbox ? ` · ⭐${short(xp)}` : ''}${owner}`,
     body, sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'sell') : '' });
   if (targetPick) return frame(targetPicker(u));
   const rows = d.paths!.map((p, i) => {

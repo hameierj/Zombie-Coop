@@ -255,7 +255,20 @@ export class Run {
     const u = this.s.soldiers.find((x) => x.id === soldierId);
     if (u) { u.kills++; const p = this.player(u.owner); if (p) p.kills++; }
     // soldier XP: on a maze map each soldier earns it for its own kills; on Rooftop Classic every kill is shared
-    if (this.s.layout === 'maze') { if (u && u.owner === this.me) this.ownXp(u.cls); } else this.shareXp();
+    if (this.s.layout === 'maze') {
+      if (u && u.owner === this.me) this.ownXp(u.cls);
+      // support units never get a kill of their own: they earn XP (and count an assist) for every kill by a soldier standing in their range
+      if (u && isSpot(u.slot)) {
+        const [kx, ky] = slotSpot(u.slot), paid = new Set<ClassId>();
+        for (const o of this.s.soldiers) {
+          if (o.hero || o.id === u.id || !isSpot(o.slot) || !soldierDef(o.cls).passive) continue;
+          const [ox, oy] = slotSpot(o.slot);
+          if (Math.hypot(ox - kx, oy - ky) > this.ownStats(o).range * RANGE_UNITS) continue;
+          o.kills++;
+          if (o.owner === this.me && !paid.has(o.cls)) { paid.add(o.cls); this.ownXp(o.cls); }
+        }
+      }
+    } else this.shareXp();
     for (const h of this.s.soldiers) if (h.hero) this.heroXp(h, heroKillXp(this.s.wave));
   }
   /** Wave n is over (everything in it dead or through): the clear bonus, then the next wave is up. */
