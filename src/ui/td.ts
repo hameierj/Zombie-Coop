@@ -28,7 +28,7 @@ import { fpsMeter } from './ui.ts';
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
-type Scene = { tdRallied(owner: string): number; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number } };
+type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdRallied(owner: string): number; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number } };
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const TARGET_NAME: Record<Targeting, string> = { first: 'First', last: 'Last', strong: 'Strong', close: 'Close', 'all-first': 'All · First', 'all-last': 'All · Last', 'all-strong': 'All · Strong', 'all-close': 'All · Close' };
 const TARGET_DESC: Record<Targeting, string> = { first: 'The one furthest along the road', last: 'The one furthest back', strong: 'The one with the most health', close: 'The one nearest this soldier',
@@ -103,6 +103,36 @@ export function initTD() {
   modal.id = 'tdmodal'; modal.hidden = true;
   document.body.appendChild(modal);
   document.addEventListener('click', onClick);
+  document.addEventListener('dragstart', (e) => { if ((e.target as Element).closest?.('#tddock')) e.preventDefault(); });
+  // drag a soldier (or hero) card out of the dock: it follows the finger over the field and drops where it's let go
+  let drag: { td: string; arg: string; x: number; y: number; id: number; out: boolean } | null = null;
+  document.addEventListener('pointerdown', (e) => {
+    const card = (e.target as Element).closest?.('#tddock [data-td="card"], #tddock [data-td="hcard"]') as HTMLElement | null;
+    if (card && !(card as HTMLButtonElement).disabled && run.s) drag = { td: card.dataset.td!, arg: card.dataset.arg!, x: e.clientX, y: e.clientY, id: e.pointerId, out: false };
+  }, { capture: true, passive: true });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dock = $('#tddock').getBoundingClientRect(), inside = e.clientX >= dock.left && e.clientX <= dock.right && e.clientY >= dock.top && e.clientY <= dock.bottom;
+    if (!drag.out && !inside && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 12) {
+      drag.out = true;
+      if (drag.td === 'card') { pending = drag.arg as ClassId; hPending = null; } else { hPending = drag.arg as HeroId; pending = null; }
+      sel = -1; gPending = null; tick();
+    }
+    if (drag.out) scene()?.tdGhostClient(e.clientX, e.clientY, e.pointerType !== 'mouse');
+  }, { passive: true });
+  const endDrag = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (!d.out) return;   // a plain tap on the card: the click picks it as before
+    swallowClick = performance.now() + 500;
+    const sc = scene(); if (!sc) return;
+    if (e.type === 'pointercancel') { sc.tdGhostClear(); return; }
+    sc.tdGhostClient(e.clientX, e.clientY, e.pointerType !== 'mouse');
+    const slot = sc.tdGhostDrop();
+    if (slot >= 0) tapSlot(slot); else { pending = null; hPending = null; dockSig = ''; tick(); }
+  };
+  document.addEventListener('pointerup', endDrag, { passive: true });
+  document.addEventListener('pointercancel', endDrag, { passive: true });
   // Hold the dock still while a finger is on it: redrawing it mid-tap (cash and zombie counts change many times a second
   // at 2–4× speed) swapped the button out from under the finger, and the browser then dropped the tap.
   const hold = (e: Event) => { if ((e.target as Element).closest?.('#tddock, #tdhud')) { pressing = true; pressUntil = 0; } };
@@ -174,7 +204,10 @@ function tapSlot(i: number) {
   dockSig = '';
   tick();
 }
+/** After a card was dragged onto the field, the click that follows the release isn't a tap on the card. */
+let swallowClick = 0;
 function onClick(e: Event) {
+  if (performance.now() < swallowClick && (e.target as Element).closest?.('#tddock')) { swallowClick = 0; return; }
   pressUntil = 0;   // the click arrived: the dock can show its result right away
   const el = (e.target as Element).closest<HTMLElement>('[data-td]');
   if (!el || (el as HTMLButtonElement).disabled) return;
@@ -183,7 +216,7 @@ function onClick(e: Event) {
   const u = sel >= 0 ? run.soldierAt(sel) : undefined;
   switch (a) {
     case 'go': scene()?.tdStartWave(); sfx.click(); break;
-    case 'speed': run.speed = SPEEDS[(SPEEDS.indexOf(run.speed) + 1) % SPEEDS.length]; sfx.click(); break;
+    case 'speed': run.speed = SPEEDS[(Math.max(0, SPEEDS.indexOf(run.speed)) + 1) % SPEEDS.length]; sfx.click(); break;
     case 'auto': run.autoWave = !run.autoWave; sfx.click(); break;
     case 'tab': dockTab = arg as DockTab; sel = -1; pending = null; gPending = null; hPending = null; gsel = -1; sfx.click(); break;
     case 'gcard': { const k = arg as GadgetId; if (!run.gadgetOk(k)) { sfx.denied(); break; } gPending = gPending === k ? null : k; sel = -1; pending = null; gsel = -1; sfx.click(); break; }
@@ -293,7 +326,11 @@ function tick() {
   if (!titleUp() && !run.s) { renderHub(); if (!menuUp && coop.inRoom) showLobby(); } else hideHub();
   const sc = scene();
   if (gsel >= 0 && !run.gadgets.some((g) => g.id === gsel)) gsel = -1;
-  if (sc) { sc.tdSel = sel; sc.tdGsel = gsel; sc.tdPlacing = !!pending || (sel >= 0 && !run.soldierAt(sel)); }
+  if (sc) {
+    sc.tdSel = sel; sc.tdGsel = gsel; sc.tdPlacing = !!pending || !!hPending || (sel >= 0 && !run.soldierAt(sel));
+    const pc = pending ?? (hPending ? heroDef(hPending).look : null);
+    sc.tdPend = run.s && pc ? { cls: pc, range: pending ? run.ownStats({ cls: pending, tiers: [0, 0, 0], slot: 0 } as Placed).range : run.ownStats({ cls: pc, tiers: [0, 0, 0], slot: 0, hero: hPending! } as Placed).range } : null;
+  }
   const s = run.s;
   $('#th-cash').textContent = money(run.myCash);
   $('#th-lives').textContent = String(s?.lives ?? 0);
@@ -350,7 +387,8 @@ function unlockReady() {
   }
 }
 function shopHtml() {
-  const hint = pending ? `Tap an empty rooftop slot to place the ${esc(name(pending))}` : sel >= 0 ? 'Pick a soldier for this slot' : run.s!.soldiers.length ? '' : 'Tap a rooftop slot, then a soldier (or a soldier, then a slot)';
+  const maze = !!run.maze;
+  const hint = pending ? (maze ? `Drag onto open ground, or tap the map: the ${esc(name(pending))} drops where you let go` : `Tap an empty rooftop slot to place the ${esc(name(pending))}`) : sel >= 0 ? (maze ? 'Pick a soldier for this spot' : 'Pick a soldier for this slot') : run.s!.soldiers.length ? '' : maze ? 'Drag a soldier onto the map (or tap one, then the map)' : 'Tap a rooftop slot, then a soldier (or a soldier, then a slot)';
   const cards = SOLDIERS.map((d) => {
     const c = run.placeCost(d.cls), banned = !run.allowed(d.cls), can = !d.soon && !banned && run.canAfford(c);
     if (!run.levelOk(d.cls)) return `<div class="td-cardw"><button class="td-card soon" disabled><img class="px" src="${unitPic(d.cls)}" alt=""><b>${esc(name(d.cls))}</b><span>🔒 Level ${d.level}</span></button><button class="td-info" data-td="info" data-arg="${d.cls}" aria-label="About">i</button></div>`;
@@ -386,7 +424,7 @@ function gadgetsHtml() {
 function heroesHtml() {
   const mine = run.myHero();
   if (mine) return heroPanel(mine, true);
-  const hint = hPending ? `Tap an empty rooftop slot for ${esc(heroDef(hPending).name)}` : 'One hero per player. Heroes level up 1 → 20 during the game and unlock two abilities.';
+  const hint = hPending ? (run.maze ? `Drag onto open ground, or tap the map, for ${esc(heroDef(hPending).name)}` : `Tap an empty rooftop slot for ${esc(heroDef(hPending).name)}`) : 'One hero per player. Heroes level up 1 → 20 during the game and unlock two abilities.';
   const cards = HERO_DEFS.map((h) => {
     if (!run.heroOk(h.id)) return `<div class="td-cardw"><button class="td-card soon hc" disabled><img class="px" src="${heroPic(h.id)}" alt=""><b>${esc(h.name)}</b><span>🔒 Level ${h.level}</span></button><button class="td-info" data-td="hero-info" data-arg="${h.id}" aria-label="About">i</button></div>`;
     const c = run.heroCost(h.id), can = run.canAfford(c);
@@ -499,7 +537,7 @@ function soldierPanel(u: Placed) {
     else if (!run.tierOpen(u.cls, i, tier)) {
       const c = unlockXp(u.cls, tier), ready = mine && xp >= c && run.tierOpen(u.cls, i, tier - 1);
       btn = ready ? `<button class="td-up unlock" data-td="unlock-here" data-arg="${u.cls}:${i}:${tier}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>⭐ Unlock · ${c.toLocaleString('en-US')} XP</span></button>`
-        : `<button class="td-up locked xp" disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%" title="Every kill earns XP, shared equally between the kinds of soldier you have placed">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>🔒 ${short(xp)}/${short(c)} XP</span></button>`;
+        : `<button class="td-up locked xp" disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%" title="${run.maze ? `${name(u.cls)}s earn XP for their own kills` : 'Every kill earns XP, shared equally between the kinds of soldier you have placed'}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>🔒 ${short(xp)}/${short(c)} XP</span></button>`;
     } else { const c = run.upgradeCost(u, i), can = run.canAfford(c); btn = `<button class="td-up ${can ? 'can' : ''} ${tier === 4 ? 'ult' : ''}" data-td="up" data-arg="${i}" ${can ? '' : 'disabled'} title="${esc(nt.desc)}">${tierPic(u.cls, nt.mods)}<b>${esc(nt.name)}</b><span>${money(c)}</span></button>`; }
     const now = tier ? p.tiers[tier - 1].name : 'Not started';
     return `<div class="td-path ${rule.ok || tier ? '' : 'shut'}"><div class="td-pinfo"><span class="td-pname">${esc(p.name)} <em>${esc(now)}</em></span><span class="td-pips">${pips}</span>${tier < 5 ? fxChips(nt.mods).replace('<span class="fx-chips">', `<span class="fx-chips">${dpsDelta(u, i)}`) : ''}<span class="td-pdesc">${esc(nt.desc)}</span></div>${btn}</div>`;
@@ -719,7 +757,7 @@ function showMaps() {
 function showHelp() {
   menuKind = 'help';
   openMenu(`<h2>How to play</h2><div class="td-help">
-    <p><b>Build.</b> Tap an empty rooftop slot, then a soldier (or a soldier, then a slot). Front-column slots reach a little further.</p>
+    <p><b>Build.</b> Drag a soldier card onto open ground beside the road (or tap the card, then the map): it drops where you let go, and its range circle shows while you move it. On Rooftop Classic, tap a slot then a soldier; front-column slots reach a little further.</p>
     <p><b>Upgrade.</b> Tap a soldier: three paths of 5 tiers. Take one path to its ultimate and a second to tier 2.</p>
     <p><b>Survive.</b> Zombies that reach the barricade cost lives. Every 10th wave brings a boss. Reach the final wave for a medal, then keep going.</p>
     <p><b>Go faster.</b> AUTO starts waves by itself (+10% cash) and the speed button goes up to 4×.</p>
@@ -835,7 +873,7 @@ function showInfo(cls: ClassId) {
     <div class="ti-top"><img class="px" src="${unitPic(cls)}" alt=""><div><p class="sub">${esc(d.desc)} · ${money(price(d.cost, diff))}</p>
       <p class="ti-unlock">${open ? '✅ Unlocked' : `🔒 Unlocks at account level ${d.level} (you're level ${run.level})`}</p>
       <div class="kills ti-stats">${`<div><b>${fmtDps(dpsOf(st))}</b><span>DPS</span></div><div><b>${st.dmg}</b><span>damage</span></div><div><b>${st.rate.toFixed(1)}</b><span>shots / s</span></div><div><b>${Math.round(st.range * 100)}%</b><span>range</span></div><div><b>${st.targets}</b><span>hits</span></div>`}</div></div></div>
-    <p class="sub small">Tiers 1–2 are always open; ${esc(name(cls))} XP unlocks tiers 3–5. Every zombie killed earns XP, shared equally between the kinds of soldier you have on the roof (so 4 Riflemen and 1 Shotgunner split it 50/50). In a game, take one path to its ultimate and a second to tier 2.</p>
+    <p class="sub small">Tiers 1–2 are always open; ${esc(name(cls))} XP unlocks tiers 3–5. On maze maps each soldier earns XP for its own kills; on Rooftop Classic every zombie killed earns XP, shared equally between the kinds of soldier you have on the roof (4 Riflemen and 1 Shotgunner split it 50/50). In a game, take one path to its ultimate and a second to tier 2.</p>
     <div class="ti-grid">${grid}</div>${detail}`);
 }
 function showRunMenu() {
