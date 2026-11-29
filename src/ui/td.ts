@@ -751,7 +751,7 @@ function showLobby() {
 function showPlayers() {
   menuKind = 'players';
   const s = run.s; if (!s) { showMain(); return; }
-  const here = new Set(coop.peers.map((p) => p.id)), hostId = coop.room?.hostId;
+  const here = new Set(coop.peers.map((p) => p.id)), hostId = coop.hostId;
   const rows = s.players.map((p) => {
     const me = p.id === run.me, gone = !!p.out, dc = !gone && !here.has(p.id);
     const status = gone ? 'Left the game' : dc ? `Disconnected · ${p.dcAt ? clock(REJOIN_MS - (Date.now() - p.dcAt)) : ''} to rejoin` : p.id === hostId ? '👑 Host' : 'Connected';
