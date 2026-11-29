@@ -439,7 +439,7 @@ export const CATEGORIES: { id: string; name: string; color: string; cls: ClassId
 export const unlockXp = (c: ClassId, tier: number) => Math.round([0, 0, 400, 1500, 6000][tier] * Math.max(1, (soldierDef(c).cost / 300) ** 0.4) / 10) * 10;
 
 // ---------- street gadgets (the Gadgets tab) ----------
-export type GadgetId = 'wire' | 'mine' | 'oil' | 'light' | 'sandbag';
+export type GadgetId = 'wire' | 'mine' | 'oil' | 'light' | 'sandbag' | 'junk' | 'tower';
 export interface GadgetDef {
   id: GadgetId; name: string; icon: string; desc: string; cost: number; level: number;
   /** Reach on the road: along it (fraction of the road) and across it (lanes run −1…1). */
@@ -452,8 +452,10 @@ export const GADGETS: GadgetDef[] = [
   { id: 'mine', name: 'Landmine', icon: '💣', desc: 'One big blast when a zombie steps on it. Bigger every wave.', cost: 100, level: 2, rp: 0.03, rl: 0.12, max: 6 },
   { id: 'oil', name: 'Oil Slick', icon: '🛢️', desc: 'Slows by 30%. Anything burning that walks in sets it alight: a fire strip for 6 seconds, ready again 8 seconds later.', cost: 120, level: 3, rp: 0.06, rl: 0.22, max: 3 },
   { id: 'light', name: 'Floodlight', icon: '🔦', desc: 'Zombies in its light take 20% more damage from everyone.', cost: 300, level: 5, rp: 0.12, rl: 0.4, max: 2 },
+  { id: 'junk', name: 'Junk Pile', icon: '🗑️', desc: 'Blocks part of the road: zombies have to squeeze round it, bunching up for blasts. Brutes and bosses smash through and wear it down.', cost: 180, level: 4, rp: 0.04, rl: 0.3, max: 3 },
+  { id: 'tower', name: 'Watch Tower', icon: '🗼', desc: 'A platform out on the road with 2 soldier slots. Soldiers on it cover the stretch of road around the tower, with a little extra range from the height.', cost: 900, level: 9, rp: 0.04, rl: 0.3, max: 1 },
   { id: 'sandbag', name: 'Sandbag Wall', icon: '🧱', desc: 'Soaks up the first 5 leaks of every wave (not bosses) instead of your lives.', cost: 400, level: 7, rp: 0.03, rl: 1, max: 1 },
 ];
 export const gadgetDef = (id: GadgetId) => GADGETS.find((g) => g.id === id)!;
 /** Wire wears out after this many zombies; sandbags soak this many leaks a wave. */
-export const WIRE_USES = 40, SANDBAG_LEAKS = 5;
+export const WIRE_USES = 40, SANDBAG_LEAKS = 5, JUNK_HP = 30;

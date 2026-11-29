@@ -3,7 +3,7 @@
 // Solo is a one-player run. In co-op the host's copy is the real one: it applies everyone's actions and the others
 // mirror it (see net.ts and ui/coop.ts). Saved between waves so a reload resumes.
 import type { ClassId } from '../model.ts';
-import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId , GADGETS, gadgetDef, WIRE_USES, SANDBAG_LEAKS, type GadgetId } from './data.ts';
+import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId , GADGETS, gadgetDef, WIRE_USES, SANDBAG_LEAKS, JUNK_HP, type GadgetId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
@@ -23,6 +23,8 @@ export const AUTO_DELAY = 1.2, AUTO_BONUS = 0.1;
 export const SPEEDS = [1, 2, 3, 4];
 /** The front column of the rooftop reaches a little further up the road. */
 export const FRONT_RANGE = 0.04;
+/** Extra reach for a soldier up on a Watch Tower. */
+export const TOWER_RANGE = 0.05;
 /** Zombie health +this per extra player (everyone starts with their own cash, so the roof fills up faster). */
 export const COOP_HP = 0.35;
 /** Who a soldier shoots first. The 'all-' modes spread a soldier's effect (slow, burn, mark, stun): they pick by the same
@@ -84,7 +86,12 @@ export function levelOf(xp: number) { let lv = 1; while (xpForLevel(lv + 1) <= x
 const RUN_KEY = 'zombie-coop-td-run', PROFILE_KEY = 'zombie-coop-td-profile';
 type Listener = (evt: string, data?: unknown) => void;
 const slotRC = (slot: number) => [Math.floor(slot / COLS), slot % COLS] as const;
-export const slotDist = (a: number, b: number) => { const [r1, c1] = slotRC(a), [r2, c2] = slotRC(b); return Math.hypot(r1 - r2, c1 - c2); };
+/** Watch Tower slots are numbered past the rooftop: TOWER_SLOT + gadget id × 2 + (0 or 1). */
+export const TOWER_SLOT = 1000;
+export const towerOf = (slot: number) => (slot >= TOWER_SLOT ? Math.floor((slot - TOWER_SLOT) / 2) : -1);
+export const towerSlots = (gadgetId: number) => [TOWER_SLOT + gadgetId * 2, TOWER_SLOT + gadgetId * 2 + 1];
+export const slotDist = (a: number, b: number) => {
+  if (a >= TOWER_SLOT || b >= TOWER_SLOT) return towerOf(a) === towerOf(b) ? 1 : 99; const [r1, c1] = slotRC(a), [r2, c2] = slotRC(b); return Math.hypot(r1 - r2, c1 - c2); };
 const shuffle = <T>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export class Run {
@@ -266,7 +273,12 @@ export class Run {
   /** Whose section a slot is in (undefined for a leftover slot). */
   slotOwner(slot: number) { const s = this.s; if (!s) return undefined; const k = sectionOf(slot, s.players.length); return k < 0 ? undefined : s.players.find((p) => p.section === k); }
   /** Can this player build in this slot: their own section, or one whose player has left for good. */
-  canBuildAt(slot: number, by = this.me) { const o = this.slotOwner(slot); return !!o && (o.id === by || !!o.out); }
+  canBuildAt(slot: number, by = this.me) {
+    if (slot >= TOWER_SLOT) { const g = this.gadgets.find((x) => x.kind === 'tower' && x.id === towerOf(slot)); const o = g && this.player(g.owner); return !!g && (g.owner === by || !!o?.out); }
+    const o = this.slotOwner(slot); return !!o && (o.id === by || !!o.out);
+  }
+  /** A real place for a soldier: a rooftop slot, or a slot on a Watch Tower that stands. */
+  slotOk(slot: number) { return (slot >= 0 && slot < SLOTS) || (slot >= TOWER_SLOT && this.gadgets.some((g) => g.kind === 'tower' && towerSlots(g.id).includes(slot))); }
   soldierAt(slot: number) { return this.s?.soldiers.find((u) => u.slot === slot); }
   soldier(id: number) { return this.s?.soldiers.find((u) => u.id === id); }
   placeCost(cls: ClassId) { return price(soldierDef(cls).cost * (this.know.price[cls] ?? 1), this.diff); }
@@ -274,7 +286,7 @@ export class Run {
   place(cls: ClassId, slot: number, by = this.me) {
     if (this.mirror) { this.forward?.('place', { cls, slot }); return null; }
     const s = this.s;
-    if (!s || s.over || soldierDef(cls).soon || !this.allowed(cls) || (by === this.me && !this.levelOk(cls)) || slot < 0 || slot >= SLOTS || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
+    if (!s || s.over || soldierDef(cls).soon || !this.allowed(cls) || (by === this.me && !this.levelOk(cls)) || !this.slotOk(slot) || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
     const c = this.placeCost(cls);
     if (!this.pay(c, by)) return null;
     const u: Placed = { id: s.nextId++, cls, slot, tiers: [0, 0, 0], spent: c, target: 'first', kills: 0, owner: by };
@@ -314,9 +326,10 @@ export class Run {
     if (!s || s.over || !d || (by === this.me && !this.gadgetOk(kind)) || this.mode.noGadgets || this.gadgetCount(kind, by) >= d.max) return null;
     p = Math.max(0.06, Math.min(0.94, p)); l = Math.max(-1, Math.min(1, l));
     if (kind === 'sandbag') { p = 0.97; l = 0; }
+    if (kind === 'tower') p = Math.max(0.2, Math.min(0.8, p));
     const c = this.gadgetCost(kind);
     if (!this.pay(c, by)) return null;
-    const g: Gadget = { id: s.nextId++, kind, p, l, owner: by, spent: c, uses: kind === 'wire' ? WIRE_USES : kind === 'sandbag' ? SANDBAG_LEAKS : undefined };
+    const g: Gadget = { id: s.nextId++, kind, p, l, owner: by, spent: c, uses: kind === 'wire' ? WIRE_USES : kind === 'sandbag' ? SANDBAG_LEAKS : kind === 'junk' ? JUNK_HP : undefined };
     (s.gadgets ??= []).push(g);
     this.save();
     this.emit('gadget', g); this.emit('change');
@@ -328,12 +341,15 @@ export class Run {
     const s = this.s, g = s?.gadgets?.find((x) => x.id === id), pl = this.player(by);
     if (!s || !g || !pl || g.owner !== by || this.mode.noSell) return;
     pl.cash += this.gadgetSellValue(g);
+    if (g.kind === 'tower') for (const u of s.soldiers.filter((x) => towerSlots(g.id).includes(x.slot))) { const o = this.player(u.owner); if (o) o.cash += this.sellValue(u); }
     this.removeGadget(id);
   }
   /** A gadget used up (a mine that went off, wire that broke) or sold. */
   removeGadget(id: number) {
     const s = this.s; if (!s?.gadgets) return;
     s.gadgets = s.gadgets.filter((x) => x.id !== id);
+    s.soldiers = s.soldiers.filter((u) => towerOf(u.slot) !== id);   // a tower takes its soldiers with it
+    this.statsCache.clear();
     this.save(); this.emit('gadget-gone', id); this.emit('change');
   }
   sellValue(u: Placed) { return Math.floor(u.spent * (SELL_BACK + this.know.sellBack)); }
@@ -363,7 +379,7 @@ export class Run {
   placeHero(id: HeroId, slot: number, by = this.me) {
     if (this.mirror) { this.forward?.('hero', { id, slot }); return null; }
     const s = this.s, d = HEROES.find((h) => h.id === id);
-    if (!s || s.over || !d || (by === this.me && !this.heroOk(id)) || this.myHero(by) || slot < 0 || slot >= SLOTS || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
+    if (!s || s.over || !d || (by === this.me && !this.heroOk(id)) || this.myHero(by) || !this.slotOk(slot) || this.soldierAt(slot) || !this.canBuildAt(slot, by)) return null;
     const c = this.heroCost(id);
     if (!this.pay(c, by)) return null;
     const u: Placed = { id: s.nextId++, cls: d.look, slot, tiers: [0, 0, 0], spent: c, target: 'first', kills: 0, owner: by, hero: id, hxp: 0, souls: 0, ready: [0, 0] };
@@ -421,7 +437,7 @@ export class Run {
     const best = { rate: Math.max(1, ...auras.map((a) => a.rate)), range: Math.max(0, ...auras.map((a) => a.range)), dmg: Math.max(0, ...auras.map((a) => a.dmg)) };
     const k = this.know, c = u.cls;
     const know = !u.hero && !!(k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c]);
-    return { auras, best, front: u.slot % COLS === COLS - 1, know };
+    return { auras, best, front: u.slot < SLOTS && u.slot % COLS === COLS - 1, tower: u.slot >= TOWER_SLOT, know };
   }
   /** The upgrade (or hero) that gives a soldier its aura, for naming it. */
   auraName(u: Placed) {
@@ -438,7 +454,8 @@ export class Run {
     const near = (this.s?.soldiers ?? []).filter((o) => o.id !== u.id).map((o) => ({ stats: this.ownStats(o), dist: slotDist(o.slot, u.slot) }));
     const own = this.ownStats(u);
     st = withAuras(own.aura ? { ...own } : own, own.aura ? [...near, { stats: own, dist: 0 }] : near, u.cls);
-    if (u.slot % COLS === COLS - 1) st = { ...st, range: Math.min(u.cls === 'sniper' ? 1 : 0.95, st.range + FRONT_RANGE) };
+    if (u.slot < SLOTS && u.slot % COLS === COLS - 1) st = { ...st, range: Math.min(u.cls === 'sniper' ? 1 : 0.95, st.range + FRONT_RANGE) };
+    if (u.slot >= TOWER_SLOT) st = { ...st, range: st.range + TOWER_RANGE };
     const k = this.know, c = u.cls;
     if (!u.hero && (k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c])) {
       st = { ...st, dmg: (st.dmg + (k.dmg[c] ?? 0)) * (k.dmgMul[c] ?? 1), rate: st.rate * (k.rate[c] ?? 1), range: Math.min(c === 'sniper' ? 1 : 0.95, st.range + (k.range[c] ?? 0)), crit: Math.min(0.9, st.crit + (k.crit[c] ?? 0)),

@@ -15,8 +15,8 @@ import type { ClassId, Gun, SpecialId, VarietyId, ZombieId } from '../core/model
 import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
-import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist } from '../core/td/run.ts';
-import { ZTYPES, ztype , gadgetDef , AURA_SLOTS } from '../core/td/data.ts';
+import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist , TOWER_SLOT, towerOf, towerSlots } from '../core/td/run.ts';
+import { ZTYPES, ztype , gadgetDef , AURA_SLOTS , JUNK_HP } from '../core/td/data.ts';
 import { heroDef, abilityName } from '../core/td/heroes.ts';
 import { spawnStats, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
@@ -476,6 +476,12 @@ export class BattleScene extends Phaser.Scene {
   private overwatch = new Map<number, number>();
   private takeover = 0;
   private depreciate: { id: number; until: number }[] = [];
+  /** Can soldier u (with stats st) reach zombie z? Rooftop: the last stretch before the barricade. Watch Tower: the
+   * stretch around the tower (a bit more ahead of it than behind). */
+  inReach(u: Placed, st: Stats, z: Zombie) {
+    if (u.slot >= TOWER_SLOT) { const g = run.gadgets.find((x) => x.id === towerOf(u.slot)); return !!g && z.p >= g.p - st.range * 0.6 && z.p <= g.p + st.range * 0.4; }
+    return z.p >= Math.max(0.02, 1 - st.range);
+  }
   /** Seconds of Rally left for a player's soldiers (for the panel). */
   tdRallied(owner: string) { return Math.max(0, (this.rally.get(owner) ?? 0) - (run.s?.clock ?? 0)); }
   private heroTag(u: Placed, x: number, y: number) {
@@ -494,8 +500,8 @@ export class BattleScene extends Phaser.Scene {
     this.depreciate = this.depreciate.filter((d) => d.until > now);
     for (const d of this.depreciate) {
       const u = run.soldier(d.id); if (!u) continue;
-      const reach = 1 - run.stats(u).range;
-      for (const z of this.zombies) if (z.alive && z.hpMax && z.p >= reach) { z.armoured = false; this.tdHit(z, z.hpMax * (z.boss ? 0.015 : 0.08) * dt, null, false, u.id); }
+      const ust = run.stats(u);
+      for (const z of this.zombies) if (z.alive && z.hpMax && this.inReach(u, ust, z)) { z.armoured = false; this.tdHit(z, z.hpMax * (z.boss ? 0.015 : 0.08) * dt, null, false, u.id); }
     }
     // Damnation: zombies in the pit burn for a share of their health
     for (const z of this.zombies) if (z.alive && z.hpMax && (z.pitT ?? 0) > 0) { z.pitT = (z.pitT ?? 0) - dt; this.tdHit(z, z.hpMax * (z.boss ? 0.02 : 0.1) * dt, null, false); }
@@ -520,8 +526,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'chad:0': {
-        const reach = 1 - st.range;
-        for (const z of alive) if (z.p >= reach) { z.stun = Math.max(z.stun ?? 0, z.boss ? 0.5 : 2); const [x, y] = this.zScreen(z); this.burst(x, y - 8 * px, 0xf4f0e0, 4); }
+        for (const z of alive) if (this.inReach(u, st, z)) { z.stun = Math.max(z.stun ?? 0, z.boss ? 0.5 : 2); const [x, y] = this.zScreen(z); this.burst(x, y - 8 * px, 0xf4f0e0, 4); }
         break;
       }
       case 'chad:1': this.depreciate.push({ id: u.id, until: now + 6 }); if (lv >= 20) this.takeover = now + 10; break;
@@ -591,6 +596,19 @@ export class BattleScene extends Phaser.Scene {
       } else if (gd.kind === 'light') {
         g.fillStyle(0xfff2b0, 0.2 + 0.04 * Math.sin(this.time.now / 300)); g.fillEllipse(cx, cy, rx * 2, ry * 2);
         g.fillStyle(0x30343c, 1); g.fillRect(cx - 1.5 * px, cy - 2 * px, 3 * px, 9 * px); g.fillStyle(0xfff6c8, 1); g.fillCircle(cx, cy - 3 * px, 2.6 * px);
+      } else if (gd.kind === 'junk') {
+        const left = (gd.uses ?? JUNK_HP) / JUNK_HP;
+        const cols = [0x6a5a48, 0x8a6a4a, 0x4a5058, 0x7a3a2a, 0x5a6a50];
+        for (let i = 0; i < 9; i++) { if (i / 9 > left + 0.05) continue; const ox = ((i * 37) % 11 - 5) / 5, oy = ((i * 53) % 13 - 6) / 6; g.fillStyle(cols[i % cols.length], 1); g.fillRect(cx + ox * rx * 0.8 - 3 * px, cy + oy * ry * 0.8 - 2 * px, (5 + (i % 3) * 2) * px, (4 + (i % 2) * 2) * px); }
+        g.lineStyle(px, 0x2a2420, 0.8).strokeEllipse(cx, cy, rx * 2, ry * 2);
+      } else if (gd.kind === 'tower') {
+        const k = 1.5 * px;   // stilts, cross-bracing and a plank platform
+        g.fillStyle(0x000000, 0.25).fillEllipse(cx, cy + 9 * k, 34 * k, 6 * k);
+        g.fillStyle(0x3a2e22, 1); for (const dx of [-11, 11]) g.fillRect(cx + dx * k - k, cy - 4 * k, 2.2 * k, 13 * k);
+        g.lineStyle(k * 0.8, 0x3a2e22, 1).lineBetween(cx - 11 * k, cy + 9 * k, cx + 11 * k, cy - 2 * k).lineBetween(cx + 11 * k, cy + 9 * k, cx - 11 * k, cy - 2 * k);
+        g.fillStyle(0x6a5238, 1).fillRect(cx - 15 * k, cy - 4 * k, 30 * k, 5 * k);
+        g.fillStyle(0x8a6a48, 1).fillRect(cx - 15 * k, cy - 4 * k, 30 * k, 1.5 * k);
+        g.lineStyle(k * 0.5, 0x4a3a28, 1); for (let i = -10; i <= 10; i += 5) g.lineBetween(cx + i * k, cy - 4 * k, cx + i * k, cy + k);
       } else if (gd.kind === 'sandbag') {
         const left = gd.uses ?? 0;
         for (let i = 0; i < 9; i++) { const yy = this.lay.laneTop * px + ((this.lay.laneBot - this.lay.laneTop) * px * (i + 0.5)) / 9; g.fillStyle(i < Math.ceil((left / 5) * 9) ? 0xb89a62 : 0x5a4a32, 1); g.fillRoundedRect(cx - 4 * px, yy - 3 * px, 8 * px, 6 * px, 2 * px); }
@@ -624,16 +642,34 @@ export class BattleScene extends Phaser.Scene {
         }
         if (!gd.fire && inside.some((z) => z.burn > 0)) { gd.fire = 6; run.emit('change'); }
       } else if (gd.kind === 'light') for (const z of inside) z.litT = 0.2;
+      else if (gd.kind === 'junk') {
+        // zombies coming up to the pile steer round it; Brutes and bosses barge through and wear it down
+        for (const z of this.zombies) {
+          if (!z.alive || z.p >= 1 || z.p < gd.p - 0.1 || z.p > gd.p + d.rp || Math.abs(z.l - gd.l) > d.rl + 0.05) continue;
+          if (z.boss || z.strain === 'brute') { if (z.p >= gd.p - d.rp) gd.uses = (gd.uses ?? JUNK_HP) - dt * (z.boss ? 12 : 4); continue; }
+          let dir = z.l >= gd.l ? 1 : -1;
+          if (Math.abs(gd.l + dir * (d.rl + 0.1)) > 1) dir = -dir;   // no room on that side
+          z.l = Math.max(-1, Math.min(1, z.l + dir * dt * 1.8));
+          if (Math.abs(z.l - gd.l) < d.rl && z.p > gd.p - d.rp) z.p = gd.p - d.rp;   // can't walk through it
+        }
+        if ((gd.uses ?? 0) <= 0) { this.burst(cx, cy, 0x6a5a48, 14); sfx.boom(); run.removeGadget(gd.id); }
+      }
     }
     for (const z of this.zombies) { if (z.litT) z.litT = Math.max(0, z.litT - dt); if (z.doomT) z.doomT = Math.max(0, z.doomT - dt); }
   }
   /** Feet of a soldier in a rooftop slot (device px). Columns run back to front; rows top to bottom. */
   slotFeet(slot: number): [number, number] {
+    if (slot >= TOWER_SLOT) {   // on a Watch Tower: two places side by side on its platform
+      const g = run.gadgets.find((x) => x.id === towerOf(slot)); if (!g) return [-999, -999];
+      const [x, y] = this.toScreen(g.p, g.l), k = (slot - TOWER_SLOT) % 2;
+      return [x + (k ? 7 : -7) * this.px, y - 2 * this.px];
+    }
     const r = Math.floor(slot / COLS), c = slot % COLS, { bunkerRight, laneTop, laneBot } = this.lay;
     const ax = bunkerRight * (0.11 + 0.19 * c), ay = laneTop - 6 + (laneBot - laneTop + 8) * ((r + 0.78) / ROWS);
     return [Math.round(ax) * this.px, Math.round(ay) * this.px];
   }
   private slotBox(slot: number) {
+    if (slot >= TOWER_SLOT) { const [x, y] = this.slotFeet(slot), px = this.px, w = 13 * px, h = 19 * px; return { x: x - w / 2, y: y - h * 0.86, w, h }; }
     const [x, y] = this.slotFeet(slot), px = this.px, w = this.lay.bunkerRight * 0.18 * px, h = this.rowH() * px * 0.94;
     return { x: x - w / 2, y: y - h * 0.86, w, h };
   }
@@ -662,6 +698,14 @@ export class BattleScene extends Phaser.Scene {
       g.lineStyle(px * (sel ? 1 : 0.6), sel ? 0xffd34d : 0xffffff, a).strokeRoundedRect(b.x, b.y, b.w, b.h, 3 * px);
       if (!used && (brk || this.tdPlacing || sel)) { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; g.lineStyle(px * 0.8, sel ? 0xffd34d : 0xffffff, a).lineBetween(cx - 3 * px, cy, cx + 3 * px, cy).lineBetween(cx, cy - 3 * px, cx, cy + 3 * px); }
     }
+    // Watch Tower slots: shown like rooftop slots (yours only), for placing and when selected
+    for (const tg of run.gadgets) if (tg.kind === 'tower' && run.canBuildAt(towerSlots(tg.id)[0])) for (const i of towerSlots(tg.id)) {
+      const b = this.slotBox(i), used = run.soldierAt(i), sel = i === this.tdSel;
+      if (used && !sel) continue;
+      const a = sel ? 0.95 : this.tdPlacing ? 0.35 + 0.4 * pulse : brk ? 0.3 : 0.15;
+      g.fillStyle(sel ? 0xffd34d : 0xffffff, sel ? 0.16 : a * 0.2).fillRoundedRect(b.x, b.y, b.w, b.h, 3 * px);
+      g.lineStyle(px * (sel ? 1 : 0.6), sel ? 0xffd34d : 0xffffff, a).strokeRoundedRect(b.x, b.y, b.w, b.h, 3 * px);
+    }
     // auras: a soft ring under every aura soldier; the selected one also tints the slots it covers.
     // Boosted soldiers (by an aura, or by Rally) wear a small arrow.
     const AURA = 0xb77bff, now = run.s.clock ?? 0;
@@ -683,10 +727,11 @@ export class BattleScene extends Phaser.Scene {
     // the selected soldier's reach: a band up the road
     const u = selU;
     if (u) {
-      const st = run.stats(u), [rx] = this.toScreen(1 - st.range, 0), top = this.lay.roadTop * px, bot = this.lay.roadBot * px, x0 = this.lay.stopX * px;
-      g.fillStyle(0xffd34d, 0.07).fillRect(x0, top, rx - x0, bot - top);
+      const st = run.stats(u), top = this.lay.roadTop * px, bot = this.lay.roadBot * px, tw = u.slot >= TOWER_SLOT ? run.gadgets.find((x) => x.id === towerOf(u.slot)) : undefined;
+      const [rx] = this.toScreen(tw ? tw.p - st.range * 0.6 : 1 - st.range, 0), [x0] = tw ? this.toScreen(Math.min(1, tw.p + st.range * 0.4), 0) : [this.lay.stopX * px];
+      g.fillStyle(0xffd34d, 0.07).fillRect(Math.min(x0, rx), top, Math.abs(rx - x0), bot - top);
       g.fillStyle(0xffd34d, 0.55);
-      for (let y = top; y < bot; y += 6 * px) g.fillRect(Math.round(rx), y, px, 3 * px);
+      for (let y = top; y < bot; y += 6 * px) { g.fillRect(Math.round(rx), y, px, 3 * px); if (tw) g.fillRect(Math.round(x0), y, px, 3 * px); }
     }
   }
   /** Set health, cash and lives on a zombie made by makeZombie. */
@@ -768,7 +813,7 @@ export class BattleScene extends Phaser.Scene {
     if (run.mirror) { if ((z.cash ?? 0) >= 15 || z.boss) this.floatText('+$', x, y - 22 * this.px, false); return; }
     run.gain((z.cash ?? 0) * (this.takeover > (run.s?.clock ?? 0) ? 2 : 1));
     // Father Mercy collects the souls of zombies that die in his range
-    for (const h of run.s?.soldiers ?? []) if (h.hero === 'mercy' && z.p >= 1 - run.stats(h).range) {
+    for (const h of run.s?.soldiers ?? []) if (h.hero === 'mercy' && this.inReach(h, run.stats(h), z)) {
       run.heroSoul(h);
       const [hx, hy] = this.slotFeet(h.slot);
       this.light(hx, hy - 14 * this.px, 16, h.path === 'hell' ? 0xff5030 : 0xfff0a0, 0.7, 0.3);
@@ -833,7 +878,7 @@ export class BattleScene extends Phaser.Scene {
     s.cd -= dt;
     while (s.cd <= 0) {
       s.cd += 1 / drawn;
-      const reach = Math.max(0.02, 1 - st.range);
+
       const [sx, sy] = [s.body.x, s.body.y];
       let target: Zombie | undefined, best = -Infinity;
       let bestAff = false;
@@ -841,7 +886,7 @@ export class BattleScene extends Phaser.Scene {
       // 'all-' modes: a zombie that already carries this soldier's effect goes to the back of the queue
       const has = (z: Zombie) => (st.slow > 0 && (z.slowT ?? 0) > 0) || (st.burn > 0 && z.burn > 0.25) || (st.mark > 0 && (z.mark ?? 0) >= st.mark) || (st.stun > 0 && (z.stun ?? 0) > 0);
       for (const z of this.zombies) {
-        if (!z.alive || z.p < reach || !this.hittable(z)) continue;
+        if (!z.alive || !this.inReach(u, st, z) || !this.hittable(z)) continue;
         let v: number;
         if (order === 'last') v = -z.p;
         else if (order === 'strong') v = z.hp * (z.hpMax ?? 1) + z.p * 0.01;
@@ -853,7 +898,7 @@ export class BattleScene extends Phaser.Scene {
       if (!target) { s.cd = Math.max(s.cd, 0.05); return; }
       const crit = Math.random() < st.crit;
       const dmg = st.dmg * per * (crit ? st.critx : 1);
-      const hits = [target, ...this.zombies.filter((z) => z.alive && z !== target && z.p >= reach && this.hittable(z))
+      const hits = [target, ...this.zombies.filter((z) => z.alive && z !== target && this.inReach(u, st, z) && this.hittable(z))
         .sort((a, b) => this.dist(a, target!) - this.dist(b, target!)).slice(0, Math.max(0, Math.round(st.targets) - 1))
         .filter((z) => this.dist(z, target!) < 0.25)];
       this.shoot(s, u.cls, hits, st.evo);

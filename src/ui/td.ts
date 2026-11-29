@@ -4,7 +4,7 @@
 // The main menu leads to solo play or co-op (host a room, join with a code, rejoin after a drop; see coop.ts).
 import type { ClassId } from '../core/model.ts';
 import { game } from '../core/state.ts';
-import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT_RANGE } from '../core/td/run.ts';
+import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT_RANGE , TOWER_SLOT, towerSlots , TOWER_RANGE } from '../core/td/run.ts';
 import { CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl } from '../game/art.ts';
@@ -47,6 +47,7 @@ function boostsHtml(u: Placed) {
   const rally = !u.hero ? scene()?.tdRallied(u.owner) ?? 0 : 0;
   if (rally > 0) out.push(`<i class="bz-rally">🎖️ Rally: +50% fire rate (${Math.ceil(rally)}s)</i>`);
   if (bz.front) out.push(`<i>🧱 Front row: +${Math.round(FRONT_RANGE * 100)} range</i>`);
+  if (bz.tower) out.push(`<i>🗼 Watch Tower: covers the road around the tower, +${Math.round(TOWER_RANGE * 100)} range</i>`);
   if (bz.know && !run.coop && run.knowOn) out.push(`<i>📘 Knowledge perks</i>`);
   if (!out.length) return '';
   const beaten = out.some((x) => x.includes('class="beat"'));
@@ -136,6 +137,15 @@ export function initTD() {
 /** A tap on the street: place the picked gadget there, or select (or let go of) a gadget. */
 function tapRoad(r: { p: number; l: number }) {
   if (!run.active || menuUp) return;
+  targetPick = false;
+  // a tap on a Watch Tower: its slots work like rooftop slots (place what's picked, or select who stands there)
+  const tower = run.gadgets.find((g) => g.kind === 'tower' && Math.abs(g.p - r.p) < 0.06 && Math.abs(g.l - r.l) < 0.4);
+  if (tower && !gPending) {
+    const [a, b] = towerSlots(tower.id), slot = r.l < tower.l ? a : b, other = slot === a ? b : a;
+    const pick = (pending || hPending || (sel >= 0 && !run.soldierAt(sel))) && run.soldierAt(slot) && !run.soldierAt(other) ? other : slot;
+    if (pending || hPending || run.soldierAt(pick) || run.soldierAt(slot)) { gsel = -1; tapSlot(run.soldierAt(pick) || pending || hPending ? pick : slot); return; }
+    gsel = gsel === tower.id ? -1 : tower.id; sel = -1; dockTab = 'gadgets'; sfx.click(); dockSig = ''; tick(); return;
+  }
   sel = -1; pending = null; targetPick = false;
   if (gPending) {
     const k = gPending;
@@ -205,7 +215,7 @@ function onClick(e: Event) {
     case 'roster': showRoster(); break;
     case 'heroes': showHeroes(); break;
     case 'hero-info': showHeroes(arg as HeroId); break;
-    case 'gadgets': showSoonCard('Gadgets', [...GADGET_DEFS.map((d): [string, string, string] => [d.icon, `${d.name} · ${run.level >= d.level ? '✅' : `🔒 level ${d.level}`}`, d.desc]), ...GADGETS.filter((x) => x[1] === 'Junk Pile' || x[1] === 'Watch Tower').map((x): [string, string, string] => [x[0], `${x[1]} · soon`, x[2]])], 'In a game, open the Gadgets tab, pick one and tap the road. Each player can have a few of each out at once.'); break;
+    case 'gadgets': showSoonCard('Gadgets', [...GADGET_DEFS.map((d): [string, string, string] => [d.icon, `${d.name} · ${run.level >= d.level ? '✅' : `🔒 level ${d.level}`}`, d.desc]), ...[] as [string, string, string][]], 'In a game, open the Gadgets tab, pick one and tap the road. Each player can have a few of each out at once.'); break;
     case 'records': showRecords(); break;
     case 'jukebox': jukeFrom = 'main'; showJukebox(); break;
     case 'help': showHelp(); break;
@@ -357,9 +367,9 @@ function gadgetsHtml() {
   const g = gsel >= 0 ? run.gadgets.find((x) => x.id === gsel) : undefined;
   if (g) {
     const d = gadgetDef(g.kind), mine = g.owner === run.me, who = run.coop && !mine ? run.player(g.owner)?.name : '';
-    const state = g.kind === 'wire' ? `${g.uses} zombies left` : g.kind === 'sandbag' ? `${g.uses}/5 leaks left this wave` : g.kind === 'oil' ? ((g.fire ?? 0) > 0 ? '🔥 Burning' : (g.fire ?? 0) < 0 ? 'Cooling down' : 'Ready to burn') : '';
+    const state = g.kind === 'tower' ? `${towerSlots(g.id).filter((x) => run.soldierAt(x)).length}/2 soldiers · pick a soldier, then tap the tower` : g.kind === 'junk' ? `${Math.ceil(g.uses ?? 0)} hits left` : g.kind === 'wire' ? `${g.uses} zombies left` : g.kind === 'sandbag' ? `${g.uses}/5 leaks left this wave` : g.kind === 'oil' ? ((g.fire ?? 0) > 0 ? '🔥 Burning' : (g.fire ?? 0) < 0 ? 'Cooling down' : 'Ready to burn') : '';
     return `<div class="td-uhead"><span class="gd-big">${d.icon}</span><div class="td-uname"><b>${esc(d.name)}</b><span>${esc(state || (who ? `${who}'s` : 'On the street'))}</span></div>
-      ${mine && !run.mode.noSell ? `<button class="td-chip sell" data-td="gsell">Sell ${money(run.gadgetSellValue(g))}</button>` : ''}<button class="td-x" data-td="gclose" aria-label="Close">✕</button></div><p class="td-hint gd-desc">${esc(d.desc)}</p>`;
+      ${mine && !run.mode.noSell ? `<button class="td-chip sell" data-td="gsell">Sell ${money(run.gadgetSellValue(g) + (g.kind === 'tower' ? towerSlots(g.id).reduce((a, x) => { const u = run.soldierAt(x); return a + (u ? run.sellValue(u) : 0); }, 0) : 0))}</button>` : ''}<button class="td-x" data-td="gclose" aria-label="Close">✕</button></div><p class="td-hint gd-desc">${esc(d.desc)}</p>`;
   }
   if (run.mode.noGadgets) return `<p class="td-hint">No gadgets in ${esc(run.mode.name)}.</p>`;
   const hint = gPending ? `Tap the road to place the ${esc(gadgetDef(gPending).name)}${gPending === 'sandbag' ? ' (it goes at the barricade)' : ''}` : 'Pick a gadget, then tap the road. Tap a gadget on the road to sell it.';
