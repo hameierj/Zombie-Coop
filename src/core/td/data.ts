@@ -187,7 +187,10 @@ export interface Mods {
 /** Something a soldier leaves on the road every `every` seconds, for `dur` seconds, `r` across (like splash).
  * fire burns (dps), frost slows, a trap or mine goes off under the zombies that step on it (`uses` times), gas slows and
  * chokes, a shock field stuns, a bomb is one blast. `aimed`: at a spot the player picks; otherwise where it's shooting. */
-export type ZoneKind = 'fire' | 'frost' | 'trap' | 'mine' | 'gas' | 'shock' | 'bomb';
+export type ZoneKind = 'fire' | 'frost' | 'trap' | 'mine' | 'gas' | 'shock' | 'bomb' | 'shredder';
+/** Flying units: they fight from where they are in the air, not from where they were placed. They fly to a station
+ * (a road spot the player picks; `Placed.aim`) at `speed` map units a second; `orbit` > 0 circles it at that radius. */
+export const FLYERS: Partial<Record<ClassId, { orbit: number; speed: number }>> = { heli: { orbit: 0, speed: 320 }, plane: { orbit: 210, speed: 430 } };
 export interface ZoneDef { kind: ZoneKind; name: string; every: number; dur: number; r: number; dps?: number; dmg?: number; slow?: number; stun?: number; uses?: number; aimed?: boolean }
 /** How far from the soldier an aimed spot can be, as a multiple of its range (never less than MIN_AIM of the map). */
 export const AIM_REACH = 1.6, MIN_AIM = 0.45;
@@ -609,6 +612,106 @@ export const SOLDIERS: SoldierDef[] = [
         t('Supreme Command', 26000, 'Neighbours do +4 damage; an 80-hit shell every 5 s.', { aura: { dmg: 4 }, zone: { kind: 'bomb', name: 'Barrage', every: 5, dur: 0, r: 0.12, dmg: 80, aimed: true } }),
       ] },
     ] },
+  // Engineer: builds things on the road. Traps = spike traps; Shredder = a grinder that drags zombies in; Sentry = a fast gun of its own.
+  { cls: 'engineer', level: 3, cost: 500, dmg: 1, rate: 1.4, range: 0.32, targets: 1, crit: 0, desc: 'Fires a nail gun, and builds things on the road: traps, a shredder that drags zombies in, or a sentry gun.',
+    paths: [
+      { name: 'Traps', tiers: [
+        t('Caltrops', 250, 'Builds caltrops at a spot you pick: each patch cuts 3 zombies (3 hits).', { zone: { kind: 'trap', name: 'Caltrops', every: 8, dur: 40, r: 0.035, dmg: 3, stun: 0.3, uses: 3, aimed: true } }),
+        t('Spike Strip', 600, 'Each trap catches 5 zombies for 6 hits.', { zone: { kind: 'trap', name: 'Spike strip', every: 7, dur: 40, r: 0.035, dmg: 6, stun: 0.6, uses: 5, aimed: true } }),
+        t('Bear Traps', 1800, 'Traps hold what they catch: 8 zombies, 16 hits, a long stun.', { evo: 0, zone: { kind: 'trap', name: 'Bear trap', every: 6, dur: 40, r: 0.035, dmg: 16, stun: 1.6, uses: 8, aimed: true } }),
+        t('Trap Factory', 5200, 'A trap every 4 s: 12 zombies, 40 hits.', { evo: 0, zone: { kind: 'trap', name: 'Bear trap', every: 4, dur: 40, r: 0.04, dmg: 40, stun: 2, uses: 12, aimed: true } }),
+        t('Death Trap', 21000, 'A trap every 3 s: 20 zombies, 120 hits.', { evo: 0, zone: { kind: 'trap', name: 'Death trap', every: 3, dur: 40, r: 0.045, dmg: 120, stun: 2.5, uses: 20, aimed: true } }),
+      ] },
+      { name: 'Shredder', tiers: [
+        t('Rivet Gun', 200, '+1 damage and punches through armour.', { dmg: 1, ap: true }),
+        t('Compressor', 450, 'Fires 30% faster; shoves zombies back.', { rate: 1.3, knock: 0.008 }),
+        t('Shredder', 2200, 'Builds a shredder at a spot you pick: it drags zombies in and grinds them (6 a second).', { evo: 1, zone: { kind: 'shredder', name: 'Shredder', every: 9, dur: 5, r: 0.07, dps: 6, aimed: true } }),
+        t('Industrial Shredder', 6500, 'A bigger shredder that grinds 16 a second.', { evo: 1, zone: { kind: 'shredder', name: 'Shredder', every: 8, dur: 6, r: 0.09, dps: 16, aimed: true } }),
+        t('The Maw', 26000, 'It never stops: a huge shredder that grinds 50 a second.', { evo: 1, zone: { kind: 'shredder', name: 'The Maw', every: 7, dur: 7, r: 0.12, dps: 50, aimed: true } }),
+      ] },
+      { name: 'Sentry', tiers: [
+        t('Tool Belt', 180, 'Fires 25% faster.', { rate: 1.25 }),
+        t('Scrap Collector', 500, 'Sells scrap: $20 at the end of every wave.', { income: 20 }),
+        t('Sentry Gun', 1700, 'Sets up a sentry gun: ×2 fire rate, +1 pierce, sees stealth zombies.', { rate: 2, targets: 1, detect: true }),
+        t('Twin Sentry', 5000, '×1.8 fire rate, +2 damage.', { rate: 1.8, dmg: 2 }),
+        t('Sentry Nest', 19000, '+6 damage, ×1.5 fire rate; soldiers next to it fire 20% faster.', { dmg: 6, rate: 1.5, aura: { rate: 1.2 } }),
+      ] },
+    ] },
+  // Zoo Keeper: its attacks are animals. Birds = reach and many targets; Primates = heavy hits and stuns; Big Cats = crits and pounces.
+  { cls: 'zoo', level: 4, cost: 600, dmg: 2, rate: 0.9, range: 0.42, targets: 1, crit: 0, desc: 'Sends trained animals at the zombies: birds for reach, apes for muscle, big cats for the kill.',
+    paths: [
+      { name: 'Birds', tiers: [
+        t('Falcon', 250, 'A falcon: +8% range and it spots stealth zombies.', { range: 0.08, detect: true }),
+        t('Hawk Pair', 600, 'Two hawks: +2 targets, 20% faster.', { targets: 2, rate: 1.2 }),
+        t('Eagles', 2000, 'Eagles: +3 damage, +10% range.', { dmg: 3, range: 0.1, evo: 0 }),
+        t('Condor Flock', 6000, 'A flock: +6 targets, ×1.5 attack speed.', { targets: 6, rate: 1.5, evo: 0 }),
+        t('Thunderbird', 24000, '+12 damage; its strikes burst and stun 30%.', { dmg: 12, splash: 0.05, stun: 0.3, evo: 0 }),
+      ] },
+      { name: 'Primates', tiers: [
+        t('Monkey', 250, 'A monkey: attacks 30% faster.', { rate: 1.3 }),
+        t('Coconuts', 550, '+1 damage and a shove.', { dmg: 1, knock: 0.008 }),
+        t('Gorilla', 2200, 'A gorilla: +5 damage, stuns 20%, breaks armour.', { dmg: 5, stun: 0.2, ap: true, evo: 1 }),
+        t('Silverback', 6500, '+10 damage, a ground slam around the target, double damage to big zombies.', { dmg: 10, splash: 0.05, bossDmg: 2, evo: 1 }),
+        t('King of the Jungle', 27000, '+30 damage, stuns 40%, four times the damage to big zombies.', { dmg: 30, stun: 0.4, bossDmg: 4, evo: 1 }),
+      ] },
+      { name: 'Big Cats', tiers: [
+        t('Bobcat', 300, 'A bobcat: 15% crits.', { crit: 0.15 }),
+        t('Lynx', 650, '+2 damage.', { dmg: 2 }),
+        t('Tiger', 2400, 'A tiger: every 6 s it pounces for ×4.', { power: { every: 6, mult: 4 }, dmg: 2 }),
+        t('Lion Pride', 7000, '+5 damage, +4 targets; the roar gives soldiers next to it +1 damage.', { dmg: 5, targets: 4, aura: { dmg: 1 } }),
+        t('Sabretooth', 25000, '+20 damage, 30% more crits, kills 8% of what it hits outright; the pounce hits ×8.', { dmg: 20, crit: 0.3, execute: 0.08, power: { every: 5, mult: 8 } }),
+      ] },
+    ] },
+  // Helicopter: hovers over a spot you pick and fights from there. Gunship = firepower; Support = boosts and supplies; Pursuit = speed and reach.
+  { cls: 'heli', level: 5, cost: 1400, dmg: 1, rate: 3, range: 0.3, targets: 2, crit: 0, desc: 'Flies. Hovers over the spot on the road you send it to (Station) and covers the ground around it.',
+    paths: [
+      { name: 'Gunship', tiers: [
+        t('Door Gunner', 500, 'Fires 30% faster.', { rate: 1.3 }),
+        t('Rocket Pods', 1100, 'Small rockets: explosions around the target.', { splash: 0.04, blast: true }),
+        t('Attack Chopper', 3800, 'A gunship: +2 damage, ×1.5 fire rate.', { dmg: 2, rate: 1.5, evo: 0 }),
+        t('Tank Killer', 9500, '+5 damage, bigger blasts, double damage to big zombies.', { dmg: 5, splash: 0.03, bossDmg: 2, evo: 0 }),
+        t('Sky Reaper', 36000, '+14 damage, ×1.6 fire rate, triple damage to big ones.', { dmg: 14, rate: 1.6, bossDmg: 3, evo: 0 }),
+      ] },
+      { name: 'Support', tiers: [
+        t('Searchlight', 400, 'Sees stealth zombies.', { detect: true }),
+        t('Supply Drop', 900, 'Drops a crate worth $40 at the end of every wave.', { income: 40 }),
+        t('Command Chopper', 3000, 'A big twin-rotor: soldiers next to its pad fire 20% faster with +8% range.', { aura: { rate: 1.2, range: 0.08, detect: true }, evo: 1 }),
+        t('Air Lift', 8000, '$300 more a wave; soldiers next to its pad do +1 damage.', { income: 300, aura: { dmg: 1 }, evo: 1 }),
+        t('Sky Fortress', 28000, '$900 more a wave; they fire 40% faster and do +2 damage.', { income: 900, aura: { rate: 1.4, dmg: 2 }, evo: 1 }),
+      ] },
+      { name: 'Pursuit', tiers: [
+        t('Bigger Fuel Tank', 350, '+6% range.', { range: 0.06 }),
+        t('Twin Guns', 800, '+2 pierce.', { targets: 2 }),
+        t('Downdraft', 2600, 'The rotor wash shoves zombies back and slows them 20%.', { knock: 0.01, slow: 0.2 }),
+        t('Razor Rotors', 7000, '+3 damage, +4 pierce.', { dmg: 3, targets: 4 }),
+        t('Night Stalker', 26000, '+10 damage, 25% crits that hit ×4, kills 5% of what it hits outright.', { dmg: 10, crit: 0.25, critx: 2, execute: 0.05 }),
+      ] },
+    ] },
+  // Plane: circles the spot you pick, strafing what it passes. Fighter = guns; Bomber = bombs; Cargo = a flying gun platform that pays.
+  { cls: 'plane', level: 6, cost: 1200, dmg: 2, rate: 2, range: 0.24, targets: 2, crit: 0, desc: 'Flies. An old prop plane that circles the spot you send it to (Station), strafing whatever it passes over.',
+    paths: [
+      { name: 'Fighter', tiers: [
+        t('Twin Guns', 450, 'Fires 40% faster.', { rate: 1.4 }),
+        t('Tracer Rounds', 900, '+1 damage; sees stealth zombies.', { dmg: 1, detect: true }),
+        t('Jet Fighter', 3600, 'A jet: +3 damage, ×1.5 fire rate, and it flies much faster.', { dmg: 3, rate: 1.5, evo: 0 }),
+        t('Homing Missiles', 9000, '+4 damage, explosions, double damage to big zombies.', { dmg: 4, splash: 0.05, blast: true, bossDmg: 2, evo: 0 }),
+        t('Air Superiority', 34000, '+15 damage, ×1.5 fire rate, triple damage to big ones.', { dmg: 15, rate: 1.5, bossDmg: 3, evo: 0 }),
+      ] },
+      { name: 'Bomber', tiers: [
+        t('Bomb Bay', 500, 'Small bombs: explosions around the target.', { splash: 0.05, blast: true }),
+        t('Heavy Bombs', 1000, '+2 damage.', { dmg: 2 }),
+        t('Heavy Bomber', 3800, 'A four-engine bomber: every 5 s a 15-hit bomb falls on what it is shooting.', { evo: 1, zone: { kind: 'bomb', name: 'Bomb run', every: 5, dur: 0, r: 0.1, dmg: 15 } }),
+        t('Carpet Bombing', 9500, 'A 40-hit bomb every 4 s.', { evo: 1, zone: { kind: 'bomb', name: 'Carpet bombing', every: 4, dur: 0, r: 0.11, dmg: 40 } }),
+        t('Flying Fortress', 36000, 'A 120-hit bomb every 3 s; +6 damage.', { dmg: 6, evo: 1, zone: { kind: 'bomb', name: 'Fortress raid', every: 3, dur: 0, r: 0.13, dmg: 120 } }),
+      ] },
+      { name: 'Cargo', tiers: [
+        t('Wider Circuit', 350, '+6% range.', { range: 0.06 }),
+        t('Air Drop', 900, 'Drops a crate worth $50 at the end of every wave.', { income: 50 }),
+        t('Cargo Gunship', 3200, 'A fat cargo plane with guns out of the side: +2 damage, +4 pierce.', { dmg: 2, targets: 4 }),
+        t('Supply Line', 8000, '$320 more a wave; ×1.5 fire rate.', { income: 320, rate: 1.5 }),
+        t('Sky Battleship', 30000, '+10 damage, ×2 fire rate, +6 pierce.', { dmg: 10, rate: 2, targets: 6 }),
+      ] },
+    ] },
 ];
 export const soldierDef = (c: ClassId) => SOLDIERS.find((s) => s.cls === c)!;
 /** Roster groups. */
@@ -616,7 +719,8 @@ export const CATEGORIES: { id: string; name: string; color: string; cls: ClassId
   { id: 'infantry', name: 'Infantry', color: '#4fd27a', cls: ['pistol', 'bow', 'shotgun', 'rifle'] },
   { id: 'heavy', name: 'Heavy', color: '#ff8a3c', cls: ['sniper', 'grenade', 'mg', 'mortar'] },
   { id: 'tech', name: 'Tech', color: '#5ab4ff', cls: ['flamer', 'drone', 'rail', 'tesla'] },
-  { id: 'support', name: 'Support', color: '#ffd23f', cls: ['farmer', 'chemist', 'banker', 'comms'] },
+  { id: 'support', name: 'Support', color: '#ffd23f', cls: ['farmer', 'chemist', 'banker', 'comms', 'engineer', 'zoo'] },
+  { id: 'air', name: 'Air', color: '#8ad0ff', cls: ['heli', 'plane'] },
 ];
 /** Soldier XP to unlock tiers 3, 4 and 5 of a path (tiers 1–2 are always open), scaled up for pricier soldiers. */
 export const unlockXp = (c: ClassId, tier: number) => Math.round([0, 0, 400, 1500, 6000][tier] * Math.max(1, (soldierDef(c).cost / 300) ** 0.4) / 10) * 10;

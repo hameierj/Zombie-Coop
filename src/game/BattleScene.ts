@@ -16,11 +16,11 @@ import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
 import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist , TOWER_SLOT, towerOf, towerSlots , AURA_UNIT } from '../core/td/run.ts';
-import { ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, type ZoneDef } from '../core/td/data.ts';
+import { ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, type ZoneDef } from '../core/td/data.ts';
 import { heroDef, abilityName } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze } from './mazeart.ts';
-import { gearBody, gearGun } from './gear.ts';
+import { gearBody, gearGun, gearVehicle } from './gear.ts';
 import { waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
 /** Every zombie gets an id, so co-op guests can match the host's snapshots to the zombies they draw. */
@@ -104,6 +104,8 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
   face?: 1 | -1; idle?: number; flashK?: number;
   /** Signature moves: spin-up (0…1), seconds to the next fan of shots / called shot / thing left on the road, shots left in a fan. */
   spinUp?: number; burstT?: number; burstLeft?: number; powerT?: number; zoneT?: number;
+  /** Flying units: the aircraft's shadow on the ground. */
+  shade?: Phaser.GameObjects.Image;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
   wait?: number; run?: number; hop?: number }
 /** The light a coloured fire throws. */
@@ -113,9 +115,9 @@ interface ShotFx { hue?: string; beam?: boolean; col?: number; frost?: boolean; 
 /** Something a soldier left on the road (see ZoneDef). */
 interface Zone { id: number; by: number; def: ZoneDef; path: number; p: number; l: number; t: number; uses: number; seen: Set<Zombie>; pulse: number; age: number }
 /** How hard each gun kicks, and how big its muzzle flash is (tower defense). */
-const KICK: Partial<Record<ClassId, number>> = { pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4 };
+const KICK: Partial<Record<ClassId, number>> = { pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
 /** The new units borrow an older gun's sound. */
-const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow' };
+const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
 const FLASH_K: Partial<Record<ClassId, number>> = { shotgun: 1.6, sniper: 1.7, mg: 1.15, rail: 1.5 };
 interface FloatText { obj: Phaser.GameObjects.Text; t: number; vy: number; style?: string }
 interface Crate { img: Phaser.GameObjects.Image; t: number; color: number }
@@ -132,7 +134,7 @@ const hex = (css: string) => Number.parseInt(css.slice(1), 16);
 const RANGE_COLOR: Record<ClassId, number> = {
   pistol: 0xf2f2f2, bow: 0x7ddc5a, shotgun: 0xff9a3c, rifle: 0x4aa3ff, sniper: 0x7fe8ff, flamer: 0xff5a5a, grenade: 0xd8c46a,
   mg: 0xc0c8d0, drone: 0x4ad6c8, rail: 0x5a8cff, mortar: 0xb08850, tesla: 0x9a8aff,
-  chemist: 0x9aff5a, comms: 0x5ef0ff, banker: 0xffd23f, farmer: 0xe0bc50,
+  chemist: 0x9aff5a, comms: 0x5ef0ff, banker: 0xffd23f, farmer: 0xe0bc50, engineer: 0xffc020, zoo: 0xc8b078, heli: 0x8ad0ff, plane: 0x8ad0ff,
 };
 
 const ULT_Z_TINT: Partial<Record<string, number>> = Object.fromEntries(M.COLOURS.map((c) => [c, Phaser.Display.Color.HexStringToColor(M.strainById(c).color).color]));
@@ -605,7 +607,7 @@ export class BattleScene extends Phaser.Scene {
   inReach(u: Placed, st: Stats, z: Zombie) {
     if (this.mz && isSpot(u.slot)) {
       if (st.range >= 0.95) return z.p > 0.01;   // snipers: the whole map
-      const [sx, sy] = slotSpot(u.slot), [zx, zy] = roadPoint(this.mz.m, z.path ?? 0, z.p, z.l);
+      const [sx, sy] = this.unitXY(u), [zx, zy] = roadPoint(this.mz.m, z.path ?? 0, z.p, z.l);
       return Math.hypot(zx - sx, zy - sy) <= st.range * RANGE_UNITS;
     }
     if (u.slot >= TOWER_SLOT) { const g = run.gadgets.find((x) => x.id === towerOf(u.slot)); return !!g && z.p >= g.p - st.range * 0.6 && z.p <= g.p + st.range * 0.4; }
@@ -925,7 +927,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const st = run.stats(u);
-    if (st.range < 0.95) { const r = st.range * RANGE_UNITS * m.k; g.fillStyle(0xffd34d, 0.08).fillCircle(cx, cy, r); g.lineStyle(px, 0xffd34d, 0.6).strokeCircle(cx, cy, r); }
+    if (st.range < 0.95) { const r = st.range * RANGE_UNITS * m.k, [rx, ry] = this.mzScreen(...this.unitXY(u)); g.fillStyle(0xffd34d, 0.08).fillCircle(rx, ry, r); g.lineStyle(px, 0xffd34d, 0.6).strokeCircle(rx, ry, r); }
     if (run.ownStats(u).aura) g.lineStyle(px * 0.8, 0xb77bff, 0.7).strokeCircle(cx, cy, AURA_SLOTS * AURA_UNIT * m.k);
     g.lineStyle(px, 0xffd34d, 0.95).strokeEllipse(cx, cy + 12 * m.k, 34 * m.k, 12 * m.k);
   }
@@ -1122,7 +1124,8 @@ export class BattleScene extends Phaser.Scene {
   private tdShooters(dt: number) {
     const list = run.s?.soldiers ?? [];
     const want = new Set(list.map((u) => `td-${u.id}`));
-    for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.gun.destroy(); s.flash.destroy(); this.shooters.delete(key); }
+    for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.gun.destroy(); s.flash.destroy(); s.shade?.destroy(); this.shooters.delete(key); }
+    for (const id of this.flyers.keys()) if (!want.has(`td-${id}`)) this.flyers.delete(id);
     for (const [id, t] of this.heroTags) if (!want.has(`td-${id}`)) { t.destroy(); this.heroTags.delete(id); }
     const px = this.px, fit = this.tdFit(), sc = this.S * fit;
     this.crowd = fit;   // muzzle flashes and shadows follow the soldiers' size
@@ -1140,6 +1143,8 @@ export class BattleScene extends Phaser.Scene {
       if (u.hero === 'ghost' && (this.overwatch.get(u.id) ?? 0) > now) st = { ...st, rate: st.rate * 3, execute: 1 };
       if (st.spin) { if ((s.idle ?? 9) > 1) s.spinUp = Math.max(0, (s.spinUp ?? 0) - dt * 0.5); st = { ...st, rate: st.rate * (1 + st.spin * (s.spinUp ?? 0)) }; }
       let [fx, fy] = this.slotFeet(u.slot);
+      const fl = u.hero ? undefined : FLYERS[u.cls];
+      if (fl) { this.tdFly(u, st, s, fl, fx, fy, dt, sc); continue; }
       const bob = Math.floor(this.time.now / 450 + u.slot) % 2;
       if (s.hop !== undefined) { fy -= Math.sin((1 - s.hop / 0.24) * Math.PI) * 4 * px; s.hop -= dt; if (s.hop <= 0) s.hop = undefined; }
       // it faces whatever it last shot at; the recoil rocks it back on its heels and squashes it a touch
@@ -1166,6 +1171,47 @@ export class BattleScene extends Phaser.Scene {
       if (s.flashT > 0) { const [mx, my] = this.muzzle(s); s.flash.setPosition(mx, my).setDepth(fy + 2); }
       if (dt > 0 && this.phase === 'wave') { this.tdFire(u, st, s, dt); if (st.zone?.aimed) this.tdZoneAimed(u, st, s, dt); }
     }
+  }
+  // ---------- flying units: they fight from where they are in the air ----------
+  private flyers = new Map<number, { x: number; y: number; a: number; hd: number }>();
+  /** Where a unit fights from, in map units: its spot, or (flying units) where it is in the air right now. */
+  private unitXY(u: Placed): [number, number] {
+    const f = !u.hero && FLYERS[u.cls] ? this.flyers.get(u.id) : undefined;
+    return f ? [f.x, f.y] : slotSpot(u.slot);
+  }
+  /** A helicopter or plane: fly toward its station (planes circle it), draw the aircraft and its shadow, and fire. */
+  private tdFly(u: Placed, st: Stats, s: Shooter, fl: { orbit: number; speed: number }, padX: number, padY: number, dt: number, sc: number) {
+    const px = this.px, fit = this.crowd;
+    let gx = padX, gy = padY, hd = 0;
+    if (this.mz && isSpot(u.slot)) {
+      let f = this.flyers.get(u.id);
+      if (!f) { const [x0, y0] = slotSpot(u.slot); f = { x: x0, y: y0, a: Math.random() * 6.283, hd: 0 }; this.flyers.set(u.id, f); }
+      const at = this.tdAimSpot(u, st), [tx, ty] = roadPoint(this.mz.m, at.path, at.p, at.l), fast = u.cls === 'plane' && u.tiers[0] >= 3 ? 1.6 : 1;
+      let wx = tx, wy = ty;
+      if (fl.orbit) { f.a += ((fl.speed * fast) / fl.orbit) * dt; wx = tx + Math.cos(f.a) * fl.orbit; wy = ty + Math.sin(f.a) * fl.orbit * 0.8; }
+      const [ox, oy] = this.mzScreen(f.x, f.y);
+      const dx = wx - f.x, dy = wy - f.y, d = Math.hypot(dx, dy), step = fl.speed * fast * (fl.orbit ? 1.5 : 1) * dt;
+      if (d > 0.5) { const k = Math.min(1, step / d); f.x += dx * k; f.y += dy * k; }
+      [gx, gy] = this.mzScreen(f.x, f.y);
+      if (Math.hypot(gx - ox, gy - oy) > 0.2) f.hd = Math.atan2(gy - oy, gx - ox);
+      hd = f.hd;
+    }
+    const alt = 24 * px * fit, bob = Math.sin(this.time.now / 300 + u.id) * 1.5 * px, ay = gy - alt + bob;
+    const v = gearVehicle(u.cls, u.tiers, Math.floor(this.time.now / 50) % 2);
+    if (!this.textures.exists(v.key)) this.textures.addCanvas(v.key, v.canvas);
+    if (!s.shade) s.shade = this.add.image(0, 0, v.key).setTintFill(0x000000).setAlpha(0.26).setDepth(4);
+    s.shade.setTexture(v.key).setPosition(gx + 3 * px, gy).setScale(sc * 0.8, sc * 0.4);
+    s.idle = (s.idle ?? 9) + dt;
+    s.recoil = 0;
+    const plane = u.cls === 'plane', face = s.face ?? 1;
+    s.body.setTexture(v.key).setOrigin(0.5, 0.5).setPosition(gx, ay).setDepth(8640).setScale(sc * 0.95);
+    if (plane) { s.body.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); s.shade.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); }
+    else { s.body.setRotation(face * 0.1).setFlipY(false).setFlipX(face < 0); s.shade.setRotation(0).setFlipY(false).setFlipX(face < 0); }
+    s.gun.setVisible(false).setPosition(gx, ay + 2 * px * fit);
+    s.flash.setScale(sc * 0.9).setRotation(s.aim);
+    s.flashT -= dt; s.flash.setVisible(s.flashT > 0);
+    if (s.flashT > 0) s.flash.setPosition(gx + Math.cos(s.aim) * 12 * px * fit, ay + 2 * px * fit + Math.sin(s.aim) * 12 * px * fit).setDepth(8641);
+    if (dt > 0 && this.phase === 'wave') this.tdFire(u, st, s, dt);
   }
   private tdFire(u: Placed, st: Stats, s: Shooter, dt: number) {
     // drawn shots per soldier are capped; each then carries the damage of several real shots
@@ -1779,7 +1825,7 @@ export class BattleScene extends Phaser.Scene {
     if (TD) {
       // turn to face the target and bring the gun right round to it
       const face = tx < s.body.x - 2 * px ? -1 : tx > s.body.x + 2 * px ? 1 : s.face ?? 1;
-      if (face !== (s.face ?? 1)) { s.face = face; s.gun.x = s.body.x + face * (HERO_GRIP.x - HERO_W / 2) * px * this.crowd; }
+      if (face !== (s.face ?? 1)) { s.face = face; if (!s.shade) s.gun.x = s.body.x + face * (HERO_GRIP.x - HERO_W / 2) * px * this.crowd; }
       s.aim = Math.atan2(ty - s.gun.y, tx - s.gun.x);
       s.idle = 0;
       s.recoil = KICK[cls] ?? 1.5;
@@ -1789,7 +1835,7 @@ export class BattleScene extends Phaser.Scene {
       s.recoil = cls === 'sniper' || cls === 'shotgun' ? 3 : 1.5;
     }
     const [mx, my] = this.muzzle(s);
-    if (TD) this.shotExtras(s, cls, mx, my);
+    if (TD && !s.shade) this.shotExtras(s, cls, mx, my);
     sfx.shot(SHOT_SFX[cls] ?? cls);
     if (cls !== 'bow' && cls !== 'drone' && cls !== 'farmer' && cls !== 'chemist' && Math.random() < 0.35) this.light(mx, my, 22, 0xffc080, 0.5, 0.05);
     const fly = (key: string, x2: number, y2: number, ms: number, after?: () => void) => {
@@ -1799,6 +1845,20 @@ export class BattleScene extends Phaser.Scene {
     if (evo !== undefined) this.ultShot(s, cls, evo, hits, mx, my);
     switch (cls) {
       case 'pistol': s.flashT = 0.04; this.tracer(mx, my, tx, ty, 1, fx?.col ?? 0xffe2b0, 0.08); this.hitFx(tx, ty); break;
+      case 'engineer': s.flashT = 0.03; this.tracer(mx, my, tx, ty, 0.9, fx?.col ?? 0xe8e8f0, 0.07); this.hitFx(tx, ty); break;
+      case 'heli': { s.flashT = 0.05; const ex = tx + (Math.random() - 0.5) * 5 * px, ey = ty + (Math.random() - 0.5) * 5 * px; this.tracer(mx, my, ex, ey, 1.2, fx?.col ?? 0xffd070, 0.06); this.hitFx(ex, ey); break; }
+      case 'plane': { s.flashT = 0.05; for (const o of [-3, 3]) this.tracer(mx + o * px, my, tx + o * px, ty, 1.1, fx?.col ?? 0xfff0a0, 0.06); this.hitFx(tx, ty); break; }
+      case 'zoo': {   // an animal goes for each zombie: a bird swoops, an ape or a cat bounds in
+        const u = run.s?.soldiers.find((x) => this.shooters.get(`td-${x.id}`) === s), tr = u?.tiers ?? [0, 0, 0], top = Math.max(tr[0], tr[1], tr[2]);
+        const kind = top === 0 || tr[0] === top ? 'bird' : tr[1] === top ? 'ape' : 'cat', k = this.S * this.crowd * (0.9 + 0.2 * top) * (fx?.big ? 1.5 : 1);
+        for (const z of hits.slice(0, 4)) {
+          const [x, y] = this.zombieCenter(z), a = this.take(`pet-${kind}`).setPosition(s.body.x, s.body.y - 10 * px * this.crowd).setScale(x < s.body.x ? -k : k, k).setDepth(8630).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);
+          const y0 = a.y, arc = (kind === 'bird' ? 26 : 12) * px;
+          this.tweens.add({ targets: a, x, duration: kind === 'bird' ? 240 : 300, ease: 'Quad.easeIn', onUpdate: (tw) => { a.y = y0 + (y - y0) * tw.progress - Math.sin(tw.progress * Math.PI) * arc; },
+            onComplete: () => { this.hitFx(x, y, true); if (kind === 'ape') this.rings.push({ x, y: y + 8 * px, t: 0, life: 0.3, r: 18 * px }); this.tweens.add({ targets: a, alpha: 0, y: a.y - 8 * px, duration: 160, onComplete: () => { a.setScale(this.S); this.give(a); } }); } });
+        }
+        break;
+      }
       case 'comms': { this.tracer(mx, my, tx, ty, 1, fx?.col ?? 0x8af4ff, 0.09); this.rings.push({ x: tx, y: ty, t: 0, life: 0.3, r: 14 * px }); this.spark(tx, ty); break; }
       case 'banker': { fly('pellet', tx, ty, 140, () => { this.burst(tx, ty, 0xffd23f, 5); this.spark(tx, ty); }); break; }
       case 'farmer': {   // a jab: the fork lunges out (negative recoil) and a white sweep cuts across everything it reaches
@@ -1929,6 +1989,7 @@ export class BattleScene extends Phaser.Scene {
   /** Can soldier u aim at road spot r? Maze maps: within reach of where it stands. Rooftop: anywhere on the street. */
   tdAimOk(u: Placed, st: Stats, r: { path?: number; p: number; l: number }) {
     if (!(r.p > 0.01 && r.p < 0.99)) return false;
+    if (!u.hero && FLYERS[u.cls]) return true;   // aircraft can be stationed anywhere
     if (!this.mz || !isSpot(u.slot)) return true;
     const [sx, sy] = slotSpot(u.slot), [x, y] = roadPoint(this.mz.m, r.path ?? 0, r.p, r.l);
     return Math.hypot(x - sx, y - sy) <= this.aimReach(st);
@@ -1954,7 +2015,7 @@ export class BattleScene extends Phaser.Scene {
     if (def.kind === 'shock') {   // an arc straight to the spot
       this.tracer(mx, my, tx, ty, 2.4, 0x8a7aff, 0.16); this.tracer(mx, my, tx, ty, 1, 0xffffff, 0.16); land(); return;
     }
-    const key = def.kind === 'gas' || def.kind === 'bomb' ? 'shell' : def.kind === 'trap' ? 'arrow' : 'grenade';
+    const key = def.kind === 'gas' || def.kind === 'bomb' ? 'shell' : 'grenade';
     const img = this.take(key).setScale(this.S * (key === 'shell' ? 1.6 : 1.4) * this.crowd).setDepth(8650).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);
     const tint = def.kind === 'fire' ? 0xff8a3a : def.kind === 'frost' ? 0x9fe4ff : def.kind === 'gas' ? 0x9aff6a : 0xffffff; img.setTint(tint);
     // a bomb falls from the sky; everything else is lobbed in an arc
@@ -2046,6 +2107,20 @@ export class BattleScene extends Phaser.Scene {
           }
           break;
         }
+        case 'shredder': {   // a pit of spinning blades: it drags zombies toward it and grinds what's on top of it
+          const spin = now / 60 + zn.id;
+          g.fillStyle(0x15151a, 0.9 * fade).fillEllipse(x, y, R * 2, ry * 2);
+          g.lineStyle(1.4 * px, 0xff8a3c, 0.8 * fade).strokeEllipse(x, y, R * 2, ry * 2);
+          for (let i = 0; i < 6; i++) { const a = spin + (i / 6) * 6.283; g.fillStyle(i % 2 ? 0xc0c6ce : 0x8a9098, fade).fillTriangle(x, y, x + Math.cos(a) * R * 0.92, y + Math.sin(a) * ry * 0.92, x + Math.cos(a + 0.5) * R * 0.8, y + Math.sin(a + 0.5) * ry * 0.8); }
+          g.fillStyle(0x3a3e47, fade).fillCircle(x, y, Math.max(2 * px, R * 0.16));
+          if (R0() < dt * 14 * fade) this.part('spark', x + (R0() - 0.5) * R, y + (R0() - 0.5) * ry, { vx: (R0() - 0.5) * 160 * px, vy: (R0() - 0.5) * 90 * px, vz: 60 * px, life: 0.3 });
+          if (live) {
+            const pull = 0.035 * this.pU(zn.path) * dt;
+            for (const z of this.zoneIn(zn, 2.6)) { if (z.boss || z.big || (z.kind && ztype(z.kind).immune) || (z.path ?? 0) !== zn.path) continue; const d = zn.p - z.p; z.p += Math.sign(d) * Math.min(Math.abs(d), pull + (d < 0 ? z.speed * this.pK(zn.path) * dt : 0)); }
+            for (const z of inside) { this.tdHit(z, (d.dps ?? 1) * dt, null, false, zn.by, false, 'pct'); if (R0() < dt * 5) { const [zx, zy] = this.zombieCenter(z); this.bloodSpray(zx, zy + 8 * px, 3); } }
+          }
+          break;
+        }
         case 'trap': {
           const r = Math.max(4 * px, R * 0.7);
           g.fillStyle(0x2a2a2e, 0.85).fillEllipse(x, y, r * 2, r * 1.5);
@@ -2077,17 +2152,20 @@ export class BattleScene extends Phaser.Scene {
       if (zn.t > 0) keep.push(zn);
     }
     this.zones = keep;
+    // a landing pad where each aircraft was placed (its neighbours' boosts are measured from here)
+    for (const f of run.s?.soldiers ?? []) if (!f.hero && FLYERS[f.cls]) { const [hx, hy] = this.slotFeet(f.slot), r = 9 * px * this.crowd; g.fillStyle(0x2a2e36, 0.85).fillEllipse(hx, hy, r * 2, r * 1.4); g.lineStyle(px, 0xffd34d, 0.9).strokeEllipse(hx, hy, r * 2, r * 1.4); g.lineBetween(hx - r * 0.35, hy - r * 0.35, hx - r * 0.35, hy + r * 0.35).lineBetween(hx + r * 0.35, hy - r * 0.35, hx + r * 0.35, hy + r * 0.35).lineBetween(hx - r * 0.35, hy, hx + r * 0.35, hy); }
     // the selected soldier's aim: a crosshair on its spot, and (while picking) how far it can reach
     const u = this.tdSel >= 0 ? run.soldierAt(this.tdSel) : undefined;
     if (u && !u.hero) {
       const st = run.stats(u);
-      if (st.zone?.aimed) {
-        const at = this.tdAimSpot(u, st), [ax, ay] = this.toScreen(at.p, at.l, at.path), [fx, fy] = this.slotFeet(u.slot), R = this.zoneR({ def: st.zone, ...at });
+      const flies = !!FLYERS[u.cls];
+      if (st.zone?.aimed || flies) {
+        const at = this.tdAimSpot(u, st), [ax, ay] = this.toScreen(at.p, at.l, at.path), [fx, fy] = this.slotFeet(u.slot), R = st.zone?.aimed ? this.zoneR({ def: st.zone, ...at }) : 14 * px;
         const pick = this.tdAiming === u.id, col = pick ? 0xffd34d : 0xffffff;
         g.lineStyle(px, col, 0.5); for (let i = 0; i < 10; i += 2) g.lineBetween(fx + ((ax - fx) * i) / 10, fy - 10 * px + ((ay - fy + 10 * px) * i) / 10, fx + ((ax - fx) * (i + 1)) / 10, fy - 10 * px + ((ay - fy + 10 * px) * (i + 1)) / 10);
         g.lineStyle(1.4 * px, col, 0.9).strokeEllipse(ax, ay, R * 2, R * 1.44);
         g.lineBetween(ax - R * 0.5, ay, ax + R * 0.5, ay).lineBetween(ax, ay - R * 0.36, ax, ay + R * 0.36);
-        if (pick && this.mz && isSpot(u.slot)) { const reach = this.aimReach(st); if (Number.isFinite(reach)) { const [sx, sy] = this.mzScreen(...slotSpot(u.slot)), rr = reach * this.mz.k, pulse = 0.5 + 0.3 * Math.sin(now / 200); g.lineStyle(1.6 * px, 0xffd34d, pulse).strokeCircle(sx, sy, rr); g.fillStyle(0xffd34d, 0.05).fillCircle(sx, sy, rr); } }
+        if (pick && this.mz && isSpot(u.slot) && !flies) { const reach = this.aimReach(st); if (Number.isFinite(reach)) { const [sx, sy] = this.mzScreen(...slotSpot(u.slot)), rr = reach * this.mz.k, pulse = 0.5 + 0.3 * Math.sin(now / 200); g.lineStyle(1.6 * px, 0xffd34d, pulse).strokeCircle(sx, sy, rr); g.fillStyle(0xffd34d, 0.05).fillCircle(sx, sy, rr); } }
       }
     }
   }
@@ -2387,7 +2465,7 @@ export class BattleScene extends Phaser.Scene {
     // soft contact shadows under every zombie and soldier
     const sh = this.shadows; sh.clear(); sh.fillStyle(0x000000, 0.34);
     for (const z of this.zombies) { if (!z.alive || (z.fog && z.p < 0.5)) continue; const [x, y] = this.zScreen(z); const sc = (z.scale ?? (z.boss ? 2 : 1 + 0.12 * z.variety)) * this.zK(); sh.fillEllipse(x + px, y - px * 0.5, 13 * sc * px, 3.6 * sc * px, 10); }
-    for (const s of this.shooters.values()) sh.fillEllipse(s.body.x + px, s.body.y - px * 0.5, 12 * px * this.crowd, 3.4 * px * this.crowd, 10);
+    for (const s of this.shooters.values()) if (!s.shade) sh.fillEllipse(s.body.x + px, s.body.y - px * 0.5, 12 * px * this.crowd, 3.4 * px * this.crowd, 10);
     // ultimate-form zombies: a toxic glow in their colour at their feet
     for (const z of this.zombies) {
       if (!z.alive || !z.ult || (z.fog && z.p < 0.5)) continue;

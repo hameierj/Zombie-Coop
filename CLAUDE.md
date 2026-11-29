@@ -169,8 +169,13 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   Machinery tier 3 via `HeroLook.ride`), Chemist (splash flasks: Corrosion marks, Gel slows, Alchemy `bounty`), Banker
   (`income` on the soldier def and in `Mods`, `interest`; paid in `run.waveCleared`), Comms Specialist (auras; calls
   in shells). `bounty`: zombies it hits pay that much more per hit (`z.bounty` in `tdHit`).
-  - Still to build (owner's list): Engineer (road traps, a shredder that pulls zombies in), Zoo Keeper (summoned
-    animals), Helicopter and Plane (flying units with their own routes).
+  - Engineer (aimed road traps; a `shredder` zone that drags zombies in and grinds them; a sentry path) and Zoo
+    Keeper (its attacks are animals: `pet-bird` / `pet-ape` / `pet-cat` by its furthest path, in `shoot`).
+- **Flying units** (`FLYERS` in `data.ts`: Helicopter, Plane): they fight from where they are in the air, not from
+  where they were placed. The player stations them over any road spot (panel 🎯 Move, `Placed.aim`); the helicopter
+  hovers there, the plane circles it. Scene: `tdFly`, `flyers`, `unitXY` (used by `inReach`), a pad drawn at the
+  slot (auras are measured from the pad). Art: `vehicle()` in `art.ts` (airframe changes at tier 3 of a path:
+  gunship / twin-rotor; jet / bomber / cargo; a stripe per tier). Owner 2026-11-29: no picking up units.
 - **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
   are placed at `l` 0 and their lane is ignored when checking who's on them.
 - **Burrower** (`ZTYPES`, wave 13+): digs under for 1.5 s at a time (`z.under`: can't be hit, moves faster, drawn as

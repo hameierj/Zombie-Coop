@@ -511,7 +511,7 @@ export function tdZombieIcon(kind: string, look: string, lv = 1): string {
 // ---------- soldiers (side view, facing right, kneeling) ----------
 export const HERO_W = 20;
 export const HERO_H = 26;
-export const CLASS_ORDER: ClassId[] = ['pistol', 'bow', 'shotgun', 'rifle', 'sniper', 'flamer', 'grenade', 'mg', 'drone', 'mortar', 'tesla', 'rail', 'chemist', 'comms', 'banker', 'farmer'];
+export const CLASS_ORDER: ClassId[] = ['pistol', 'bow', 'shotgun', 'rifle', 'sniper', 'flamer', 'grenade', 'mg', 'drone', 'mortar', 'tesla', 'rail', 'chemist', 'comms', 'banker', 'farmer', 'engineer', 'zoo', 'heli', 'plane'];
 /** Each unit type has its own outfit, headgear, skin tone and props, so they read apart at a glance. */
 interface HeroLook {
   skin: string; top: string; sleeves: string | null;   // null sleeves = bare arms
@@ -562,6 +562,13 @@ const HERO_LOOKS: HeroLook[] = [
   { skin: '#f0c8a4', top: '#22242c', sleeves: '#22242c', pants: '#22242c', boots: '#15151a', hat: 'tophat', hatCol: '#1c1c22', hatCol2: '#e8c048', face: 'monocle', visorCol: '#e8c048', beard: '#9a9a9a', scarf: '#c8302a' },
   // Farmer: denim overalls over a red shirt, straw hat, sandy beard
   { skin: '#d8a070', top: '#3f74b8', sleeves: '#c8443a', pants: '#3f74b8', boots: '#5a3a22', hat: 'boonie', hatCol: '#e0bc50', face: 'none', beard: '#c8a060' },
+  // Engineer: orange hi-vis vest over grey overalls, yellow hard hat, tool pack
+  { skin: '#b88058', top: '#6a6e78', sleeves: '#6a6e78', pants: '#4a4e58', boots: '#3a2a20', hat: 'hardhat', hatCol: '#ffd23f', face: 'none', over: 'orange-vest', stripes: '#f4f4f4', pack: '#3a3e47', gloves: '#c8a050' },
+  // Zoo Keeper: khaki safari shirt and shorts, pith-style boonie, moustache
+  { skin: '#e0b088', top: '#c8b078', sleeves: '#c8b078', pants: '#8a7a4e', boots: '#5a3a22', hat: 'boonie', hatCol: '#d8c890', face: 'none', beard: '#7a4a2a', scarf: '#c8302a' },
+  // Helicopter pilot / Plane pilot (only seen where a soldier picture is needed: the units themselves are aircraft)
+  { skin: '#d8a880', top: '#4a5a3a', sleeves: '#4a5a3a', pants: '#4a5a3a', boots: '#2a2a2e', hat: 'helmet', hatCol: '#3a4a34', face: 'visor' },
+  { skin: '#e8b890', top: '#7a5230', sleeves: '#7a5230', pants: '#5a4a38', boots: '#3a2a20', hat: 'cap', hatCol: '#5a3a22', face: 'goggles', scarf: '#f2f2ee' },
 ];
 /** Where the gun's grip sits on the soldier canvas (art units). */
 export const HERO_GRIP = { x: 13, y: 13 };
@@ -830,6 +837,20 @@ function drawClassGun(cls: ClassId): HTMLCanvasElement {
         for (const y of [2.8, 5.4, 8]) { part(ctx, 17.4, y, 5.6, 1.2, 0.5, '#c0c6ce'); }
         break;
       }
+      case 'engineer':   // a nail gun: chunky yellow body, magazine of nails, air hose
+        part(ctx, 3, 6.6, 2.8, 4, 0.8, '#2a2a2e');
+        part(ctx, 2.4, 3, 9.6, 4, 1.2, '#ffc020');
+        part(ctx, 11.6, 4.2, 3.4, 1.8, 0.5, METAL);
+        part(ctx, 8.6, 6.6, 1.8, 4.4, 0.4, METAL_D);
+        ctx.fillStyle = '#15151a'; ctx.fillRect(3.4, 4, 4, 0.6);
+        ctx.strokeStyle = '#c8302a'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(3, 10.4); ctx.quadraticCurveTo(0.6, 11.6, 0.8, 8.4); ctx.stroke();
+        break;
+      case 'zoo':   // a falconer's perch: a staff with a crossbar and a leather glove, a whistle on a cord
+        part(ctx, 0.6, 5.5, 13, 1, 0.5, '#7a5230');
+        part(ctx, 12.4, 3, 1.2, 6, 0.4, '#5a3a22');
+        part(ctx, 2.2, 4.4, 3.6, 3.4, 1.2, '#8a5a2e');
+        ell(ctx, 14.6, 6, 1, 0.8); shade(ctx, '#d8dce4', 13.6, 5.2, 2, 1.6); edge(ctx, 0.25);
+        break;
       case 'tesla':
         part(ctx, 1, 5, 4.6, 3, 1, '#2c2a40');
         part(ctx, 5, 3.6, 8, 3.6, 1.2, '#4a4870');
@@ -1241,6 +1262,7 @@ export function buildArt(): ArtSet {
   });
   canvases['vial-dna'] = drawVial('#7ddc5a');
   canvases['arrow'] = sprite(9, 3, (c) => { c.strokeStyle = '#8a5a2e'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(0.5, 1.5); c.lineTo(7, 1.5); c.stroke(); c.beginPath(); c.moveTo(7, 0.4); c.lineTo(8.8, 1.5); c.lineTo(7, 2.6); c.closePath(); c.fillStyle = '#d6dbe2'; c.fill(); c.fillStyle = '#ff5a5a'; c.beginPath(); c.moveTo(0.2, 0.3); c.lineTo(2, 1.5); c.lineTo(0.2, 2.7); c.fill(); }, { outline: 0.25 });
+  for (const k of ['bird', 'ape', 'cat'] as const) canvases[`pet-${k}`] = drawPet(k);
   canvases['pellet'] = fx(2, 2, (c) => glow(c, 1, 1, 1, '#ffd88a', 1));
   canvases['grenade'] = sprite(6, 6, (c) => { ell(c, 3, 3, 2.2, 2.2); shade(c, '#56693a', 0.8, 0.8, 4.4, 4.4, 0.45, 0.35); ell(c, 2.4, 2.3, 0.6, 0.5); c.fillStyle = 'rgba(255,255,255,.6)'; c.fill(); }, { outline: 0.35 });
   canvases['boom'] = fx(15, 15, (c) => {
@@ -1418,6 +1440,18 @@ const OUTFITS: Record<ClassId, [Fit[], Fit[], Fit[]]> = {
     [{ scarf: '#c8302a' }, { knee: '#c8302a' }, { top: '#8a2a1a', sleeves: '#8a2a1a', camo: NO, hat: 'bandana', hatCol: '#c8302a' }, { tanks: '#c8302a', face: 'shades' }, { aura: '#ff6a1a', cape: '#c8302a', hat: 'mohawk', hatCol: '#ff7a1a' }],
     [{ pack: '#5a6a3a' }, { hat: 'hardhat', hatCol: '#7ddc5a' }, { top: '#5a7a3a', sleeves: '#5a7a3a', camo: NO, face: 'gasmask', hat: 'hood', hatCol: '#4a6a2e' }, { tanks: '#7ddc5a', gloves: '#7ddc5a' }, { aura: '#7ddc5a', coat: '#3a5a24', banner: '#7ddc5a' }],
   ],
+  engineer: [
+    [{ knee: '#8a8a90' }, { tanks: '#8a8a90' }, { top: '#3a3e47', sleeves: '#3a3e47', over: 'none', armor: '#5a5e68', hatCol: '#c0c6ce' }, { pads: '#c0c6ce', face: 'goggles' }, { aura: '#e8e8f0', coat: '#2a2e36', hat: 'horned', hatCol: '#5a5e68', horns: '#c0c6ce' }],
+    [{ scarf: '#ff8a3c' }, { face: 'goggles' }, { top: '#c8502a', sleeves: '#c8502a', over: 'none', hatCol: '#ff8a3c', face: 'gasmask' }, { armor: '#7a2a16', pads: '#ff8a3c' }, { aura: '#ff8a3c', cape: '#5a1e12', coil: '#ffb03a' }],
+    [{ emblem: '#5ab4ff' }, { banner: '#5ab4ff' }, { top: '#2a4a8a', sleeves: '#2a4a8a', over: 'none', vest: '#5ab4ff', face: 'nvg', visorCol: '#5ab4ff' }, { coil: '#5ab4ff', pads: '#5ab4ff' }, { aura: '#5ab4ff', coat: '#1e3460', hat: 'officer', hatCol: '#1e3460', hatCol2: '#5ab4ff' }],
+  ],
+  zoo: [
+    [{ gloves: '#7a5230' }, { quiver: '#8ad0ff' }, { top: '#5a8ab0', sleeves: '#5a8ab0', hat: 'cap', hatCol: '#3a6a90', face: 'goggles' }, { cape: '#3a6a90', pads: '#8ad0ff' }, { aura: '#8ad0ff', hat: 'horned', hatCol: '#3a6a90', horns: '#f2f2ee', coat: '#2a4a6a' }],
+    [{ knee: '#c8a050' }, { pack: '#7a5a2a' }, { top: '#5a4a2a', sleeves: null, hat: 'bandana', hatCol: '#c8a050', pants: '#3a3020' }, { armor: '#3a3020', pads: '#c8a050' }, { aura: '#c8a050', hat: 'crown', hatCol: '#e8c048', hair: '#3a2a1a', cape: '#5a4a2a' }],
+    [{ emblem: '#ff8a3c' }, { face: 'paint' }, { top: '#e8962a', sleeves: '#e8962a', plaid: '#2a1a10', hat: 'hood', hatCol: '#e8962a' }, { vest: '#2a1a10', mask: '#2a1a10' }, { aura: '#ff8a3c', cape: '#e8962a', face: 'skull', mask: NO }],
+  ],
+  heli: [[], [], []],
+  plane: [[], [], []],
   farmer: [
     [{ gloves: '#5a3a22' }, { scarf: '#c8302a' }, { hat: 'hood', hatCol: '#2a2a30', top: '#2a2a30', sleeves: '#2a2a30', pants: '#22222a' }, { cape: '#1c1c22', face: 'skull' }, { coat: '#15151a', aura: '#e8e8f0' }],
     [{ knee: '#8a8a90' }, { pads: '#ffb03a' }, { ride: 'tractor', hat: 'cap', hatCol: '#3a8a34' }, { vest: '#3a8a34', face: 'goggles' }, { aura: '#ffb03a', hat: 'hardhat', hatCol: '#ffd23f', armor: '#3a8a34' }],
@@ -1506,4 +1540,128 @@ export function armedGearIcon(cls: ClassId, evo: 0 | 1 | undefined, body: HTMLCa
   const url = c.toDataURL();
   iconCache.set(key, url);
   return url;
+}
+
+// ---------- flying units and the Zoo Keeper's animals ----------
+export const VEH_W = 36, VEH_H = 18;
+/** Which airframe a flying unit has: it changes at tier 3 of a path. Helicopter: 0 scout, 1 gunship, 2 twin-rotor.
+ * Plane: 0 prop fighter, 1 jet, 2 four-engine bomber, 3 cargo plane. */
+export function vehicleKind(cls: ClassId, tiers: readonly number[]): number {
+  if (cls === 'heli') return tiers[0] >= 3 ? 1 : tiers[1] >= 3 ? 2 : 0;
+  return tiers[0] >= 3 ? 1 : tiers[1] >= 3 ? 2 : tiers[2] >= 3 ? 3 : 0;
+}
+const vehicles = new Map<string, HTMLCanvasElement>();
+/** A helicopter or plane (side view, nose to the right), frame 0 or 1 (rotors / propellers turning). Every tier adds a
+ * stripe in its path's colour; tier 5 glows. */
+export function vehicle(cls: ClassId, tiers: readonly number[], acc: readonly string[], frame: number): { key: string; canvas: HTMLCanvasElement } {
+  const key = `veh-${cls}-${tiers.join('')}-${frame}`;
+  let c = vehicles.get(key);
+  if (c) return { key, canvas: c };
+  const kind = vehicleKind(cls, tiers), top = Math.max(tiers[0], tiers[1], tiers[2]), mp = tiers.indexOf(top), col = top > 0 ? acc[mp] : '#d8d8d8';
+  const stripes = (ctx: Ctx, x: number, y: number, h: number) => { for (let p = 0, n = 0; p < 3; p++) for (let k = 0; k < tiers[p]; k++, n++) { ctx.fillStyle = acc[p]; ctx.fillRect(x + n * 1.1, y, 0.7, h); } };
+  const blur = (ctx: Ctx, x: number, y: number, r: number) => { ell(ctx, x, y, frame ? r : r * 0.55, 0.5); ctx.fillStyle = 'rgba(220,230,240,.55)'; ctx.fill(); ctx.strokeStyle = rgba(INK, 0.5); ctx.lineWidth = 0.25; ctx.stroke(); };
+  const glass = (ctx: Ctx, x: number, y: number, w: number, h: number) => { rr(ctx, x, y, w, h, Math.min(w, h) * 0.45); const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#bff2ff'); g.addColorStop(1, '#2a6a8a'); ctx.fillStyle = g; ctx.fill(); edge(ctx, 0.3); };
+  const body = sprite(VEH_W, VEH_H, (ctx) => {
+    if (cls === 'heli') {
+      const B = kind === 1 ? '#3e4a34' : kind === 2 ? '#5a6648' : '#6a7a52';
+      if (kind === 2) {   // twin-rotor transport: a long box, a rotor at each end
+        rr(ctx, 5, 6.6, 25, 6.4, 2.6); shade(ctx, B, 5, 6.6, 25, 6.4); edge(ctx, 0.45);
+        rr(ctx, 4.4, 3.6, 4.6, 4, 1.2); shade(ctx, B, 4.4, 3.6, 4.6, 4); edge(ctx, 0.4); rr(ctx, 25.4, 4.4, 4, 3, 1); shade(ctx, B, 25.4, 4.4, 4, 3); edge(ctx, 0.4);
+        glass(ctx, 26, 7.4, 3.6, 2.6); for (const x of [10, 14, 18]) glass(ctx, x, 8, 2, 1.6);
+        stripes(ctx, 8, 11.2, 1.4); blur(ctx, 6.6, 3, 7.5); blur(ctx, 27.4, 3.8, 7.5);
+        for (const x of [9, 24]) { ell(ctx, x, 14, 1.3, 1.3); shade(ctx, '#22222a', x - 1.3, 12.7, 2.6, 2.6); edge(ctx, 0.3); }
+      } else {
+        // tail boom and tail rotor, then the cabin
+        ctx.beginPath(); ctx.moveTo(14, 7.4); ctx.lineTo(2.4, 6.4); ctx.lineTo(2.4, 8); ctx.lineTo(14, 10.6); ctx.closePath(); shade(ctx, B, 2.4, 6.4, 12, 4.2); edge(ctx, 0.4);
+        ctx.beginPath(); ctx.moveTo(2, 8.2); ctx.lineTo(0.8, 3.4); ctx.lineTo(3.4, 3.8); ctx.lineTo(4.2, 7); ctx.closePath(); shade(ctx, B, 0.8, 3.4, 3.4, 4.8); edge(ctx, 0.35);
+        ell(ctx, 1.8, 4.4, frame ? 0.5 : 2, 2); ctx.fillStyle = 'rgba(220,230,240,.5)'; ctx.fill();
+        if (kind === 1) {   // gunship: a long narrow nose, stepped canopy, stub wings with rocket pods, a chin gun
+          rr(ctx, 11, 6, 17, 5.6, 2.4); shade(ctx, B, 11, 6, 17, 5.6); edge(ctx, 0.45);
+          glass(ctx, 19, 5, 3.6, 2.6); glass(ctx, 23, 6, 3.6, 2.6);
+          rr(ctx, 14, 9.4, 7, 1.3, 0.5); shade(ctx, darken(B, 0.2), 14, 9.4, 7, 1.3); edge(ctx, 0.3);
+          for (const x of [14.4, 17.6]) { rr(ctx, x, 10.8, 3, 1.8, 0.8); shade(ctx, '#2a2e36', x, 10.8, 3, 1.8); edge(ctx, 0.3); ell(ctx, x + 3, 11.7, 0.4, 0.5); ctx.fillStyle = col; ctx.fill(); }
+          part(ctx, 26.4, 10.6, 5, 0.9, 0.4, METAL_D);
+          stripes(ctx, 12.4, 7, 1.6);
+        } else {
+          ell(ctx, 19, 8.8, 7.6, 4.4); shade(ctx, B, 11.4, 4.4, 15.2, 8.8); edge(ctx, 0.45);
+          glass(ctx, 19.6, 5.8, 6, 4.4);
+          stripes(ctx, 12.8, 8.4, 1.8);
+        }
+        rr(ctx, 17.6, 3.2, 1.4, 2.2, 0.4); shade(ctx, darken(B, 0.2), 17.6, 3.2, 1.4, 2.2); edge(ctx, 0.3);
+        blur(ctx, 18.3, 2.8, 14);
+        // skids
+        ctx.strokeStyle = '#22222a'; ctx.lineWidth = 0.55; ctx.beginPath(); ctx.moveTo(15, 12.6); ctx.lineTo(14.4, 14.6); ctx.moveTo(23, 12.6); ctx.lineTo(23.6, 14.6); ctx.moveTo(12, 14.8); ctx.lineTo(26, 14.8); ctx.stroke();
+      }
+    } else if (kind === 1) {   // jet: a dart with a swept wing, a bubble canopy and a hot tailpipe
+      ctx.beginPath(); ctx.moveTo(34, 9); ctx.quadraticCurveTo(26, 5.8, 12, 6.6); ctx.lineTo(4, 7.4); ctx.lineTo(4, 10.8); ctx.lineTo(12, 11.4); ctx.quadraticCurveTo(26, 11.6, 34, 9); ctx.closePath(); shade(ctx, '#8a94a4', 4, 5.8, 30, 5.8); edge(ctx, 0.45);
+      ctx.beginPath(); ctx.moveTo(7, 7.2); ctx.lineTo(3.6, 1.6); ctx.lineTo(7.4, 1.6); ctx.lineTo(12, 6.8); ctx.closePath(); shade(ctx, '#8a94a4', 3.6, 1.6, 8.4, 5.6); edge(ctx, 0.4);
+      ctx.beginPath(); ctx.moveTo(21, 9.6); ctx.lineTo(10, 14.8); ctx.lineTo(7.6, 14.6); ctx.lineTo(13, 9.8); ctx.closePath(); shade(ctx, '#6e7888', 7.6, 9.6, 13.4, 5.2); edge(ctx, 0.4);
+      glass(ctx, 21, 5.4, 6.4, 2.6);
+      stripes(ctx, 12, 8, 1.6);
+      glow(ctx, 3, 9.1, frame ? 3 : 2.2, '#ffb03a', 0.95); glow(ctx, 3.6, 9.1, 1.2, '#fff6c0', 1);
+      part(ctx, 12, 12.2, 4.4, 0.9, 0.4, '#e8e8e8');
+    } else if (kind >= 2) {   // bomber (2): a long tube, four engines on a straight wing. Cargo plane (3): fat belly, high wing, T-tail
+      const cargo = kind === 3, B = cargo ? '#6a7a52' : '#7a8068';
+      rr(ctx, 4, cargo ? 6.4 : 7, 28, cargo ? 6.8 : 5, cargo ? 3.2 : 2.5); shade(ctx, B, 4, 6.4, 28, 6.8); edge(ctx, 0.45);
+      if (cargo) { ctx.beginPath(); ctx.moveTo(4.6, 8); ctx.lineTo(1.4, 2.6); ctx.lineTo(5.4, 2.6); ctx.lineTo(9, 7); ctx.closePath(); shade(ctx, B, 1.4, 2.6, 7.6, 5.4); edge(ctx, 0.4); part(ctx, 0.4, 2, 6.4, 1.1, 0.5, B); }
+      else { ctx.beginPath(); ctx.moveTo(4.6, 8); ctx.lineTo(2, 2.4); ctx.lineTo(5.6, 2.8); ctx.lineTo(9.4, 7.4); ctx.closePath(); shade(ctx, B, 2, 2.4, 7.4, 5.6); edge(ctx, 0.4); }
+      glass(ctx, 27.4, cargo ? 7.2 : 7.4, 3.6, 2.2); if (!cargo) glass(ctx, 30.4, 9.6, 1.6, 1.6);
+      const wy = cargo ? 6 : 9.6;
+      rr(ctx, 12, wy, 12, 1.5, 0.7); shade(ctx, darken(B, 0.15), 12, wy, 12, 1.5); edge(ctx, 0.35);
+      for (const x of cargo ? [14, 20] : [13, 16.4, 19.8]) { rr(ctx, x, wy + 1, 3.4, 1.8, 0.8); shade(ctx, '#3a3e47', x, wy + 1, 3.4, 1.8); edge(ctx, 0.3); ell(ctx, x + 3.6, wy + 1.9, 0.5, frame ? 1.9 : 0.9); ctx.fillStyle = 'rgba(220,230,240,.6)'; ctx.fill(); }
+      if (cargo) for (const x of [12, 16, 20]) { part(ctx, x, 12.2, 2.6, 0.8, 0.3, METAL_D); }   // guns out of the side
+      stripes(ctx, 8, cargo ? 9 : 8.4, 1.6);
+    } else {   // an old prop fighter: round nose and spinner, bubble canopy, a low straight wing, a star on the side
+      ctx.beginPath(); ctx.moveTo(31, 9); ctx.quadraticCurveTo(29, 5.6, 20, 5.8); ctx.lineTo(5, 7.6); ctx.lineTo(5, 10); ctx.lineTo(20, 12.2); ctx.quadraticCurveTo(29, 12.4, 31, 9); ctx.closePath(); shade(ctx, '#5a7a4a', 5, 5.6, 26, 6.8); edge(ctx, 0.45);
+      ctx.beginPath(); ctx.moveTo(6, 7.8); ctx.lineTo(3, 2.4); ctx.lineTo(6.4, 2.8); ctx.lineTo(10, 7.2); ctx.closePath(); shade(ctx, '#5a7a4a', 3, 2.4, 7, 5.4); edge(ctx, 0.4);
+      rr(ctx, 13, 10, 11, 1.8, 0.9); shade(ctx, '#4a6a3c', 13, 10, 11, 1.8); edge(ctx, 0.4);
+      glass(ctx, 17, 4.2, 6, 3);
+      ell(ctx, 31.4, 9, 1.3, 1.5); shade(ctx, '#c8302a', 30.1, 7.5, 2.6, 3); edge(ctx, 0.3);
+      ell(ctx, 32.6, 9, 0.5, frame ? 5.4 : 2.6); ctx.fillStyle = 'rgba(220,230,240,.6)'; ctx.fill();
+      star(ctx, 11.6, 8.8, 1.5, 0.7, 5); ctx.fillStyle = '#f4f4f4'; ctx.fill();
+      stripes(ctx, 14, 7.4, 1.6);
+      for (const x of [17, 21]) { ell(ctx, x, 13.6, 0.9, 0.9); shade(ctx, '#22222a', x - 0.9, 12.7, 1.8, 1.8); edge(ctx, 0.25); }
+    }
+  }, { outline: 0.6 });
+  c = body;
+  if (top >= 5) { const [g2, g] = makeCanvas(body.width, body.height); g.save(); g.scale(RES, RES); glow(g, 18, 9, 16, col, 0.5); g.restore(); g.drawImage(body, 0, 0); c = g2; }
+  vehicles.set(key, c);
+  return { key, canvas: c };
+}
+/** A flying unit's picture for the DOM. */
+export function vehicleIcon(cls: ClassId, tiers: readonly number[], acc: readonly string[]): string {
+  const key = `vehi-${cls}-${tiers.join('')}`, hit = iconCache.get(key);
+  if (hit) return hit;
+  const src = vehicle(cls, tiers, acc, 1).canvas, [c, ctx] = makeCanvas(32 * 6, 21 * 6);
+  ctx.drawImage(src, -6, 6, src.width * (c.width + 12) / src.width, src.height * (c.width + 12) / src.width);
+  const url = c.toDataURL(); iconCache.set(key, url); return url;
+}
+/** The Zoo Keeper's animals (facing right): a bird of prey, an ape, a big cat. */
+function drawPet(kind: 'bird' | 'ape' | 'cat'): HTMLCanvasElement {
+  return sprite(14, 10, (ctx) => {
+    if (kind === 'bird') {
+      ctx.beginPath(); ctx.moveTo(6.4, 5.4); ctx.quadraticCurveTo(3.4, 0.2, 0.6, 1.6); ctx.quadraticCurveTo(3, 3.2, 4.6, 6.4); ctx.closePath(); shade(ctx, '#7a5230', 0.6, 0.2, 6, 6.2); edge(ctx, 0.3);
+      ell(ctx, 7.4, 6, 3.4, 1.9); shade(ctx, '#8a6238', 4, 4.1, 6.8, 3.8); edge(ctx, 0.35);
+      ctx.beginPath(); ctx.moveTo(8, 5); ctx.quadraticCurveTo(7.4, 0.4, 3.6, 0.6); ctx.quadraticCurveTo(6, 2.6, 6, 5.6); ctx.closePath(); shade(ctx, '#9a7244', 3.6, 0.4, 4.6, 5.2); edge(ctx, 0.3);
+      ell(ctx, 10.8, 4.8, 1.6, 1.5); shade(ctx, '#f2f2ee', 9.2, 3.3, 3.2, 3); edge(ctx, 0.3);
+      ctx.beginPath(); ctx.moveTo(12, 4.4); ctx.lineTo(13.6, 5.2); ctx.lineTo(12, 5.6); ctx.closePath(); ctx.fillStyle = '#e8a020'; ctx.fill();
+      ell(ctx, 11.2, 4.5, 0.3, 0.3); ctx.fillStyle = '#15151a'; ctx.fill();
+      ctx.fillStyle = '#f2f2ee'; ctx.fillRect(3.4, 5.8, 1.6, 1);
+    } else if (kind === 'ape') {
+      ell(ctx, 6, 5.4, 4.2, 3.4); shade(ctx, '#3a3438', 1.8, 2, 8.4, 6.8); edge(ctx, 0.4);
+      limb(ctx, 8, 5, 11, 8.6, 2.2, '#2e282c'); limb(ctx, 4, 6.6, 3, 9, 2, '#2e282c');
+      ell(ctx, 10.4, 3.2, 2.2, 2.1); shade(ctx, '#3a3438', 8.2, 1.1, 4.4, 4.2); edge(ctx, 0.35);
+      ell(ctx, 11.4, 3.8, 1.3, 1.1); shade(ctx, '#8a6a58', 10.1, 2.7, 2.6, 2.2); edge(ctx, 0.25);
+      ell(ctx, 10.8, 2.6, 0.3, 0.3); ctx.fillStyle = '#ff5a4a'; ctx.fill();
+      ell(ctx, 5, 3.2, 2.6, 1.2); ctx.fillStyle = 'rgba(200,200,210,.35)'; ctx.fill();
+    } else {
+      ell(ctx, 6.4, 5.6, 4.6, 2.2); shade(ctx, '#e8962a', 1.8, 3.4, 9.2, 4.4); edge(ctx, 0.4);
+      ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 0.5; for (const x of [4, 5.8, 7.6]) { ctx.beginPath(); ctx.moveTo(x, 3.8); ctx.lineTo(x + 0.6, 6); ctx.stroke(); }
+      limb(ctx, 9.6, 6.4, 12.4, 9, 1.4, '#e8962a'); limb(ctx, 3.4, 6.6, 1.6, 9, 1.4, '#c87a1e');
+      ctx.strokeStyle = '#e8962a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(2, 5); ctx.quadraticCurveTo(-0.4, 3, 1, 1); ctx.stroke(); ctx.strokeStyle = rgba(INK, 0.6); ctx.lineWidth = 0.25; ctx.stroke();
+      ell(ctx, 11.2, 3.8, 2, 1.8); shade(ctx, '#f0a43a', 9.2, 2, 4, 3.6); edge(ctx, 0.35);
+      for (const x of [9.8, 11.6]) { ctx.beginPath(); ctx.moveTo(x, 2.6); ctx.lineTo(x + 0.5, 1.2); ctx.lineTo(x + 1.1, 2.6); ctx.closePath(); ctx.fillStyle = '#e8962a'; ctx.fill(); }
+      ell(ctx, 12, 3.6, 0.3, 0.3); ctx.fillStyle = '#15151a'; ctx.fill(); ctx.fillStyle = '#f4f4f4'; ctx.fillRect(12.4, 4.6, 0.3, 0.8);
+    }
+  }, { outline: 0.45 });
 }
