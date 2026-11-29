@@ -8,7 +8,7 @@ import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type S
 import { myId, REJOIN_MS } from './net.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
-import { SELL_BACK } from './data.ts';
+import { SELL_BACK, AURA_SLOTS } from './data.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
 export const TD = true;
@@ -410,6 +410,27 @@ export class Run {
   /** Lives back (Father Mercy's Sanctuary), up to the starting lives. */
   heal(n: number) { const s = this.s; if (!s) return; s.lives = Math.min(s.maxLives ?? s.lives, s.lives + n); this.emit('lives', -n); this.emit('change'); }
   get heroMax() { return HERO_MAX; }
+  /** Everything boosting a soldier: each aura in reach (its source and what it gives; only the strongest of each kind
+   * counts), the front column's reach and Knowledge perks. For the panel and the rooftop markers. */
+  boostsOf(u: Placed) {
+    const auras: { src: Placed; rate: number; range: number; dmg: number; dist: number }[] = [];
+    for (const o of this.s?.soldiers ?? []) {
+      const a = this.ownStats(o).aura, dist = o.id === u.id ? 0 : slotDist(o.slot, u.slot);
+      if (a && dist <= AURA_SLOTS && (a.rate > 1 || a.range > 0 || a.dmg > 0)) auras.push({ src: o, rate: a.rate, range: a.range, dmg: a.dmg, dist });
+    }
+    const best = { rate: Math.max(1, ...auras.map((a) => a.rate)), range: Math.max(0, ...auras.map((a) => a.range)), dmg: Math.max(0, ...auras.map((a) => a.dmg)) };
+    const k = this.know, c = u.cls;
+    const know = !u.hero && !!(k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c]);
+    return { auras, best, front: u.slot % COLS === COLS - 1, know };
+  }
+  /** The upgrade (or hero) that gives a soldier its aura, for naming it. */
+  auraName(u: Placed) {
+    if (u.hero) return 'Command aura';
+    const d = soldierDef(u.cls);
+    let nm = 'Aura';
+    d.paths?.forEach((p, i) => { for (let t = 0; t < u.tiers[i]; t++) if (p.tiers[t].mods.aura) nm = p.tiers[t].name; });
+    return nm;
+  }
   /** A soldier's stats with its neighbours' auras and the front column's reach. */
   stats(u: Placed): Stats {
     let st = this.statsCache.get(u.id);

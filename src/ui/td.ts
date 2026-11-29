@@ -4,7 +4,7 @@
 // The main menu leads to solo play or co-op (host a room, join with a code, rejoin after a drop; see coop.ts).
 import type { ClassId } from '../core/model.ts';
 import { game } from '../core/state.ts';
-import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting } from '../core/td/run.ts';
+import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT_RANGE } from '../core/td/run.ts';
 import { CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl } from '../game/art.ts';
@@ -27,11 +27,31 @@ import { fpsMeter } from './ui.ts';
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
-type Scene = { tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number } };
+type Scene = { tdRallied(owner: string): number; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number } };
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const TARGET_NAME: Record<Targeting, string> = { first: 'First', last: 'Last', strong: 'Strong', close: 'Close', 'all-first': 'All · First', 'all-last': 'All · Last', 'all-strong': 'All · Strong', 'all-close': 'All · Close' };
 const TARGET_DESC: Record<Targeting, string> = { first: 'The one furthest along the road', last: 'The one furthest back', strong: 'The one with the most health', close: 'The one nearest this soldier',
   'all-first': 'Spreads its effect: the furthest along without it', 'all-last': 'Spreads its effect: the furthest back without it', 'all-strong': 'Spreads its effect: the healthiest without it', 'all-close': 'Spreads its effect: the nearest without it' };
+/** What's boosting a soldier, as chips: each aura (source, what it gives; the ones beaten by a stronger aura of the same
+ * kind are greyed), Rally, the front column and Knowledge. */
+function boostsHtml(u: Placed) {
+  const bz = run.boostsOf(u), out: string[] = [];
+  const who = (o: Placed) => (o.id === u.id ? `Own aura · ${run.auraName(o)}` : o.hero ? heroDef(o.hero).name : `${name(o.cls)} · ${run.auraName(o)}`);
+  for (const a of bz.auras) {
+    const parts: string[] = [];
+    if (a.rate > 1) parts.push(`<span class="${a.rate >= bz.best.rate ? '' : 'beat'}">+${Math.round((a.rate - 1) * 100)}% fire rate</span>`);
+    if (a.range > 0) parts.push(`<span class="${a.range >= bz.best.range ? '' : 'beat'}">+${Math.round(a.range * 100)} range</span>`);
+    if (a.dmg > 0) parts.push(`<span class="${a.dmg >= bz.best.dmg ? '' : 'beat'}">+${+a.dmg.toFixed(1)} damage</span>`);
+    out.push(`<i class="bz-aura">📣 ${esc(who(a.src))}: ${parts.join(', ')}</i>`);
+  }
+  const rally = !u.hero ? scene()?.tdRallied(u.owner) ?? 0 : 0;
+  if (rally > 0) out.push(`<i class="bz-rally">🎖️ Rally: +50% fire rate (${Math.ceil(rally)}s)</i>`);
+  if (bz.front) out.push(`<i>🧱 Front row: +${Math.round(FRONT_RANGE * 100)} range</i>`);
+  if (bz.know && !run.coop && run.knowOn) out.push(`<i>📘 Knowledge perks</i>`);
+  if (!out.length) return '';
+  const beaten = out.some((x) => x.includes('class="beat"'));
+  return `<div class="bz">${out.join('')}${beaten ? '<i class="bz-note">Crossed out: a stronger aura of the same kind wins (they don\'t stack)</i>' : ''}</div>`;
+}
 /** The targeting picker is open in the soldier panel. */
 let targetPick = false;
 
@@ -47,6 +67,8 @@ let dockSig = '';
 let abSig = '';
 /** A finger is down on the dock (or just lifted, waiting for its click): don't redraw it under the finger. */
 let pressing = false, pressUntil = 0;
+/** The dock's scrolling lists (their scroll position survives a redraw). */
+const SCROLLERS = '.td-shop, .td-paths, .hp-body, .tp-menu, .td-soon, .bz';
 let menuUp = false;
 /** Which menu is open (so co-op updates can redraw the lobby or the players list). */
 let menuKind = '';
@@ -86,6 +108,8 @@ export function initTD() {
   document.addEventListener('pointerdown', hold, { passive: true, capture: true });
   document.addEventListener('pointerup', release, { passive: true, capture: true });
   document.addEventListener('pointercancel', release, { passive: true, capture: true });
+  // a list that is still scrolling (a flick keeps going after the finger lifts) isn't redrawn until it settles
+  document.addEventListener('scroll', (e) => { if ((e.target as Element).closest?.('#tddock')) pressUntil = Math.max(pressUntil, performance.now() + 300); }, { passive: true, capture: true });
   game.on((evt, data) => { if (evt === 'td-slot') { gPending = null; gsel = -1; tapSlot(data as number); } else if (evt === 'td-road') tapRoad(data as { p: number; l: number }); });
   coop.init();
   friends.onChange(() => { hubSig = ''; if (menuUp && menuKind === 'friends') showFriends(); });
@@ -266,7 +290,13 @@ function tick() {
   const dock = $('#tddock');
   const info = sc?.tdInfo();
   const html = s ? dockHtml(info) : '';
-  if (html !== dockSig && !pressing && performance.now() >= pressUntil) { dockSig = html; dock.innerHTML = html; }
+  if (html !== dockSig && !pressing && performance.now() >= pressUntil) {
+    // keep each list where it was scrolled to: the redraw replaces the elements, which would jump them back to the top
+    const keep = [...dock.querySelectorAll<HTMLElement>(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]), dockTop = dock.scrollTop;
+    dockSig = html; dock.innerHTML = html;
+    dock.querySelectorAll<HTMLElement>(SCROLLERS).forEach((el, i) => { const k = keep[i]; if (k) { el.scrollLeft = k[0]; el.scrollTop = k[1]; } });
+    dock.scrollTop = dockTop;
+  }
   const ab = abilityBar(), bar = $('#tdabil');
   if (bar && ab !== abSig && !pressing && performance.now() >= pressUntil) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }
 }
@@ -370,7 +400,7 @@ function heroPanel(u: Placed, inTab = false) {
       : `<button class="hp-ab ${wait ? 'cd' : 'ready'}" data-td="ability" data-arg="${u.id}:${k}" ${wait || !mine ? 'disabled' : ''} style="--cd:${wait ? Math.round((wait / a.cd) * 100) : 0}%">${ic}<span>${wait ? `${Math.ceil(wait)}s` : 'Ready'}</span></button>`;
     return `<div class="hp-row">${btn}<div><b>${esc(nm)}</b><span>${esc(a.desc)}</span></div></div>`;
   }).join('');
-  return head + `<div class="hp-body">${path}${abil}<p class="hp-pass">⭐ ${esc(d.passive)}${lv >= HERO_MAX ? '' : ` <em>Level 20: ${esc(d.lv20)}</em>`}</p></div>`;
+  return head + `<div class="hp-body">${boostsHtml(u)}${path}${abil}<p class="hp-pass">⭐ ${esc(d.passive)}${lv >= HERO_MAX ? '' : ` <em>Level 20: ${esc(d.lv20)}</em>`}</p></div>`;
 }
 /** The quick ability buttons over the battlefield (your hero only). */
 function abilityBar() {
@@ -461,7 +491,7 @@ function soldierPanel(u: Placed) {
     const now = tier ? p.tiers[tier - 1].name : 'Not started';
     return `<div class="td-path ${rule.ok || tier ? '' : 'shut'}"><div class="td-pinfo"><span class="td-pname">${esc(p.name)} <em>${esc(now)}</em></span><span class="td-pips">${pips}</span>${tier < 5 ? fxChips(nt.mods).replace('<span class="fx-chips">', `<span class="fx-chips">${dpsDelta(u, i)}`) : ''}<span class="td-pdesc">${esc(nt.desc)}</span></div>${btn}</div>`;
   }).join('');
-  return head + (targetPick ? targetPicker(u) : `<div class="td-paths">${rows}</div>`);
+  return head + (targetPick ? targetPicker(u) : `${boostsHtml(u)}<div class="td-paths">${rows}</div>`);
 }
 
 // ---------- menus ----------
