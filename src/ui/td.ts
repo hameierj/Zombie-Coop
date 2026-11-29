@@ -15,6 +15,7 @@ import { titleUp } from './title.ts';
 import * as sfx from '../audio/sfx.ts';
 import { log } from '../core/log.ts';
 import { coop, myName, setMyName } from './coop.ts';
+import { friends } from '../core/td/friends.ts';
 import { winKey, xpForLevel } from '../core/td/run.ts';
 import { KNOWLEDGE, CAMP, UNIT_CHAINS, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
@@ -80,6 +81,8 @@ export function initTD() {
   document.addEventListener('pointercancel', release, { passive: true, capture: true });
   game.on((evt, data) => { if (evt === 'td-slot') { gPending = null; gsel = -1; tapSlot(data as number); } else if (evt === 'td-road') tapRoad(data as { p: number; l: number }); });
   coop.init();
+  friends.onChange(() => { hubSig = ''; if (menuUp && menuKind === 'friends') showFriends(); });
+  window.setTimeout(() => { void friends.sync(myName(), run.level); }, 1500);
   coop.onChange(() => {
     if (!coop.inRoom && !run.s) { if (menuKind === 'lobby' || menuKind === 'players') closeMenu(); renderHub(); return; }   // left, kicked or turned away: back to the hub (with the reason)
     if (menuUp && menuKind === 'lobby') showLobby(); else if (menuUp && menuKind === 'players') showPlayers(); else if (menuUp && menuKind === 'main') showMain();
@@ -187,6 +190,16 @@ function onClick(e: Event) {
     case 'vote': { const [kind, target] = arg.split(':'); coop.vote(kind as 'kick' | 'split', target); sfx.click(); break; }
     case 'song': sfx.setSoundtrack(arg as sfx.SoundtrackId); if (!sfx.soundPrefs().music) sfx.setMusic(true); sfx.click(); if (menuReopen) menuReopen(); break;
     case 'settings': showSettings(); break;
+    case 'friends': friendMsg = ''; showFriends(); void friends.sync(myName(), run.level, true); break;
+    case 'f-add': { const v = ($('#f-code') as HTMLInputElement | null)?.value ?? ''; friendMsg = 'Sending…'; showFriends(); void friends.add(v).then((m) => { friendMsg = m; showFriends(); }); break; }
+    case 'f-accept': void friends.answer(arg, true); sfx.buy(); break;
+    case 'f-decline': void friends.answer(arg, false); sfx.click(); break;
+    case 'f-remove': if (confirm('Remove this friend?')) void friends.remove(arg); break;
+    case 'f-cancel': void friends.remove(arg); sfx.click(); break;
+    case 'f-invite': if (coop.room) { friends.invite(arg, coop.room.code); friendMsg = 'Invite sent.'; sfx.click(); showFriends(); } break;
+    case 'f-copy': try { void navigator.clipboard.writeText(friends.code); friendMsg = 'Code copied.'; } catch { friendMsg = friends.code; } showFriends(); break;
+    case 'f-dismiss': friends.dismiss(arg); break;
+    case 'f-join': { const [code, from] = arg.split(':'); friends.dismiss(from); menuKind = 'busy'; openMenu(`<h2>Joining ${esc(code)}…</h2>`); coop.join(code).then(() => { if (coop.inRoom && !run.s) showLobby(); }).catch((e: Error) => { coop.notice = e.message; showMain(); }); break; }
     case 'set-back': if (run.s) closeMenu(); else { closeMenu(); renderHub(); } break;
     case 'juke-open': jukeFrom = menuKind === 'settings' ? 'settings' : menuKind === 'run' ? 'run' : 'main'; showJukebox(); break;
     case 'juke-back': if (jukeFrom === 'settings') showSettings(); else if (jukeFrom === 'run' && run.s) showRunMenu(); else { closeMenu(); renderHub(); } break;
@@ -226,6 +239,7 @@ function onClick(e: Event) {
 // ---------- HUD and dock, refreshed in place ----------
 function tick() {
   // between games the hub shows (with the lobby on top while in a co-op room); a run that just ended keeps its end card up
+  if (!titleUp()) friends.presence(myName(), coop.inRoom && !run.s ? coop.room?.code : undefined);
   if (!titleUp() && !run.s) { renderHub(); if (!menuUp && coop.inRoom) showLobby(); } else hideHub();
   const sc = scene();
   if (gsel >= 0 && !run.gadgets.some((g) => g.id === gsel)) gsel = -1;
@@ -439,9 +453,9 @@ function renderHub() {
         <b class="hub-name">${esc(nm)}</b></button>
       <div class="hub-cur"><span title="Bounty">💰 <b>${run.bounty.toLocaleString('en-US')}</b></span><span title="Medals">🏅 <b>${run.wins.length}</b></span><span title="Best wave">🌊 <b>${best}</b></span></div>
     </div>
-    ${coop.notice ? `<p class="hub-notice">${esc(coop.notice)}</p>` : ''}
     <div class="hub-side l">${rb('settings', '⚙️', 'Settings', 'sm')}${rb('records', '🏅', 'Records', 'sm')}${rb('jukebox', '🎵', 'Jukebox', 'sm')}${rb('help', '❓', 'How to play', 'sm')}</div>
-    <div class="hub-side r">${rejoin ? rb('rejoin', '↩️', `Rejoin ${rejoin}`, 'sm glow', rejoin) : ''}${rb('join-open', '🔑', 'Join code', 'sm')}${rb('maps', '🗺️', 'Maps', 'sm')}${rb('gadgets', '🧰', 'Gadgets', 'sm')}</div>
+    ${coop.notice || friends.invites.length ? `<div class="hub-notes">${coop.notice ? `<p class="hub-notice">${esc(coop.notice)}</p>` : ''}${friends.invites.slice(-2).map((i) => `<p class="hub-notice hub-invite">📨 <b>${esc(i.name)}</b> invited you to room <b>${esc(i.code)}</b> <button class="btn sm" data-td="f-join" data-arg="${esc(i.code)}:${esc(i.from)}">Join</button><button class="td-x sm" data-td="f-dismiss" data-arg="${esc(i.from)}" aria-label="Dismiss">✕</button></p>`).join('')}</div>` : ''}
+    <div class="hub-side r">${rb('friends', `🤝${friends.requests.length ? `<i class="hub-badge">${friends.requests.length}</i>` : friends.onlineFriends.length ? `<i class="hub-badge on">${friends.onlineFriends.length}</i>` : ''}`, 'Friends', `sm ${friends.requests.length ? 'glow' : ''}`)}${rejoin ? rb('rejoin', '↩️', `Rejoin ${rejoin}`, 'sm glow', rejoin) : ''}${rb('join-open', '🔑', 'Join code', 'sm')}${rb('maps', '🗺️', 'Maps', 'sm')}${rb('gadgets', '🧰', 'Gadgets', 'sm')}</div>
     <div class="hub-stage"><h1 class="hub-logo">ZOMBIE <span>CO-OP</span></h1>
       <div class="hub-squad">${stage.map((c, i) => `<img class="px" src="${unitPic(c)}" alt="" style="--d:${i * 0.23}s">`).join('')}</div><div class="hub-roof"></div></div>
     <div class="hub-bottom">
@@ -538,6 +552,34 @@ function showJukebox() {
     <div class="jk-cols"><section><h4>Songs</h4><div class="jk-songs">${songs}</div></section>
     <section><h4>Playlist <small>${pl.ids.length ? `${pl.ids.length} song${pl.ids.length === 1 ? '' : 's'}${pl.shuffle ? ' · shuffled' : ''}` : ''}</small></h4><div class="jk-list">${list}</div>
       <div class="jk-plbtns"><button class="btn ghost sm" data-td="pl-all">Add all</button>${pl.ids.length ? '<button class="btn ghost sm" data-td="pl-clear">Clear</button>' : ''}</div></section></div>`);
+}
+/** Friends: your code, adding by code, requests, and the friend list (online, in a lobby: Join; you in a lobby: Invite). */
+let friendMsg = '';
+function showFriends() {
+  menuKind = 'friends'; menuReopen = showFriends;
+  const head = `<div class="td-pickhead"><button class="td-back" data-td="main" aria-label="Back">↩</button><h2>Friends</h2></div>`;
+  if (friends.state === 'setup') { openMenu(`${head}<p class="sub">Friends needs a one-time database setup: run <b>supabase/coop_friends.sql</b> in the Supabase SQL editor. After that, friend codes, requests, online status and invites all work.</p>`); return; }
+  if (friends.state === 'offline' && !friends.code) { openMenu(`${head}<p class="sub">Can't reach the friends server right now. Check your connection and try again.</p>`); return; }
+  if (!friends.code) { openMenu(`${head}<p class="sub">Loading…</p>`); return; }
+  const lobby = coop.inRoom && !run.s ? coop.room?.code : undefined;
+  const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  const row = (f: (typeof friends.list)[number]) => {
+    const on = friends.online.get(f.id);
+    const acts = f.status === 'pending' ? (f.incoming ? `<button class="btn sm" data-td="f-accept" data-arg="${esc(f.id)}">Accept</button><button class="btn ghost sm" data-td="f-decline" data-arg="${esc(f.id)}">Decline</button>` : `<button class="btn ghost sm" data-td="f-cancel" data-arg="${esc(f.id)}">Cancel</button>`)
+      : `${on?.room && on.room !== lobby ? `<button class="btn sm" data-td="f-join" data-arg="${esc(on.room)}:${esc(f.id)}">Join ${esc(on.room)}</button>` : ''}${lobby && on ? `<button class="btn sm" data-td="f-invite" data-arg="${esc(f.id)}">Invite</button>` : ''}<button class="td-x sm" data-td="f-remove" data-arg="${esc(f.id)}" aria-label="Remove">✕</button>`;
+    const sub = f.status === 'pending' ? (f.incoming ? 'Wants to be friends' : 'Request sent') : on ? (on.room ? `🟢 In lobby ${esc(on.room)}` : '🟢 Online') : `Last seen ${ago(f.lastSeen)}`;
+    return `<div class="fr-row ${on ? 'on' : ''}"><span class="fr-av">${esc((f.name[0] ?? '?').toUpperCase())}<i></i></span><div><b>${esc(f.name)} <em>Lv ${f.level}</em></b><span>${sub}</span></div><div class="fr-acts">${acts}</div></div>`;
+  };
+  const list = [...friends.friends].sort((a, b) => Number(friends.online.has(b.id)) - Number(friends.online.has(a.id)) || b.lastSeen - a.lastSeen);
+  openMenu(`${head}
+    <div class="fr-me"><div><small>Your friend code</small><b>${esc(friends.code)}</b></div><button class="btn sm" data-td="f-copy">Copy</button></div>
+    <div class="fr-add"><input id="f-code" maxlength="6" placeholder="Friend's code" autocomplete="off" autocapitalize="characters"><button class="btn" data-td="f-add">Add</button></div>
+    ${friendMsg ? `<p class="sub small fr-msg">${esc(friendMsg)}</p>` : ''}
+    ${friends.requests.length ? `<h4 class="fr-h">Requests</h4>${friends.requests.map(row).join('')}` : ''}
+    <h4 class="fr-h">Friends <small>${friends.onlineFriends.length} online</small></h4>
+    ${list.length ? list.map(row).join('') : '<p class="sub small">No friends yet. Share your code, or add theirs.</p>'}
+    ${friends.sent.length ? `<h4 class="fr-h">Sent</h4>${friends.sent.map(row).join('')}` : ''}
+    ${lobby ? '' : '<p class="sub small">Host or join a co-op lobby to invite friends.</p>'}`);
 }
 /** Settings: sound (volume sliders and the jukebox), display, your name, help and erasing progress. */
 function showSettings() {

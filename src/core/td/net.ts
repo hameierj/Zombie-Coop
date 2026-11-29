@@ -14,7 +14,7 @@ export const MAX_PLAYERS = 4;
 export const REJOIN_MS = 5 * 60 * 1000;
 
 let client: ReturnType<typeof createClient> | null = null;
-const supa = () => (client ??= createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 30 } } }));
+export const supa = () => (client ??= createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 30 } } }));
 
 /** This device's player id (kept, so a rejoin is recognised as the same player). */
 export function myId() {
