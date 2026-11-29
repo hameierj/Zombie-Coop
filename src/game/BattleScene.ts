@@ -16,11 +16,11 @@ import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
 import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist , TOWER_SLOT, towerOf, towerSlots , AURA_UNIT } from '../core/td/run.ts';
-import { ZTYPES, ztype , gadgetDef , AURA_SLOTS , JUNK_HP } from '../core/td/data.ts';
+import { ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP } from '../core/td/data.ts';
 import { heroDef, abilityName } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze } from './mazeart.ts';
-import { spawnStats, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
+import { waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
 /** Every zombie gets an id, so co-op guests can match the host's snapshots to the zombies they draw. */
 let zidSeq = 0;
@@ -91,6 +91,10 @@ interface Zombie {
   hpMax?: number; slowT?: number; litT?: number; doomT?: number; pitT?: number;
   /** Maze maps with several roads: which road this zombie walks. */
   path?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
+  /** Zombie type id (data.ts ZTYPES); greens keep their level as health (hpMax levels, `hp` the share left). */
+  kind?: string; camo?: boolean; regrow?: boolean; regrowT?: number; big?: boolean; mult?: number;
+  /** Hits left over from the killing blow, passed to the first zombie it breaks into. */
+  over?: number; gLv?: number;
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
@@ -449,10 +453,11 @@ export class BattleScene extends Phaser.Scene {
     game.comboBreak(z.strain);
     sfx.grind();
     const dmg = Math.max(1, Math.round(z.leak ?? W.LEAK_DMG[0]));
-    this.floatText(TD ? `-${z.lives ?? 1} ♥` : `-${dmg} BASE`, x - 4 * this.px, y - 24 * this.px, true);
+    const lost = TD ? this.tdLeft(z) : 0;
+    this.floatText(TD ? `-${lost} ♥` : `-${dmg} BASE`, x - 4 * this.px, y - 24 * this.px, true);
     this.shake(z.boss ? 400 : 90, z.boss ? 0.012 : 0.003);
     if (z.boss) { this.cameras.main.flash(300, 255, 0, 0); sfx.boom(); }
-    if (TD) { if (!run.mirror && run.loseLives(z.lives ?? 1, !!z.boss)) this.tdLost(); }
+    if (TD) { if (!run.mirror && run.loseLives(lost, !!z.boss)) this.tdLost(); }
     else if (game.baseHit(dmg) && this.phase === 'wave') this.gameOver();
   }
   /** The base fell: the run is over. */
@@ -542,12 +547,17 @@ export class BattleScene extends Phaser.Scene {
       game.emit('td-slot', slot);
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      // a soldier on the map under the finger: select it (even with a card picked, which lets go of the card)
+      let hit = -1;
+      if (this.mz) {
+        const [x, y] = this.mzMap(p.x, p.y);
+        let hd = 40;
+        for (const u of run.s?.soldiers ?? []) if (isSpot(u.slot)) { const [ux, uy] = slotSpot(u.slot), d = Math.hypot(ux - x, uy - (y + 8)); if (d < hd) { hd = d; hit = u.slot; } }
+      } else { const s = this.slotAt(p.x, p.y); if (s >= 0 && run.soldierAt(s)) hit = s; }
+      if (hit >= 0 && run.soldierAt(hit)) { this.tdGhostClear(); game.emit('td-slot', hit); return; }
       if (this.tdPend && run.s) { this.ghostDown = true; this.tdGhostAt(p.x, p.y, p.wasTouch); return; }   // drop where it's let go
       if (this.mz) {
         const [x, y] = this.mzMap(p.x, p.y);
-        let hit = -1, hd = 40;
-        for (const u of run.s?.soldiers ?? []) if (isSpot(u.slot)) { const [ux, uy] = slotSpot(u.slot), d = Math.hypot(ux - x, uy - (y + 8)); if (d < hd) { hd = d; hit = u.slot; } }
-        if (hit >= 0) { game.emit('td-slot', hit); return; }
         const n = nearest(this.mz.m, x, y);
         if (n.d <= ROAD_HW + 6) { game.emit('td-road', { p: n.p, l: n.l, path: n.path }); return; }
         game.emit('td-slot', x < 0 || y < 0 || x > MW || y > MH ? -1 : spotSlot(x, y));
@@ -595,10 +605,10 @@ export class BattleScene extends Phaser.Scene {
     for (const d of this.depreciate) {
       const u = run.soldier(d.id); if (!u) continue;
       const ust = run.stats(u);
-      for (const z of this.zombies) if (z.alive && z.hpMax && this.inReach(u, ust, z)) { z.armoured = false; this.tdHit(z, z.hpMax * (z.boss ? 0.015 : 0.08) * dt, null, false, u.id); }
+      for (const z of this.zombies) if (z.alive && z.hpMax && this.inReach(u, ust, z)) { z.armoured = false; this.tdHit(z, Math.max(z.boss ? 0 : 0.6, z.hpMax * (z.boss ? 0.015 : 0.08)) * dt, null, false, u.id, false, 'pct'); }
     }
     // Damnation: zombies in the pit burn for a share of their health
-    for (const z of this.zombies) if (z.alive && z.hpMax && (z.pitT ?? 0) > 0) { z.pitT = (z.pitT ?? 0) - dt; this.tdHit(z, z.hpMax * (z.boss ? 0.02 : 0.1) * dt, null, false); }
+    for (const z of this.zombies) if (z.alive && z.hpMax && (z.pitT ?? 0) > 0) { z.pitT = (z.pitT ?? 0) - dt; this.tdHit(z, Math.max(z.boss ? 0 : 1.5, z.hpMax * (z.boss ? 0.02 : 0.1)) * dt, null, false, undefined, false, 'pct'); }
   }
   private tdAbility(u: Placed, k: 0 | 1) {
     const lv = run.heroLevel(u), now = run.s?.clock ?? 0, px = this.px, name = abilityName(u.hero!, k, lv, u.path);
@@ -614,19 +624,19 @@ export class BattleScene extends Phaser.Scene {
         let lane = 0, most = -1, road = 0;
         if (this.mz) { const cnt = this.mz.m.roads.map((_, i) => alive.filter((z) => (z.path ?? 0) === i).length); road = cnt.indexOf(Math.max(...cnt)); }
         for (const l of [-0.8, -0.4, 0, 0.4, 0.8]) { const c = alive.filter((z) => (z.path ?? 0) === road && Math.abs(z.l - l) < 0.3).length; if (c > most) { most = c; lane = l; } }
-        const dmg = (60 + 25 * lv) * (lv >= 20 ? 2 : 1);
+        const dmg = (8 + 3 * lv) * (lv >= 20 ? 2 : 1);
         for (let i = 0; i < 9; i++) this.time.delayedCall(i * 90, () => { const [x, y] = this.toScreen(0.08 + i * 0.11, lane, road); this.explode(x, y, 1.2); if (i % 3 === 0) this.shake(120, 0.006); });
         sfx.boom();
-        for (const z of alive) if ((z.path ?? 0) === road && Math.abs(z.l - lane) < 0.35) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, u.id, true);
+        for (const z of alive) if ((z.path ?? 0) === road && Math.abs(z.l - lane) < 0.35) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, u.id, true, 'blast');
         break;
       }
       case 'chad:0': {
-        for (const z of alive) if (this.inReach(u, st, z)) { z.stun = Math.max(z.stun ?? 0, z.boss ? 0.5 : 2); const [x, y] = this.zScreen(z); this.burst(x, y - 8 * px, 0xf4f0e0, 4); }
+        for (const z of alive) if (this.inReach(u, st, z) && !(z.kind && ztype(z.kind).immune)) { z.stun = Math.max(z.stun ?? 0, z.boss ? 0.5 : 2); const [x, y] = this.zScreen(z); this.burst(x, y - 8 * px, 0xf4f0e0, 4); }
         break;
       }
       case 'chad:1': this.depreciate.push({ id: u.id, until: now + 6 }); if (lv >= 20) this.takeover = now + 10; break;
       case 'ghost:0': {
-        const t = alive.sort((a, b) => Number(!!b.boss) - Number(!!a.boss) || b.hp * (b.hpMax ?? 1) - a.hp * (a.hpMax ?? 1))[0];
+        const t = alive.sort((a, b) => Number(!!b.boss) - Number(!!a.boss) || this.tdLeft(b) - this.tdLeft(a))[0];
         if (t) { t.doomT = 10; const [x, y] = this.zScreen(t); this.light(x, y - 10 * px, 40, 0xff3030, 0.9, 0.5); }
         break;
       }
@@ -636,16 +646,20 @@ export class BattleScene extends Phaser.Scene {
           const front = alive.sort((a, b) => b.p - a.p)[0];
           if (front) for (const z of alive) if ((z.path ?? 0) === (front.path ?? 0) && Math.abs(z.p - front.p) < 0.09 * this.pU(front.path)) { z.pitT = 4; const [x, y] = this.zScreen(z); this.burst(x, y, 0xff4020, 5); }
         } else {
-          const weak = alive.filter((z) => !z.boss).sort((a, b) => a.hp * (a.hpMax ?? 1) - b.hp * (b.hpMax ?? 1)).slice(0, 4 + Math.floor(lv / 4));
-          for (const z of weak) { const [x, y] = this.zScreen(z); this.light(x, y - 10 * px, 30, 0xfff6c0, 1, 0.5); this.tdHit(z, (z.hpMax ?? 1) * 10, null, false, u.id); }
+          // lifted off the road whole: nothing left to break into; it pays for every level it had
+          const weak = alive.filter((z) => !z.boss && !z.big).sort((a, b) => this.tdLeft(a) - this.tdLeft(b)).slice(0, 4 + Math.floor(lv / 4));
+          for (const z of weak) {
+            const [x, y] = this.zScreen(z); this.light(x, y - 10 * px, 30, 0xfff6c0, 1, 0.5);
+            this.tdPay(this.tdLeft(z)); z.kind = undefined; z.by = u.id; this.damage(z, z.hp + 1, '', false);
+          }
         }
         break;
       case 'mercy:1':
         if (u.path === 'hell') {
-          const bd = (10 + lv * 3) * (lv >= 20 ? 2 : 1);
-          for (const z of alive) { z.burn = Math.max(z.burn, 5); if (bd >= (z.burnDps ?? 0)) { z.burnDps = bd; z.burnBy = u.id; } }
+          const bd = (1 + lv * 0.4) * (lv >= 20 ? 2 : 1);
+          for (const z of alive) { if (z.kind && ztype(z.kind).immune) continue; z.burn = Math.max(z.burn, 5); if (bd >= (z.burnDps ?? 0)) { z.burnDps = bd; z.burnBy = u.id; } }
         } else {
-          for (const z of alive) if (z.bossKind !== 'titan') { z.slow = Math.max(z.slow, 0.5); z.slowT = Math.max(z.slowT ?? 0, 5); }
+          for (const z of alive) if (z.bossKind !== 'titan' && !(z.kind && ztype(z.kind).immune)) { z.slow = Math.max(z.slow, 0.5); z.slowT = Math.max(z.slowT ?? 0, 5); }
           run.heal(lv >= 20 ? 13 : 3);
         }
         break;
@@ -725,21 +739,21 @@ export class BattleScene extends Phaser.Scene {
       if (gd.kind === 'wire') {
         const seen = this.wireHit.get(gd.id) ?? new Set<Zombie>(); this.wireHit.set(gd.id, seen);
         for (const z of inside) {
-          if (z.bossKind !== 'titan') { z.slow = Math.max(z.slow, z.boss ? 0.2 : 0.4); z.slowT = Math.max(z.slowT ?? 0, 0.25); }
-          this.tdHit(z, (2 + n * 0.5) * dt, null, false);
+          if (z.bossKind !== 'titan' && !this.noSlow(z)) { z.slow = Math.max(z.slow, z.boss ? 0.2 : 0.4); z.slowT = Math.max(z.slowT ?? 0, 0.25); }
+          this.tdHit(z, (0.6 + n * 0.03) * dt, null, false);
           if (!seen.has(z)) { seen.add(z); gd.uses = (gd.uses ?? 1) - (z.boss ? 5 : 1); }
         }
         if ((gd.uses ?? 0) <= 0) { this.burst(cx, cy, 0x9aa0a8, 10); run.removeGadget(gd.id); }
       } else if (gd.kind === 'mine' && inside.length) {
-        const dmg = 40 + n * n * 0.9 + n * 10;
+        const dmg = 4 + n + n * n * 0.04;
         this.explode(cx, cy, 1.1); this.shake(160, 0.006); sfx.boom();
-        for (const z of this.zombies) if (z.alive && (z.path ?? 0) === gp && Math.abs(z.p - gd.p) < 0.07 * pu && Math.abs(z.l - gd.l) < 0.3) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, undefined, true);
+        for (const z of this.zombies) if (z.alive && (z.path ?? 0) === gp && Math.abs(z.p - gd.p) < 0.07 * pu && Math.abs(z.l - gd.l) < 0.3) this.tdHit(z, z.boss ? dmg * 0.5 : dmg, null, false, undefined, true, 'blast');
         for (const o of gs) if (o.kind === 'oil' && !o.fire && (o.path ?? 0) === gp && Math.abs(o.p - gd.p) < 0.12 * pu) o.fire = 6;   // the blast lights nearby oil
         run.removeGadget(gd.id);
       } else if (gd.kind === 'oil') {
         for (const z of inside) {
-          if (z.bossKind !== 'titan') { z.slow = Math.max(z.slow, 0.3); z.slowT = Math.max(z.slowT ?? 0, 0.25); }
-          if ((gd.fire ?? 0) > 0) { z.burn = Math.max(z.burn, 1.5); const bd = 3 + n * 0.8; if (bd >= (z.burnDps ?? 0)) z.burnDps = bd; }
+          if (z.bossKind !== 'titan' && !this.noSlow(z)) { z.slow = Math.max(z.slow, 0.3); z.slowT = Math.max(z.slowT ?? 0, 0.25); }
+          if ((gd.fire ?? 0) > 0 && !(z.kind && ztype(z.kind).immune)) { z.burn = Math.max(z.burn, 1.5); const bd = 0.6 + n * 0.06; if (bd >= (z.burnDps ?? 0)) z.burnDps = bd; }
         }
         if (!gd.fire && inside.some((z) => z.burn > 0)) { gd.fire = 6; run.emit('change'); }
       } else if (gd.kind === 'light') for (const z of inside) z.litT = 0.2;
@@ -747,7 +761,7 @@ export class BattleScene extends Phaser.Scene {
         // zombies coming up to the pile steer round it; Brutes and bosses barge through and wear it down
         for (const z of this.zombies) {
           if (!z.alive || (z.path ?? 0) !== gp || z.p >= 1 || z.p < gd.p - 0.1 * pu || z.p > gd.p + rp || Math.abs(z.l - gd.l) > d.rl + 0.05) continue;
-          if (z.boss || z.strain === 'brute') { if (z.p >= gd.p - rp) gd.uses = (gd.uses ?? JUNK_HP) - dt * (z.boss ? 12 : 4); continue; }
+          if (z.boss || z.big) { if (z.p >= gd.p - rp) gd.uses = (gd.uses ?? JUNK_HP) - dt * (z.boss ? 12 : 4); continue; }
           let dir = z.l >= gd.l ? 1 : -1;
           if (Math.abs(gd.l + dir * (d.rl + 0.1)) > 1) dir = -dir;   // no room on that side
           z.l = Math.max(-1, Math.min(1, z.l + dir * dt * 1.8));
@@ -872,8 +886,37 @@ export class BattleScene extends Phaser.Scene {
   }
   /** Set health, cash and lives on a zombie made by makeZombie. */
   private tdStats(z: Zombie, hp: number, cash: number, lives: number) {
-    z.hpMax = hp; z.lnHp = Math.log(hp); z.hp = 1; z.cash = cash; z.lives = lives; z.wave = true; z.horde = true; z.pay = 0;
+    z.hpMax = hp; z.lnHp = Math.log(Math.max(1, hp)); z.hp = 1; z.cash = cash; z.lives = lives; z.wave = true; z.horde = true; z.pay = 0;
   }
+  /** A zombie of type `kind` (greens at level `lvl`) on road `path` at p / lane l. `mult` scales big zombies' health. */
+  private tdSpawn(kind: string, lvl: number, at: { p: number; l: number; path: number }, camo: boolean, regrow: boolean, mult: number) {
+    const zt = ztype(kind), green = kind === 'green';
+    const z = this.makeZombie(zt.look, 1, 0, false, false, zt.armour ? 'armored' : null, 0);
+    const hp = green ? Math.max(1, Math.min(5, lvl)) : zt.big || kind === 'bloater' ? Math.max(1, Math.round(zt.hp * mult)) : zt.hp;
+    this.tdStats(z, hp, 0, 1);
+    z.kind = kind; z.camo = camo; z.regrow = regrow; z.big = !!zt.big; z.mult = mult; z.armoured = !!zt.armour; z.announced = true;
+    z.path = at.path; z.p = at.p; z.l = at.l;
+    z.scale = zt.scale; z.tint = zt.tint;
+    z.speed = ((green ? GREEN_SPEED[hp] : zt.speed) * (0.94 + Math.random() * 0.12)) / C.walkSec;
+    if (green) { z.gLv = hp; z.tint = GREEN_TINT[hp]; }
+    this.zombies.push(z);
+    return z;
+  }
+  /** A green's level now (its health in levels, rounded up). */
+  private gLevel(z: Zombie) { return Math.max(0, Math.min(5, Math.ceil(z.hp * (z.hpMax ?? 1) - 1e-6))); }
+  /** Hits a zombie would cost if it got through now: what's left of it plus everything it breaks into. */
+  private tdLeft(z: Zombie) {
+    // a boss costs most of your lives, fewer the more it was worn down
+    if (z.boss) return Math.ceil((run.s?.maxLives ?? run.diff.lives) * 0.8 * (0.3 + 0.7 * Math.max(0, Math.min(1, z.hp))));
+    const own = Math.ceil(Math.max(0, z.hp) * (z.hpMax ?? 1) - 1e-6), zt = ztype(z.kind ?? 'green');
+    const kids = (zt.children ?? []).reduce((a, c) => a + c.n * rbe(c.k, c.lvl ?? 1, z.mult ?? 1), 0);
+    const n = Math.max(1, own + kids);
+    return z.big ? Math.min(n, Math.ceil((run.s?.maxLives ?? run.diff.lives) * 0.8)) : n;
+  }
+  /** Can a soldier with these stats pick this zombie as a target? Stealth zombies need detection (or a floodlight). */
+  private canSee(st: Stats | null, z: Zombie) { return !z.camo || !!st?.detect || (z.litT ?? 0) > 0; }
+  /** White, Grey and Purple zombies can't be slowed. */
+  private noSlow(z: Zombie) { const zt = z.kind ? ztype(z.kind) : null; return !!(zt?.immune || zt?.frostProof); }
   /** Send in the next wave (Start button). */
   tdStartWave() {
     if (!run.active || this.phase !== 'break') return;
@@ -903,24 +946,20 @@ export class BattleScene extends Phaser.Scene {
     if (this.phase !== 'wave' || !run.s) return;
     run.s.clock = (run.s.clock ?? 0) + dt;   // hero cooldowns run on wave time
     this.tdHeroTick(dt);
+    this.tdRegrow(dt);
     const w = this.tdw, def = w.def!;
     w.t += dt;
     while (w.i < def.spawns.length && def.spawns[w.i].at <= w.t) {
-      const sp = def.spawns[w.i++], zt = ztype(sp.type), st = spawnStats(sp, def.hpMult);
-      const z = this.makeZombie(zt.look, 1, 0, false, false, sp.armour ? 'armored' : null, sp.variety ?? 0);
-      if (this.mz) z.path = (w.i - 1) % this.mz.m.roads.length;
-      this.tdStats(z, st.hp, st.cash, st.lives);
-      z.armoured = !!sp.armour; z.announced = true;
-      z.speed = (zt.speed * (0.92 + Math.random() * 0.16)) / C.walkSec;
-      if (zt.scale) z.scale = zt.scale * (1 + 0.12 * (sp.variety ?? 0));
-      this.zombies.push(z);
+      const sp = def.spawns[w.i++];
+      const path = this.mz ? (w.i - 1) % this.mz.m.roads.length : 0;
+      this.tdSpawn(sp.type, sp.lvl ?? 1, { p: -0.02 - Math.random() * 0.04, l: Math.random() * 2 - 1, path }, !!sp.camo, !!sp.regrow, def.hpMult);
     }
     if (!w.bossOut && w.i >= def.spawns.length && w.t >= def.duration + 1) {
       w.bossOut = true;
       const h = M.hordeDef(def.boss!.kind), bd = M.BOSSES[h.boss], look = bd.look;
       const boss = this.makeZombie(look, 1, 0, true, true);
       if (this.mz) boss.path = Math.floor(Math.random() * this.mz.m.roads.length);
-      this.tdStats(boss, def.boss!.hp, Math.round(def.boss!.hp / 40), Math.ceil(run.diff.lives * 0.8));
+      this.tdStats(boss, def.boss!.hp, Math.round(def.boss!.hp / 4), Math.ceil(run.diff.lives * 0.8));
       boss.bossKind = h.boss; boss.look = bd.look; boss.scale = bd.scale; boss.tint = bd.tint; boss.speed *= bd.speed;
       if (h.boss === 'juggernaut') boss.armour = 0.6 / bd.hp;
       if (h.boss === 'leaper') { boss.hopT = 1.2; boss.air = 0; }
@@ -939,17 +978,59 @@ export class BattleScene extends Phaser.Scene {
       if (this.newGround) this.changeGround();
     }
   }
-  /** Damage `dmg` to a zombie: armour cuts non-piercing hits to a third; marks add to everything. */
-  private tdHit(z: Zombie, dmg: number, st: Stats | null, crit: boolean, by?: number, label = false) {
+  /** Hit a zombie for `dmg` levels. The kind of hit matters: armour stops plain hits (not armour-piercing ones, explosions
+   * or burns), Black and Grey shrug off explosions, Purple doesn't burn; 'pct' (abilities) gets through everything.
+   * Every level knocked off pays $1. */
+  private tdHit(z: Zombie, dmg: number, st: Stats | null, crit: boolean, by?: number, label = false, type: 'hit' | 'blast' | 'fire' | 'pct' = 'hit') {
     if (!z.alive || !z.hpMax || run.mirror) return;   // guests: health comes from the host
-    const eff = dmg * (z.armoured && !st?.ap ? 1 / 3 : 1) * (1 + (z.mark ?? 0)) * ((z.litT ?? 0) > 0 ? 1.2 : 1) * ((z.doomT ?? 0) > 0 ? 3 : 1) * (z.boss && st ? st.bossDmg : 1);
+    const zt = z.kind ? ztype(z.kind) : null;
+    if (type === 'hit' && z.armoured && !st?.ap) { this.clank(z, label); return; }
+    if (type === 'blast' && zt?.blastProof) { this.clank(z, label); return; }
+    if (type === 'fire' && zt?.immune) return;
+    const eff = dmg * (1 + (z.mark ?? 0)) * ((z.litT ?? 0) > 0 ? 1.2 : 1) * ((z.doomT ?? 0) > 0 ? 3 : 1) * ((z.boss || z.big) && st ? st.bossDmg : 1);
+    if (eff <= 0) return;
     if (by !== undefined) z.by = by;
-    this.damage(z, eff / z.hpMax, label ? (eff >= 100 ? fmtInt(eff) : eff >= 10 ? eff.toFixed(0) : eff.toFixed(1).replace(/\.0$/, '')) : '', crit);
+    const max = z.hpMax, before = Math.ceil(z.hp * max - 1e-6);
+    z.over = Math.max(0, eff - z.hp * max);
+    if (z.regrow) z.regrowT = 0;   // regrowing waits until it hasn't been hit for a while
+    this.damage(z, eff / max, label ? (eff >= 100 ? fmtInt(eff) : eff >= 10 ? eff.toFixed(0) : eff.toFixed(1).replace(/\.0$/, '')) : '', crit);
+    if (!z.boss) { const after = z.alive ? Math.ceil(z.hp * max - 1e-6) : 0; if (before > after) this.tdPay(before - after); }
+    if (z.alive && z.kind === 'green') this.tdGreenLook(z);
+  }
+  /** Cash for levels knocked off (Hostile Takeover doubles it). */
+  private tdPay(n: number) { run.gain(n * (this.takeover > (run.s?.clock ?? 0) ? 2 : 1)); }
+  /** A hit that does nothing (armour, blast-proof): a small grey "clank" now and then. */
+  private clank(z: Zombie, label: boolean) {
+    if (!label || this.textCd > 0 || fxLevel >= 3) return;
+    this.textCd = FX_TEXT_GAP[fxLevel];
+    const [x, y] = this.zombieCenter(z);
+    this.floatText(z.armoured ? 'CLANK' : 'NO EFFECT', x, y - 14 * this.px, false);
+  }
+  /** A green that lost (or regrew) levels changes colour and speed. */
+  private tdGreenLook(z: Zombie) {
+    const lv = this.gLevel(z);
+    if (lv === z.gLv || lv <= 0) return;
+    z.gLv = lv; z.tint = GREEN_TINT[lv];
+    z.speed = (GREEN_SPEED[lv] * (0.94 + Math.random() * 0.12)) / C.walkSec;
+  }
+  /** Regrowing greens get a level back every 2.5 s they go unhit, up to level 5... no further than they started. */
+  private tdRegrow(dt: number) {
+    for (const z of this.zombies) {
+      if (!z.alive || !z.regrow || z.kind !== 'green' || !z.hpMax || z.p < 0 || z.p >= 1) continue;
+      z.regrowT = (z.regrowT ?? 0) + dt;
+      if (z.regrowT < 2.5) continue;
+      z.regrowT = 0;
+      const lv = this.gLevel(z);
+      if (lv >= 5) continue;
+      z.hpMax = 5; z.hp = Math.min(1, (lv + 1) / 5);   // health is counted out of 5 levels once it starts to grow
+      this.tdGreenLook(z);
+      const [x, y] = this.zombieCenter(z); this.burst(x, y, 0xff70c0, 4);
+    }
   }
   private tdKilled(z: Zombie, x: number, y: number) {
     if (z.shredded) return;
-    if (run.mirror) { if ((z.cash ?? 0) >= 15 || z.boss) this.floatText('+$', x, y - 22 * this.px, false); return; }
-    run.gain((z.cash ?? 0) * (this.takeover > (run.s?.clock ?? 0) ? 2 : 1));
+    if (run.mirror) { if (z.boss) this.floatText('+$', x, y - 22 * this.px, false); return; }
+    if (z.boss) { run.gain((z.cash ?? 0) * (this.takeover > (run.s?.clock ?? 0) ? 2 : 1)); this.floatText(`+$${z.cash}`, x, y - 22 * this.px, false); }
     // Father Mercy collects the souls of zombies that die in his range
     for (const h of run.s?.soldiers ?? []) if (h.hero === 'mercy' && this.inReach(h, run.stats(h), z)) {
       run.heroSoul(h);
@@ -958,9 +1039,18 @@ export class BattleScene extends Phaser.Scene {
     }
     run.killed(z.by);
     if (z.boss) this.tdw.bossDown = true;
-    if ((z.cash ?? 0) >= 15 || z.boss) this.floatText(`+$${z.cash}`, x, y - 22 * this.px, false);
-    const zt = z.boss ? undefined : ZTYPES.find((t) => t.id === z.strain);
-    if (zt?.burst) this.broodSpawn(z, zt.burst, 1, 1.4);   // a Bloater bursts into crawlers
+    // it breaks into the next zombies down the ladder; the leftover of the killing blow carries into the first one
+    const zt = z.kind ? ztype(z.kind) : null;
+    if (!zt?.children) return;
+    const over = z.over ?? 0;
+    let k = 0;
+    const kids: Zombie[] = [];
+    for (const c of zt.children) for (let i = 0; i < c.n; i++, k++) {
+      const off = (k - 0.5) * 0.008 * this.pU(z.path ?? 0);
+      kids.push(this.tdSpawn(c.k, c.lvl ?? 1, { p: Math.max(0, Math.min(0.995, z.p - off)), l: Math.max(-1, Math.min(1, z.l + (Math.random() - 0.5) * 0.5)), path: z.path ?? 0 }, !!z.camo, !!z.regrow, z.mult ?? 1));
+    }
+    for (const kid of kids) { kid.by = z.by; kid.burn = z.burn; kid.burnDps = z.burnDps; kid.burnBy = z.burnBy; kid.slow = z.slow; kid.slowT = z.slowT; }
+    if (over > 0.001 && kids[0]) this.tdHit(kids[0], over, null, false, z.by, false, 'pct');
   }
   private tdLost() {
     this.showBanner('OVERRUN', `YOU HELD OUT TO WAVE ${run.s?.wave ?? 0}`, 'lose', 2200);
@@ -1024,10 +1114,10 @@ export class BattleScene extends Phaser.Scene {
       // 'all-' modes: a zombie that already carries this soldier's effect goes to the back of the queue
       const has = (z: Zombie) => (st.slow > 0 && (z.slowT ?? 0) > 0) || (st.burn > 0 && z.burn > 0.25) || (st.mark > 0 && (z.mark ?? 0) >= st.mark) || (st.stun > 0 && (z.stun ?? 0) > 0);
       for (const z of this.zombies) {
-        if (!z.alive || !this.inReach(u, st, z) || !this.hittable(z)) continue;
+        if (!z.alive || !this.inReach(u, st, z) || !this.hittable(z) || !this.canSee(st, z)) continue;
         let v: number;
         if (order === 'last') v = -z.p;
-        else if (order === 'strong') v = z.hp * (z.hpMax ?? 1) + z.p * 0.01;
+        else if (order === 'strong') v = (z.boss ? 1e9 : this.tdLeft(z)) + z.p * 0.01;
         else if (order === 'close') { const [zx, zy] = this.zScreen(z); v = -Math.hypot(zx - sx, zy - sy); }
         else v = z.p;
         const aff = spread && has(z);
@@ -1036,27 +1126,29 @@ export class BattleScene extends Phaser.Scene {
       if (!target) { s.cd = Math.max(s.cd, 0.05); return; }
       const crit = Math.random() < st.crit;
       const dmg = st.dmg * per * (crit ? st.critx : 1);
-      const hits = [target, ...this.zombies.filter((z) => z.alive && z !== target && this.inReach(u, st, z) && this.hittable(z))
+      const hits = [target, ...this.zombies.filter((z) => z.alive && z !== target && this.inReach(u, st, z) && this.hittable(z) && this.canSee(st, z))
         .sort((a, b) => this.dist(a, target!) - this.dist(b, target!)).slice(0, Math.max(0, Math.round(st.targets) - 1))
         .filter((z) => this.dist(z, target!) < 0.25)];
       this.shoot(s, u.cls, hits, st.evo);
       const splashed = st.splash > 0 ? this.zombies.filter((z) => z.alive && !hits.includes(z) && this.dist(z, target!) < st.splash) : [];
       if (st.splash > 0) { const [tx, ty] = this.zombieCenter(target); this.explode(tx, ty + 6 * this.px, Math.min(1.4, 0.4 + st.splash * 6)); }
       if (run.mirror) continue;   // guests only draw the shots
+      const type = st.blast ? 'blast' : u.cls === 'flamer' ? 'fire' : 'hit';
       for (const z of [...hits, ...splashed]) {
         if (!z.alive) continue;
-        if (st.knock && !z.boss) z.p = Math.max(0, z.p - st.knock);
-        if (st.slow) { z.slow = Math.max(z.slow, z.boss ? st.slow * 0.5 : st.slow); z.slowT = SLOW_HOLD; }
-        if (st.stun && Math.random() < st.stun * (z.boss ? 0.25 : 1)) z.stun = Math.max(z.stun ?? 0, z.boss ? 0.25 : 0.7);
-        if (st.burn) { z.burn = Math.max(z.burn, 3); if (st.burn >= (z.burnDps ?? 0)) { z.burnDps = st.burn; z.burnBy = u.id; } }
-        if (st.mark) z.mark = Math.max(z.mark ?? 0, st.mark);
-        if (st.execute && !z.boss && Math.random() < st.execute) {   // headshot: dead, whatever its health
+        const zt = z.kind ? ztype(z.kind) : null, immune = !!zt?.immune, frost = immune || !!zt?.frostProof;
+        if (st.knock && !z.boss && !z.big && !immune) z.p = Math.max(0, z.p - st.knock);
+        if (st.slow && !frost) { z.slow = Math.max(z.slow, z.boss ? st.slow * 0.5 : st.slow); z.slowT = SLOW_HOLD; }
+        if (st.stun && !frost && Math.random() < st.stun * (z.boss ? 0.25 : z.big ? 0.5 : 1)) z.stun = Math.max(z.stun ?? 0, z.boss ? 0.25 : 0.7);
+        if (st.burn && !immune) { z.burn = Math.max(z.burn, 3); if (st.burn >= (z.burnDps ?? 0)) { z.burnDps = st.burn; z.burnBy = u.id; } }
+        if (st.mark && !immune) z.mark = Math.max(z.mark ?? 0, st.mark);
+        if (st.execute && !z.boss && !z.big && Math.random() < st.execute) {   // headshot: dead, whatever its health
           const [hx, hy] = this.zombieCenter(z);
           this.floatText('HEADSHOT', hx, hy - 30 * this.px, true); this.skullPop(hx, hy - 4 * this.px); game.headshot();
-          z.by = u.id; this.damage(z, z.hp + 1, '', false);
+          z.by = u.id; this.tdHit(z, z.hp * (z.hpMax ?? 1) + 0.001, null, false, u.id, false, 'pct');
           continue;
         }
-        this.tdHit(z, splashed.includes(z) ? dmg * 0.7 : dmg, st, crit, u.id, z === target);
+        this.tdHit(z, splashed.includes(z) ? dmg * 0.7 : dmg, st, crit, u.id, z === target, type);
       }
     }
   }
@@ -1070,8 +1162,8 @@ export class BattleScene extends Phaser.Scene {
     const z: SnapZ[] = [];
     for (const q of this.zombies) {
       if (!q.alive || !q.wave) continue;
-      const flags = (q.boss ? 1 : 0) | (q.armoured ? 2 : 0) | (q.variety << 2) | (q.fog ? 16 : 0) | ((q.path ?? 0) << 5);
-      z.push([q.zid ?? 0, q.look ?? q.strain, Math.round(q.p * 1000), Math.round(q.l * 100), Math.round(q.hp * 1000), flags, Math.round(q.hpMax ?? 1), q.bossKind ? BOSS_KINDS.indexOf(q.bossKind) : -1]);
+      const flags = (q.boss ? 1 : 0) | (q.camo ? 2 : 0) | (q.regrow ? 4 : 0) | (q.armoured ? 8 : 0) | (q.fog ? 16 : 0) | ((q.path ?? 0) << 5);
+      z.push([q.zid ?? 0, q.boss ? q.look ?? q.strain : q.kind ?? 'green', Math.round(q.p * 1000), Math.round(q.l * 100), Math.round(q.hp * 1000), flags, Math.round(q.hpMax ?? 1), q.bossKind ? BOSS_KINDS.indexOf(q.bossKind) : -1]);
     }
     return { ph: this.phase, sp: run.speed, w: { n: w.n, i: w.i, t: Math.round(w.t * 10) / 10, bo: w.bossOut, bd: w.bossDown }, z };
   }
@@ -1089,19 +1181,20 @@ export class BattleScene extends Phaser.Scene {
       let q = have.get(id);
       if (!q) {
         const boss = !!(flags & 1), kind = bk >= 0 ? BOSS_KINDS[bk] : undefined;
-        q = this.makeZombie(look as ZombieId, 1, 0, boss, boss, flags & 2 ? 'armored' : null, ((flags >> 2) & 3) as VarietyId);
-        q.zid = id; q.look = look as ZombieId; q.announced = true; q.wave = true; q.horde = true; q.armoured = !!(flags & 2); q.fog = !!(flags & 16);
-        const zt = ZTYPES.find((t) => t.look === look);
-        q.hpMax = hpMax; q.lnHp = Math.log(Math.max(1, hpMax)); q.cash = zt?.cash ?? 0; q.lives = boss ? Math.ceil(run.diff.lives * 0.8) : zt?.lives ?? 1;
-        q.speed = boss ? q.speed : ((zt?.speed ?? 1) / C.walkSec);
-        if (kind) { const bd = M.BOSSES[kind]; q.bossKind = kind; q.scale = bd.scale; q.tint = bd.tint; q.speed *= bd.speed; if (kind === 'leaper') { q.hopT = 1.2; q.air = 0; } }
-        else if (zt?.scale) q.scale = zt.scale;
+        if (boss) {
+          q = this.makeZombie(look as ZombieId, 1, 0, true, true);
+          q.look = look as ZombieId; q.wave = true; q.horde = true; q.lives = Math.ceil(run.diff.lives * 0.8);
+          if (kind) { const bd = M.BOSSES[kind]; q.bossKind = kind; q.scale = bd.scale; q.tint = bd.tint; q.speed *= bd.speed; if (kind === 'leaper') { q.hopT = 1.2; q.air = 0; } }
+          this.zombies.push(q);
+        } else q = this.tdSpawn(look, Math.round(hpMax * hp / 1000) || 1, { p: p / 1000, l: l / 100, path: (flags >> 5) & 3 }, !!(flags & 2), !!(flags & 4), 1);
+        q.zid = id; q.announced = true; q.fog = !!(flags & 16); q.armoured = !!(flags & 8);
+        q.hpMax = hpMax; q.lnHp = Math.log(Math.max(1, hpMax));
         q.p = p / 1000;
-        this.zombies.push(q);
       }
       const tp = p / 1000;
       q.p = Math.abs(tp - q.p) > 0.05 ? tp : q.p + (tp - q.p) * 0.5;
-      q.l = l / 100; q.hp = hp / 1000; q.hpMax = hpMax; q.path = (flags >> 5) & 3;
+      q.l = l / 100; q.hp = hp / 1000; q.hpMax = hpMax; q.path = (flags >> 5) & 3; q.armoured = !!(flags & 8);
+      if (q.kind === 'green') this.tdGreenLook(q);
     }
     for (const [id, q] of have) {
       if (seen.has(id) || !q.wave) continue;
@@ -1260,7 +1353,7 @@ export class BattleScene extends Phaser.Scene {
         else { z.p = Math.min(1, z.p + sp * pk * dt); z.phase += dt * 6 * sp * C.walkSec; }
         if (z.bossKind === 'titan' && z.p > 0 && (z.stepT = (z.stepT ?? 0.9) - dt) <= 0) { z.stepT = 0.9; this.shake(140, 0.004); const [tx, ty] = this.zScreen(z); this.burst(tx, ty, 0x8a7a60, 5); }
         if (z.bossKind === 'brood' && z.p > 0.02 && (z.spawnT = (z.spawnT ?? 2.5) - dt) <= 0) { z.spawnT = 2.5; this.broodSpawn(z, 2, 0.3, 1.2); }
-        if (z.burn > 0 && z.burnDps) this.tdHit(z, z.burnDps * dt, null, false, z.burnBy);
+        if (z.burn > 0 && z.burnDps) this.tdHit(z, z.burnDps * dt, null, false, z.burnBy, false, 'fire');
         if (z.burn > 0) { z.burn -= dt; if (z.burn <= 0) z.vuln = 0; if (Math.random() < dt * 14) { const [bx, by] = this.zombieCenter(z); this.part('fire', bx + (Math.random() - 0.5) * 6 * this.px, by + (Math.random() - 0.3) * 10 * this.px, { vy: -24 * this.px, life: 0.3 + Math.random() * 0.2, s0: (3 * this.px) / 48, s1: (6 * this.px) / 48, rise: -8 * this.px }); } }
         if (z.p > 0.6 && Math.random() < dt * 0.15) sfx.groan();
       }
@@ -1482,7 +1575,11 @@ export class BattleScene extends Phaser.Scene {
       c.path = boss.path; c.p = Math.max(0, boss.p - 0.02 + (Math.random() - 0.5) * 0.06); c.l = Math.max(-1, Math.min(1, boss.l + (Math.random() - 0.5) * 1.4));
       c.speed = (M.strainById('crawler').speed * speed) / C.walkSec;
       if (boss.wave) { c.horde = true; c.wave = true; c.pay = ((boss.pay ?? 1) / BOSS_PAY) * hpFrac; c.leak = W.LEAK_DMG[0]; }
-      if (TD) { const hp = ztype('crawler').hp * (this.tdw.def?.hpMult ?? 1) * (boss.boss ? 3 : 1); this.tdStats(c, hp, ztype('crawler').cash, 1); c.speed = (ztype('crawler').speed * speed) / C.walkSec; }
+      if (TD) {   // a boss's brood: greens, higher levels later on
+        const lv = Math.max(2, Math.min(5, 2 + Math.floor((this.tdw.n ?? 1) / 20)));
+        this.tdSpawn('green', lv, { p: c.p, l: c.l, path: boss.path ?? 0 }, false, false, this.tdw.def?.hpMult ?? 1);
+        continue;
+      }
       this.zombies.push(c);
     }
   }
@@ -1997,9 +2094,10 @@ export class BattleScene extends Phaser.Scene {
       const sc = (z.scale ?? (z.boss ? 2 : 1 + 0.12 * z.variety)) * (this.mz ? this.mzZ() : 1);
       if (this.mz) { const [ax, ay] = this.toScreen(Math.max(0, z.p - 0.004), 0, z.path ?? 0), [bx, by] = this.toScreen(Math.min(1, z.p + 0.004), 0, z.path ?? 0); if (Math.abs(bx - ax) > 0.5 || Math.abs(by - ay) > 0.5) z.sprite.setFlipX(bx > ax); }
       z.sprite.setTexture(`z-${look}-${frame}`).setPosition(x, y).setScale(sc * this.S, sc * this.S * (crouch && (z.hopT ?? 1) < 0.5 ? 0.85 : 1)).setDepth(y0)
-        .setAlpha(z.fog && z.p < 0.5 ? 0.22 : 1);
+        .setAlpha(z.fog && z.p < 0.5 ? 0.22 : z.camo ? 0.45 + 0.1 * Math.sin(this.time.now / 260 + z.phase) : 1);
       if (z.flash > 0) z.sprite.setTintFill(0xffffff);
       else if (z.boss) z.sprite.setTint(z.tint ?? 0xff9a9a);
+      else if (z.kind) z.sprite.setTint(z.regrow && Math.floor(this.time.now / 500 + z.phase) % 3 === 0 ? 0xff8ad0 : z.tint ?? 0xffffff);
       else if (z.special) z.sprite.setTint(M.specialById(z.special).tint);
       else if (z.variety === 1) z.sprite.setTint(0xffb4a4);
       else if (z.variety === 2) z.sprite.setTint(0xc8b8ff);

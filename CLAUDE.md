@@ -112,7 +112,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   position p / lane l (`roadPoint`, `along`, `nearest`); soldiers stand anywhere off the road, stored as slot
   `MAZE_SLOT + x×2000 + y` (`spotSlot`/`slotSpot`, `run.spotOk`); range is a circle (`RANGE_UNITS`), splash uses map
   distance (`DIST_UNITS`), auras `AURA_UNIT`. Zombies walk `MAZE_WALK` map units a second (`pK`; tuned with an in-browser bot so the mazes match Rooftop Classic on
-  Medium, the Scrapyard harder); placing is drag-and-drop (`tdGhost*` in the scene) or tap card then map. Speeds are 1× and 2×. gadget sizes along
+  Medium, the Scrapyard harder); placing is drag-and-drop (`tdGhost*` in the scene) or tap card then map. Speeds are 1×, 2× and 4×. gadget sizes along
   the road scale with `pU`. Co-op build space is chosen in the lobby: a zone each (`zoneOf`, `zoneRects`) or shared
   (`run.s.space`). `run.s.layout` is 'maze' or 'roof' (Rooftop Classic and old saves); the Watch Tower is roof-only.
 - **Gadgets** (`GADGETS` in `data.ts`, `placeGadget`/`sellGadget` in `run.ts`, `tdGadgets` in the scene): Barbed Wire,
@@ -132,6 +132,27 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   Ghost (Mark for Death, Overwatch), Father Mercy (souls; Heaven: Rapture, Sanctuary / Hell: Damnation, Hellfire).
 - **Soldier XP** (1 + wave/10 a kill): on maze maps each soldier earns it for its own kills (`ownXp`); on Rooftop
   Classic every kill is shared equally between the kinds of soldier you've placed (`shareXp`).
+- **Zombies & damage (layers, owner 2026-11-29):** health is counted in hits. A soldier's `dmg` is how many levels one
+  hit knocks off, `targets` is pierce (zombies one shot passes through), and every level knocked off pays $1 (`tdPay`).
+  - Types are in `ZTYPES` (`data.ts`). Greens have levels 1–5 (`GREEN_SPEED`, `GREEN_TINT`), then Yellow (fast), Red
+    (armour: only `ap`, `blast` or fire), Black (`blastProof`), White (`frostProof`), Purple (`immune` to burn, slow,
+    stun, knock and mark), Grey (Black + White), Bloater, and the big ladder Brute → Juggernaut → Abomination.
+    `big` zombies can't be knocked back or executed, and `bossDmg` applies to them.
+  - A zombie that dies breaks into its `children`. The killing blow's leftover (`z.over`) carries into the first child.
+    `rbe()` gives total hits.
+  - Stealth (`camo`, wave 18+; Reds only from 35; packs of at most 5) can only be targeted with `detect` (or a
+    Floodlight), though splash still hits it. Regrowing (wave 15+) greens get a level back every 2.5 s unhit. Neither
+    applies to a kind in its first 6 waves.
+  - A leak costs `tdLeft(z)`: the hits left, including children (big ones capped at 0.8× max lives; a boss costs
+    0.8× max lives × (0.3 + 0.7 × health left)).
+  - Scene: `tdSpawn`, `tdHit(z, dmg, st, crit, by, label, type)` where type is 'hit' | 'blast' | 'fire' | 'pct', `canSee`,
+    `tdKilled` (children), `tdRegrow`.
+  - Co-op snapshots send the kind id, and flags (boss 1, camo 2, regrow 4, armoured 8, fog 16, path<<5).
+  - Main-screen 🧟 Zombies guide (`showZombies` in `td.ts`).
+  - Maze range is `RANGE_UNITS` = 600. It used to be 520, but every maze soldier also wrongly got the Watch Tower's
+    +0.05 (a slot-number bug, now fixed with `towerOf`).
+  - Browser bot (scratchpad `mazebot.cjs`, buys detection and armour breaking as waves need them): Easy is won;
+    Medium reaches about wave 41 on every map tested. It mostly loses lives to bosses and stealth packs.
 - **Balance:** `npx tsx tools/td-sim.ts [easy|medium]` (greedy bot; knobs BA/BB/BC wave budget, BM boss multiplier,
   TB slack seconds). In the browser a simple bot cleared Medium wave 31 with 19 lives (it lost 120 to the wave-20 boss).
 - **Test handles:** `ztd` (the run: `ztd.s`, `place(cls, slot)`, `upgrade(id, path)`, `sell(id)`),

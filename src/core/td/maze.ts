@@ -13,7 +13,7 @@ export const ROAD_HW = 46;
 /** A soldier's footprint (no two closer than twice this). */
 export const SPOT_R = 24;
 /** Range: a soldier's range stat × this many map units is the radius of its circle (0.95 and up covers the map). */
-export const RANGE_UNITS = 520;
+export const RANGE_UNITS = 600;
 /** Splash and multi-hit distances were fractions of the straight road; on a maze they're this many map units each. */
 export const DIST_UNITS = 1000;
 /** A placed soldier on a maze map: slot = MAZE_SLOT + x × 2000 + y (whole map units). */
