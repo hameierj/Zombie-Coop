@@ -824,12 +824,11 @@ function drawClassGun(cls: ClassId): HTMLCanvasElement {
         ctx.strokeStyle = METAL_D; ctx.lineWidth = 0.45; ctx.beginPath(); ctx.moveTo(4, 3.6); ctx.lineTo(8.6, 0.6); ctx.stroke();
         glow(ctx, 8.8, 0.6, 0.9, '#5ef0ff', 0.9); glow(ctx, 14.6, 5.8, 1.1, '#5ef0ff', 0.8);
         break;
-      case 'banker':   // a gold-plated pocket pistol with a dollar on the grip
-        part(ctx, 3, 6.4, 2.6, 3.8, 0.8, '#f2f2ee');
-        part(ctx, 2.6, 3.6, 9, 2.8, 0.8, '#e8c048');
-        ctx.fillStyle = '#b8902a'; for (let x = 4; x < 7; x += 0.9) ctx.fillRect(x, 3.9, 0.35, 2);
-        ctx.fillStyle = '#2a7a34'; ctx.font = 'bold 3px sans-serif'; ctx.fillText('$', 3.4, 9.6);
-        glow(ctx, 11.4, 4.8, 1, '#fff0a0', 0.6);
+      case 'banker':   // no gun: a gold coin pinched between finger and thumb, ready to flick
+        ell(ctx, 5.4, 5.2, 2.1, 2.1); shade(ctx, '#f0c838', 3.3, 3.1, 4.2, 4.2, 0.5, 0.3); edge(ctx, 0.35);
+        ell(ctx, 5.4, 5.2, 1.4, 1.4); ctx.strokeStyle = '#b8902a'; ctx.lineWidth = 0.3; ctx.stroke();
+        ctx.fillStyle = '#8a6a1a'; ctx.font = 'bold 2.6px sans-serif'; ctx.fillText('$', 4.6, 6.1);
+        ell(ctx, 4.7, 4.4, 0.5, 0.4); ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fill();
         break;
       case 'farmer': {   // a pitchfork: long ash handle, three tines
         part(ctx, 0.4, 5.4, 17, 1.2, 0.5, '#a8743a');
@@ -875,6 +874,10 @@ function drawClassGun(cls: ClassId): HTMLCanvasElement {
  * barrel/drum behind) with glowing accents. */
 function drawUltGun(cls: ClassId, evo: 0 | 1): HTMLCanvasElement {
   const d = ULTS[cls][evo], col = d.color, heavy = d.fx.rate < 1;
+  if (cls === 'banker') return sprite(GUN_W, GUN_H, (ctx) => {   // still no gun: a gold bar (Savings) or a fat roll of notes (Interest)
+    if (evo === 0) { ctx.beginPath(); ctx.moveTo(2.6, 7.4); ctx.lineTo(4, 3.6); ctx.lineTo(10, 3.6); ctx.lineTo(11.4, 7.4); ctx.closePath(); shade(ctx, '#f0c838', 2.6, 3.6, 8.8, 3.8, 0.5, 0.3); edge(ctx, 0.4); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(4.6, 4.2, 4.6, 0.6); glow(ctx, 7, 5.4, 3, col, 0.4); }
+    else { rr(ctx, 2.6, 3.4, 7.4, 4.4, 1.6); shade(ctx, '#4aa860', 2.6, 3.4, 7.4, 4.4); edge(ctx, 0.4); ctx.fillStyle = '#e8483a'; ctx.fillRect(5.4, 3.4, 1.4, 4.4); ell(ctx, 10, 5.6, 0.9, 2.1); shade(ctx, '#c8f0d0', 9.1, 3.5, 1.8, 4.2); edge(ctx, 0.3); }
+  }, { outline: 0.45 });
   if (cls === 'farmer' && evo === 0) return sprite(GUN_W, GUN_H, (ctx) => {   // a scythe: snath and a long curved blade
     part(ctx, 0.4, 5.6, 18, 1.1, 0.5, '#5a3a22');
     ctx.beginPath(); ctx.moveTo(17, 5.4); ctx.quadraticCurveTo(23.6, 4.6, 22.6, 11.4); ctx.quadraticCurveTo(21.4, 7.4, 17, 7); ctx.closePath(); shade(ctx, '#dfe4ea', 17, 4.6, 6.4, 6.8, 0.5, 0.25); edge(ctx, 0.35);
@@ -1263,6 +1266,7 @@ export function buildArt(): ArtSet {
   canvases['vial-dna'] = drawVial('#7ddc5a');
   canvases['arrow'] = sprite(9, 3, (c) => { c.strokeStyle = '#8a5a2e'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(0.5, 1.5); c.lineTo(7, 1.5); c.stroke(); c.beginPath(); c.moveTo(7, 0.4); c.lineTo(8.8, 1.5); c.lineTo(7, 2.6); c.closePath(); c.fillStyle = '#d6dbe2'; c.fill(); c.fillStyle = '#ff5a5a'; c.beginPath(); c.moveTo(0.2, 0.3); c.lineTo(2, 1.5); c.lineTo(0.2, 2.7); c.fill(); }, { outline: 0.25 });
   for (const k of ['bird', 'ape', 'cat'] as const) canvases[`pet-${k}`] = drawPet(k);
+  canvases['coin'] = sprite(5, 5, (c) => { ell(c, 2.5, 2.5, 1.9, 1.9); shade(c, '#f0c838', 0.6, 0.6, 3.8, 3.8, 0.5, 0.3); ell(c, 2.5, 2.5, 1.2, 1.2); c.strokeStyle = '#b8902a'; c.lineWidth = 0.3; c.stroke(); ell(c, 1.9, 1.8, 0.45, 0.35); c.fillStyle = 'rgba(255,255,255,.85)'; c.fill(); }, { outline: 0.35 });
   canvases['pellet'] = fx(2, 2, (c) => glow(c, 1, 1, 1, '#ffd88a', 1));
   canvases['grenade'] = sprite(6, 6, (c) => { ell(c, 3, 3, 2.2, 2.2); shade(c, '#56693a', 0.8, 0.8, 4.4, 4.4, 0.45, 0.35); ell(c, 2.4, 2.3, 0.6, 0.5); c.fillStyle = 'rgba(255,255,255,.6)'; c.fill(); }, { outline: 0.35 });
   canvases['boom'] = fx(15, 15, (c) => {

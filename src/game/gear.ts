@@ -45,7 +45,7 @@ const guns = new Map<string, HTMLCanvasElement>();
 export const gearVehicle = (cls: ClassId, tiers: readonly number[], frame: number) => vehicle(cls, tiers, accentsOf(cls), frame);
 /** The gun with what its upgrades add to it. Null with no upgrades: the plain gun is used. */
 export function gearGun(cls: ClassId, tiers: readonly number[], evo: 0 | 1 | undefined): { key: string; canvas: HTMLCanvasElement } | null {
-  if (!tiers.some((t) => t > 0) || FLYERS[cls]) return null;
+  if (!tiers.some((t) => t > 0) || FLYERS[cls] || cls === 'banker') return null;   // (the Banker holds a coin, not a gun)
   const key = `gun-${cls}-${evo ?? 'b'}-g${tiers.join('')}`;
   let c = guns.get(key);
   if (!c) { c = drawGearGun(cls, tiers, evo, accentsOf(cls)); guns.set(key, c); }

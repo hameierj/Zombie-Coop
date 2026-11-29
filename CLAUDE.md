@@ -176,6 +176,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   hovers there, the plane circles it. Scene: `tdFly`, `flyers`, `unitXY` (used by `inReach`), a pad drawn at the
   slot (auras are measured from the pad). Art: `vehicle()` in `art.ts` (airframe changes at tier 3 of a path:
   gunship / twin-rotor; jet / bomber / cargo; a stripe per tier). Owner 2026-11-29: no picking up units.
+- **Attack moves** (owner 2026-11-29: the animation must match the attack): `Shooter.swing` (the weapon swings through
+  an arc) and `Shooter.dash` (a lunge at the target), set in `shoot`. Farmer: a jab, a sweep from Wide Sweep on
+  (`ShotFx.style`), a tractor charge. Banker: no gun; it flicks spinning `coin` sprites (it holds a coin, a gold bar
+  or a roll of notes). Chemist throws overarm; aircraft with explosive rounds fire rockets.
 - **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
   are placed at `l` 0 and their lane is ignored when checking who's on them.
 - **Burrower** (`ZTYPES`, wave 13+): digs under for 1.5 s at a time (`z.under`: can't be hit, moves faster, drawn as
