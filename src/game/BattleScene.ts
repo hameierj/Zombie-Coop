@@ -106,12 +106,16 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
   spinUp?: number; burstT?: number; burstLeft?: number; powerT?: number; zoneT?: number;
   /** Flying units: the aircraft's shadow on the ground. */
   shade?: Phaser.GameObjects.Image;
+  /** Attack moves: the weapon swinging through an arc (radians, relative to its aim), and a lunge toward the target (1 → 0). */
+  swing?: { t: number; dur: number; from: number; to: number }; dash?: number; dashK?: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
   wait?: number; run?: number; hop?: number }
 /** The light a coloured fire throws. */
 const HUE_LIGHT: Record<string, number> = { '': 0xff9a40, b: 0x4a9aff, w: 0xbfe0ff, g: 0x8aff5a };
 /** How a soldier's upgrades change the look of its shots: fire colour, a cutting beam, the colour of its tracers, frost or embers where they land. */
-interface ShotFx { hue?: string; beam?: boolean; col?: number; frost?: boolean; ember?: boolean; big?: boolean }
+interface ShotFx { hue?: string; beam?: boolean; col?: number; frost?: boolean; ember?: boolean; big?: boolean;
+  /** Farmer: a jab, a sweep of the fork or scythe, or a charge on the tractor. Aircraft: rockets. */
+  style?: 'stab' | 'sweep' | 'tractor'; rocket?: boolean }
 /** Something a soldier left on the road (see ZoneDef). */
 interface Zone { id: number; by: number; def: ZoneDef; path: number; p: number; l: number; t: number; uses: number; seen: Set<Zombie>; pulse: number; age: number }
 /** How hard each gun kicks, and how big its muzzle flash is (tower defense). */
@@ -1154,6 +1158,10 @@ export class BattleScene extends Phaser.Scene {
         const rest = (face < 0 ? Math.PI : 0) + Math.sin(this.time.now / 900 + u.id) * 0.12 * face;
         s.aim += Phaser.Math.Angle.Wrap(rest - s.aim) * Math.min(1, dt * 5);
       }
+      // attack moves: a lunge toward the target and back, and the weapon swinging through its arc
+      let swing = 0;
+      if (s.swing) { s.swing.t += dt; const f = Math.min(1, s.swing.t / s.swing.dur), e = 1 - (1 - f) ** 3; swing = face * (s.swing.from + (s.swing.to - s.swing.from) * e); if (f >= 1 && s.swing.t > s.swing.dur + 0.08) s.swing = undefined; }
+      if (s.dash) { s.dash = Math.max(0, s.dash - dt * 4.5); const d = Math.sin(s.dash * Math.PI) * 9 * px * fit * (s.dashK ?? 1); fx += Math.cos(s.aim) * d; fy += Math.sin(s.aim) * d * 0.7; }
       s.body.setTexture(u.hero ? `hero-${u.cls}-${bob}` : this.gearTex(u.cls, u.tiers, bob)).setPosition(fx, fy).setDepth(fy)
         .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
       s.recoil = s.recoil > 0 ? Math.max(0, s.recoil - dt * 22) : Math.min(0, s.recoil + dt * 22);   // (a melee lunge is a negative kick)
@@ -1163,7 +1171,7 @@ export class BattleScene extends Phaser.Scene {
       const gg = u.hero ? null : gearGun(u.cls, u.tiers, st.evo);   // the gun with its upgrade parts
       if (gg) { if (!this.textures.exists(gg.key)) this.textures.addCanvas(gg.key, gg.canvas); gk = gg.key; }
       if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
-      s.gun.setVisible(u.hero !== 'chad').setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim).setFlipY(Math.cos(s.aim) < 0).setDepth(fy + 1).setScale(sc);
+      s.gun.setVisible(u.hero !== 'chad').setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(fy + 1).setScale(sc);
       if (u.hero) this.heroTag(u, fx, fy - HERO_H * px * fit - 2 * px);
       s.flash.setScale(sc * (s.flashK ?? 1)).setRotation(s.aim);
       s.flashT -= dt;
@@ -1837,7 +1845,7 @@ export class BattleScene extends Phaser.Scene {
     const [mx, my] = this.muzzle(s);
     if (TD && !s.shade) this.shotExtras(s, cls, mx, my);
     sfx.shot(SHOT_SFX[cls] ?? cls);
-    if (cls !== 'bow' && cls !== 'drone' && cls !== 'farmer' && cls !== 'chemist' && Math.random() < 0.35) this.light(mx, my, 22, 0xffc080, 0.5, 0.05);
+    if (cls !== 'bow' && cls !== 'drone' && cls !== 'farmer' && cls !== 'chemist' && cls !== 'banker' && cls !== 'zoo' && cls !== 'comms' && Math.random() < 0.35) this.light(mx, my, 22, 0xffc080, 0.5, 0.05);
     const fly = (key: string, x2: number, y2: number, ms: number, after?: () => void) => {
       const b = this.take(key).setPosition(mx, my).setRotation(Math.atan2(y2 - my, x2 - mx)).setScale(this.S * (key === 'arrow' ? 1.4 : 1)).setBlendMode(key === 'arrow' ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD).setDepth(8600).setAlpha(1);
       this.tweens.add({ targets: b, x: x2, y: y2, duration: ms, onComplete: () => { this.give(b); after?.(); } });
@@ -1846,9 +1854,19 @@ export class BattleScene extends Phaser.Scene {
     switch (cls) {
       case 'pistol': s.flashT = 0.04; this.tracer(mx, my, tx, ty, 1, fx?.col ?? 0xffe2b0, 0.08); this.hitFx(tx, ty); break;
       case 'engineer': s.flashT = 0.03; this.tracer(mx, my, tx, ty, 0.9, fx?.col ?? 0xe8e8f0, 0.07); this.hitFx(tx, ty); break;
-      case 'heli': { s.flashT = 0.05; const ex = tx + (Math.random() - 0.5) * 5 * px, ey = ty + (Math.random() - 0.5) * 5 * px; this.tracer(mx, my, ex, ey, 1.2, fx?.col ?? 0xffd070, 0.06); this.hitFx(ex, ey); break; }
-      case 'plane': { s.flashT = 0.05; for (const o of [-3, 3]) this.tracer(mx + o * px, my, tx + o * px, ty, 1.1, fx?.col ?? 0xfff0a0, 0.06); this.hitFx(tx, ty); break; }
+      case 'heli': case 'plane': {
+        if (fx?.rocket && Math.random() < 0.5) {   // a rocket streaks in on a smoke trail
+          const r = this.take('shell').setPosition(mx, my).setScale(this.S * this.crowd).setRotation(Math.atan2(ty - my, tx - mx)).setDepth(8650).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);
+          this.tweens.add({ targets: r, x: tx, y: ty, duration: 170, onUpdate: () => { if (Math.random() < 0.7) this.part('smoke', r.x, r.y, { life: 0.4, s0: (2 * px) / 56, s1: (6 * px) / 56, rise: -6 * px, v: 1, a: 0.5 }); }, onComplete: () => this.give(r) });
+          break;
+        }
+        s.flashT = 0.05;
+        if (cls === 'plane') { for (const o of [-3, 3]) this.tracer(mx + o * px, my, tx + o * px, ty, 1.1, fx?.col ?? 0xfff0a0, 0.06); this.hitFx(tx, ty); }
+        else { const ex = tx + (Math.random() - 0.5) * 5 * px, ey = ty + (Math.random() - 0.5) * 5 * px; this.tracer(mx, my, ex, ey, 1.2, fx?.col ?? 0xffd070, 0.06); this.hitFx(ex, ey); }
+        break;
+      }
       case 'zoo': {   // an animal goes for each zombie: a bird swoops, an ape or a cat bounds in
+        s.swing = { t: 0, dur: 0.2, from: -0.7, to: 0.35 };   // the keeper points with the perch
         const u = run.s?.soldiers.find((x) => this.shooters.get(`td-${x.id}`) === s), tr = u?.tiers ?? [0, 0, 0], top = Math.max(tr[0], tr[1], tr[2]);
         const kind = top === 0 || tr[0] === top ? 'bird' : tr[1] === top ? 'ape' : 'cat', k = this.S * this.crowd * (0.9 + 0.2 * top) * (fx?.big ? 1.5 : 1);
         for (const z of hits.slice(0, 4)) {
@@ -1859,14 +1877,48 @@ export class BattleScene extends Phaser.Scene {
         }
         break;
       }
-      case 'comms': { this.tracer(mx, my, tx, ty, 1, fx?.col ?? 0x8af4ff, 0.09); this.rings.push({ x: tx, y: ty, t: 0, life: 0.3, r: 14 * px }); this.spark(tx, ty); break; }
-      case 'banker': { fly('pellet', tx, ty, 140, () => { this.burst(tx, ty, 0xffd23f, 5); this.spark(tx, ty); }); break; }
-      case 'farmer': {   // a jab: the fork lunges out (negative recoil) and a white sweep cuts across everything it reaches
-        const pts = hits.map((z) => this.zombieCenter(z));
-        for (const [x, y] of pts) { this.tracer(s.body.x, s.body.y - 12 * px * this.crowd, x, y, 2.2, 0xf4f4f4, 0.09); this.hitFx(x, y, true); }
+      case 'comms': {   // a signal goes out from the aerial, and a designator beam picks out the target
+        const ax = s.body.x - (s.face ?? 1) * 4 * px * this.crowd, ay = s.body.y - 26 * px * this.crowd;
+        this.rings.push({ x: ax, y: ay, t: 0, life: 0.4, r: 16 * px * this.crowd });
+        this.tracer(mx, my, tx, ty, 0.8, fx?.col ?? 0x8af4ff, 0.14); this.light(tx, ty, 12, fx?.col ?? 0x8af4ff, 0.7, 0.14); this.rings.push({ x: tx, y: ty, t: 0, life: 0.3, r: 12 * px }); this.spark(tx, ty);
+        break;
+      }
+      case 'banker': {   // a flick of the wrist: a gold coin spins through the air for each zombie it reaches
+        s.swing = { t: 0, dur: 0.14, from: -1.5, to: 0.5 };
+        const hx = s.gun.x, hy = s.gun.y - 3 * px * this.crowd;
+        hits.slice(0, 4).forEach((z, i) => {
+          const [x, y] = this.zombieCenter(z), c = this.take('coin').setPosition(hx, hy).setScale(this.S * this.crowd * (fx?.big ? 1.5 : 1.15)).setDepth(8620).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);
+          const k = c.scaleY, arc = (16 + i * 5) * px;
+          this.tweens.add({ targets: c, x, duration: 260 + i * 40, onUpdate: (tw) => { c.y = hy + (y - hy) * tw.progress - Math.sin(tw.progress * Math.PI) * arc; c.setScale(k * Math.cos(tw.progress * 22), k); },   // spinning edge-on and back
+            onComplete: () => { this.give(c.setScale(this.S)); this.burst(x, y, 0xffd23f, 5); this.spark(x, y); this.light(x, y, 14, 0xffe080, 0.6, 0.1);
+              const up = this.take('coin').setPosition(x, y).setScale(k * 0.8).setDepth(8620).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);   // it bounces off, still spinning
+              this.tweens.add({ targets: up, x: x + (Math.random() - 0.5) * 24 * px, y: y - 16 * px, alpha: 0, duration: 320, ease: 'Quad.easeOut', onComplete: () => this.give(up.setScale(this.S)) }); } });
+        });
+        break;
+      }
+      case 'farmer': {
+        const pts = hits.map((z) => this.zombieCenter(z)), k = this.crowd, cx = s.body.x, cy = s.body.y - 12 * px * k;
+        if (fx?.style === 'tractor') {   // the tractor lurches into them: dust off the wheels, everything in the way goes flying
+          s.dash = 1; s.dashK = 2.2; s.recoil = 0;
+          for (let i = 0; i < 5; i++) this.part('smoke', s.body.x - (s.face ?? 1) * 6 * px * k, s.body.y - 2 * px, { vx: -(s.face ?? 1) * (20 + Math.random() * 40) * px, vy: -8 * px, life: 0.5 + Math.random() * 0.4, s0: (4 * px * k) / 56, s1: (12 * px * k) / 56, damp: 2, rise: -8 * px, v: 0, a: 0.5 });
+          for (const [x, y] of pts) { this.hitFx(x, y, true); this.rings.push({ x, y: y + 8 * px, t: 0, life: 0.25, r: 14 * px }); }
+          this.shake(90, 0.003);
+        } else if (fx?.style === 'sweep') {   // the fork (or scythe) swings right across the front: a bright arc through everything it reaches
+          s.swing = { t: 0, dur: 0.18, from: -1.15, to: 1.15 }; s.recoil = 0;
+          const reach = Math.max(18 * px * k, ...pts.map(([x, y]) => Math.hypot(x - cx, y - cy))) + 4 * px * k;
+          const arc = this.add.graphics().setDepth(8700).setBlendMode(Phaser.BlendModes.ADD), a0 = s.aim - 1.15, a1 = s.aim + 1.15;
+          for (const [w, col, al, r] of [[5, fx.col ?? 0xdfe8f4, 0.35, reach * 0.9], [2.2, 0xffffff, 0.9, reach]] as const) { arc.lineStyle(w * px * k, col, al); arc.beginPath(); arc.arc(cx, cy, r, a0, a1); arc.strokePath(); }
+          this.tweens.add({ targets: arc, alpha: 0, duration: 200, onComplete: () => arc.destroy() });
+          for (const [x, y] of pts) this.hitFx(x, y, true);
+        } else {   // a jab: the fork thrusts straight out and back
+          s.dash = 1; s.dashK = 0.7;
+          this.tracer(cx, cy, tx, ty, 1.6, 0xf4f4f4, 0.08);
+          for (const [x, y] of pts) this.hitFx(x, y, pts.length < 3);
+        }
         break;
       }
       case 'chemist': {   // a flask tumbles over and bursts in a splash of whatever it's brewing
+        s.swing = { t: 0, dur: 0.16, from: -1.4, to: 0.5 };   // an overarm throw
         const col = fx?.col ?? 0x8aff5a, f = this.take('grenade').setPosition(mx, my).setScale(this.S * 1.3 * this.crowd).setDepth(8600).setAlpha(1).setTint(col);
         this.tweens.add({ targets: f, x: tx, duration: 400, onUpdate: (tw) => { f.y = my + (ty - my) * tw.progress - Math.sin(tw.progress * Math.PI) * 30 * px; f.setRotation(tw.progress * 9); },
           onComplete: () => { f.clearTint(); this.give(f); this.burst(tx, ty, col, 10); this.light(tx, ty, 40, col, 0.7, 0.2); this.rings.push({ x: tx, y: ty + 6 * px, t: 0, life: 0.35, r: 26 * px });
@@ -1958,10 +2010,11 @@ export class BattleScene extends Phaser.Scene {
   private shotFx(u: Placed, st: Stats): ShotFx | undefined {
     if (u.hero) return undefined;
     if (u.cls === 'flamer') { const pl = u.tiers[1]; return pl >= 2 ? { hue: pl >= 5 ? 'w' : 'b', beam: pl >= 4 } : undefined; }
-    if (st.slow > 0) return { col: 0x9fe4ff, frost: true };
-    if (st.burn > 0) return { col: 0xff8a3a, ember: true };
-    if (st.stun > 0) return { col: 0xc8a0ff };
-    return undefined;
+    const tint: ShotFx | undefined = st.slow > 0 ? { col: 0x9fe4ff, frost: true } : st.burn > 0 ? { col: 0xff8a3a, ember: true } : st.stun > 0 ? { col: 0xc8a0ff } : undefined;
+    // the Farmer jabs until Wide Sweep (or the scythe) makes it a sweep; on the tractor it charges
+    if (u.cls === 'farmer') return { ...tint, style: u.tiers[1] >= 3 ? 'tractor' : u.tiers[0] >= 2 ? 'sweep' : 'stab' };
+    if ((u.cls === 'heli' || u.cls === 'plane') && st.blast) return { ...tint, rocket: true };
+    return tint;
   }
   /** What makes a shot feel like a shot: a spent case flipping out, a puff of smoke from the big guns. */
   private shotExtras(s: Shooter, cls: ClassId, mx: number, my: number) {
