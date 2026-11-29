@@ -3,6 +3,8 @@
 import { drawCity } from './city.ts';
 import { buildArt, type GroundTheme } from './art.ts';
 import type { MapId } from '../core/td/data.ts';
+import { drawMaze } from './mazeart.ts';
+import { MW, MH, road, zoneRects } from '../core/td/maze.ts';
 
 const GRADE: Record<GroundTheme, string> = { street: '#8f96b4', chem: '#8fae9c', swamp: '#8fa088', badlands: '#b4a088', hive: '#a090b8', neon: '#948cc4', scrapyard: '#a89888' };
 const ZOMBIES: Partial<Record<GroundTheme, string[]>> = {
@@ -34,10 +36,36 @@ function scene(theme: GroundTheme): HTMLCanvasElement {
   return c;
 }
 /** A data URL of the map's preview (built once, then cached). */
+/** The lobby's map: upright, with each player's build zone in their colour and their name (or one shared space). */
+export function zonePreview(id: MapId, names: string[], colors: string[], shared: boolean): string {
+  const key = `z:${id}:${names.join('|')}:${shared}`, hit = cache.get(key); if (hit) return hit;
+  const maze = road(id);
+  if (!maze) return mapPreview(id);
+  const W2 = 300, H2 = 480, k = Math.min(W2 / MW, H2 / MH);
+  const c = drawMaze(maze, id === 'tour' ? 'street' : id as GroundTheme, W2, H2, { k, rot: false, ox: (W2 - MW * k) / 2, oy: (H2 - MH * k) / 2 });
+  const g = c.getContext('2d')!, ox = (W2 - MW * k) / 2, oy = (H2 - MH * k) / 2;
+  const n = Math.max(1, names.length);
+  (shared || n < 2 ? [[0, 0, MW, MH] as [number, number, number, number]] : zoneRects(n)).forEach(([x, y, w, h], i) => {
+    const col = shared || n < 2 ? '#ffffff' : colors[i] ?? '#ffffff';
+    g.fillStyle = col; g.globalAlpha = shared ? 0.06 : 0.2; g.fillRect(ox + x * k, oy + y * k, w * k, h * k); g.globalAlpha = 1;
+    g.strokeStyle = col; g.lineWidth = 3; g.strokeRect(ox + x * k + 2, oy + y * k + 2, w * k - 4, h * k - 4);
+    const label = shared || n < 2 ? (n < 2 ? names[0] ?? 'You' : 'Everyone, anywhere') : names[i] ?? '';
+    g.font = '800 20px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tx = ox + (x + w / 2) * k, ty = oy + (y + h / 2) * k, tw = g.measureText(label).width + 18;
+    g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(tx - tw / 2, ty - 15, tw, 30); g.fillStyle = col; g.fillText(label, tx, ty + 1);
+  });
+  const url = c.toDataURL('image/jpeg', 0.85);
+  cache.set(key, url);
+  return url;
+}
 export function mapPreview(id: MapId): string {
   const hit = cache.get(id); if (hit) return hit;
   let c: HTMLCanvasElement;
-  if (id === 'tour') {
+  const maze = road(id);
+  if (maze) {   // a maze map: the real map, turned sideways to fit the card
+    const W2 = W * PX, H2 = H * PX, k = Math.min(W2 / MH, H2 / MW);
+    c = drawMaze(maze, id === 'tour' ? 'street' : id as GroundTheme, W2, H2, { k, rot: true, ox: (W2 - MH * k) / 2, oy: (H2 - MW * k) / 2 });
+  } else if (id === 'rooftop') {
     const parts: GroundTheme[] = ['street', 'chem', 'neon'];
     c = document.createElement('canvas'); c.width = W * PX; c.height = H * PX;
     const g = c.getContext('2d')!, sw = c.width / parts.length;

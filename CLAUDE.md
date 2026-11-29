@@ -102,6 +102,13 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - Pistoleer, Hunter, Shotgunner and Rifleman with full paths; the other 8 show "Soon".
   - Easy and Medium only.
   - A boss every 10 waves (six boss kinds in rotation, with battleground changes).
+- **Maze maps** (`src/core/td/maze.ts` rules, `src/game/mazeart.ts` drawing): every map except Rooftop Classic is a
+  winding road on a portrait MW×MH map (turned sideways on a wide field: `mz` view in the scene). Zombies keep road
+  position p / lane l (`roadPoint`, `along`, `nearest`); soldiers stand anywhere off the road, stored as slot
+  `MAZE_SLOT + x×2000 + y` (`spotSlot`/`slotSpot`, `run.spotOk`); range is a circle (`RANGE_UNITS`), splash uses map
+  distance (`DIST_UNITS`), auras `AURA_UNIT`. A longer road is walked proportionally slower (`pK`); gadget sizes along
+  the road scale with `pU`. Co-op build space is chosen in the lobby: a zone each (`zoneOf`, `zoneRects`) or shared
+  (`run.s.space`). `run.s.layout` is 'maze' or 'roof' (Rooftop Classic and old saves); the Watch Tower is roof-only.
 - **Gadgets** (`GADGETS` in `data.ts`, `placeGadget`/`sellGadget` in `run.ts`, `tdGadgets` in the scene): Barbed Wire,
   Landmine, Oil Slick (lit by burning zombies or a mine), Floodlight (+20% damage taken), Sandbag Wall (soaks 5 leaks a
   wave), Junk Pile (zombies steer round it; Brutes and bosses wear it down) and Watch Tower (2 soldier slots numbered
