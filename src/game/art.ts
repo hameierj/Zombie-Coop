@@ -479,6 +479,11 @@ const TD_KINDS: Record<string, (b: ZSpec) => ZSpec> = {
   grey: (b) => ({ ...b, skin: '#8f988c', shirt: '#5c6068', pants: '#3a3c44', eye: '#ffe24a',
     extra: (ctx, a) => { rr(ctx, a.tx + 0.6, a.ty + 1.6, b.torsoW - 1.6, b.torsoH + 1.6, 1.2); shade(ctx, '#8a8e98', a.tx + 0.6, a.ty + 1.6, b.torsoW - 1.6, b.torsoH + 1.6); edge(ctx, 0.4); for (const [x, y] of [[1.4, 2.4], [b.torsoW - 2.6, 2.4], [1.4, b.torsoH + 1.6], [b.torsoW - 2.6, b.torsoH + 1.6]]) { ell(ctx, a.tx + x + 0.4, a.ty + y + 0.4, 0.45, 0.45); ctx.fillStyle = '#d8dce4'; ctx.fill(); } },
     front: (ctx, a) => { rr(ctx, a.hx - 1.4, a.hy - 0.4, b.headW * 0.78, b.headH + 1.4, 1.4); shade(ctx, '#6a6e78', a.hx - 1.4, a.hy - 0.4, b.headW * 0.78, b.headH + 1.4, 0.4, 0.35); edge(ctx, 0.45); rr(ctx, a.hx - 0.8, a.hy + 1.6, b.headW * 0.6, 1.3, 0.4); ctx.fillStyle = '#ffe24a'; ctx.fill(); edge(ctx, 0.3); glow(ctx, a.hx + 1, a.hy + 2.2, 1.6, '#ffe24a', 0.7); } }),
+  // Burrower: a miner caked in earth, with a lamp helmet and a pick
+  burrower: (b) => ({ ...b, skin: '#a8a070', shirt: '#7a5a34', pants: '#4a3a26', eye: '#ffe24a', lean: 2,
+    extra: (ctx, a) => { for (const [x, y, r] of [[1.4, 2, 0.9], [4.6, 4.6, 1.1], [2.6, 6, 0.7]]) { ell(ctx, a.tx + x, a.ty + y, r, r * 0.7); ctx.fillStyle = 'rgba(60,40,20,.7)'; ctx.fill(); }
+      ctx.save(); ctx.translate(a.tx + b.torsoW + 0.4, a.ty + 1); ctx.rotate(0.5); rr(ctx, -0.4, -6, 0.9, 9, 0.3); shade(ctx, '#8a5a2e', -0.4, -6, 0.9, 9); edge(ctx, 0.3); ctx.beginPath(); ctx.moveTo(-3.4, -5); ctx.quadraticCurveTo(0, -8, 3.6, -5); ctx.lineWidth = 1.1; ctx.strokeStyle = '#9aa0a8'; ctx.stroke(); ctx.restore(); },
+    front: (ctx, a) => { zHelmet(ctx, a, b.headW, '#e8a020', null); ell(ctx, a.hx + 0.2, a.hy + 0.6, 1.1, 1.1); ctx.fillStyle = '#fff6c0'; ctx.fill(); edge(ctx, 0.3); glow(ctx, a.hx - 0.4, a.hy + 0.6, 2.2, '#fff0a0', 0.8); } }),
   bloater: (b) => ({ ...b, skin: '#c8c078', shirt: '#7a7038', pants: '#4a4428', eye: '#d8ff4a' }),
 };
 const tdZ = new Map<string, HTMLCanvasElement>();
@@ -506,7 +511,7 @@ export function tdZombieIcon(kind: string, look: string, lv = 1): string {
 // ---------- soldiers (side view, facing right, kneeling) ----------
 export const HERO_W = 20;
 export const HERO_H = 26;
-export const CLASS_ORDER: ClassId[] = ['pistol', 'bow', 'shotgun', 'rifle', 'sniper', 'flamer', 'grenade', 'mg', 'drone', 'mortar', 'tesla', 'rail'];
+export const CLASS_ORDER: ClassId[] = ['pistol', 'bow', 'shotgun', 'rifle', 'sniper', 'flamer', 'grenade', 'mg', 'drone', 'mortar', 'tesla', 'rail', 'chemist', 'comms', 'banker', 'farmer'];
 /** Each unit type has its own outfit, headgear, skin tone and props, so they read apart at a glance. */
 interface HeroLook {
   skin: string; top: string; sleeves: string | null;   // null sleeves = bare arms
@@ -519,6 +524,8 @@ interface HeroLook {
   /** Upgrade outfits (see OUTFITS): colours of the extra pieces a soldier has earned. */
   visorCol?: string; mask?: string; gloves?: string; scarf?: string; pads?: string; knee?: string; coat?: string; vest?: string; armor?: string;
   emblem?: string; cape?: string; aura?: string; pack?: string; banner?: string; quiver?: string; tanks?: string; coil?: string; horns?: string;
+  /** Sitting on something (the Farmer's tractor). */
+  ride?: 'tractor';
   over?: 'orange-vest' | 'plate' | 'bandolier' | 'ammo-belt' | 'coils' | 'none';
   back?: 'tank' | 'antenna' | 'radio' | 'none'; ears?: boolean;
 }
@@ -547,6 +554,14 @@ const HERO_LOOKS: HeroLook[] = [
   { skin: '#f0c8a8', top: '#3a2f5a', sleeves: '#3a2f5a', pants: '#2e2648', boots: '#1e1a2a', hair: '#f2f2f2', hat: 'none', face: 'brass', over: 'coils' },
   // Railgunner: white power armour, glowing blue visor
   { skin: '#e0ac82', top: '#e4eaf2', sleeves: '#cdd6e2', pants: '#2c3446', boots: '#1e2430', hat: 'armor', hatCol: '#eef2f8', face: 'visor', stripes: '#5a8cff' },
+  // Chemist: lab coat, goggles, purple gloves, hair gone green
+  { skin: '#e8b890', top: '#5ab4a0', sleeves: '#f2f2ee', pants: '#3a3e4a', boots: '#2a2a2e', hair: '#7ddc5a', hat: 'none', face: 'goggles', coat: '#f2f2ee', gloves: '#8a5ad8' },
+  // Comms Specialist: olive fatigues, field cap, headset, antenna pack
+  { skin: '#c89468', top: '#5a6a44', sleeves: '#5a6a44', pants: '#4a5638', boots: '#2e2a22', hat: 'cap', hatCol: '#4a5a38', face: 'none', ears: true, back: 'antenna' },
+  // Banker: black suit, top hat with a gold band, monocle, red tie
+  { skin: '#f0c8a4', top: '#22242c', sleeves: '#22242c', pants: '#22242c', boots: '#15151a', hat: 'tophat', hatCol: '#1c1c22', hatCol2: '#e8c048', face: 'monocle', visorCol: '#e8c048', beard: '#9a9a9a', scarf: '#c8302a' },
+  // Farmer: denim overalls over a red shirt, straw hat, sandy beard
+  { skin: '#d8a070', top: '#3f74b8', sleeves: '#c8443a', pants: '#3f74b8', boots: '#5a3a22', hat: 'boonie', hatCol: '#e0bc50', face: 'none', beard: '#c8a060' },
 ];
 /** Where the gun's grip sits on the soldier canvas (art units). */
 export const HERO_GRIP = { x: 13, y: 13 };
@@ -591,6 +606,12 @@ function paintHero(L: HeroLook, i: number, frame: number): HTMLCanvasElement {
     if (L.ripped) { for (const [x, y] of [[13.2, 20.2], [6.4, 21.4]]) { ell(ctx, x, y, 0.9, 0.55); ctx.fillStyle = L.skin; ctx.fill(); ctx.strokeStyle = '#e8eef6'; ctx.lineWidth = 0.25; ctx.stroke(); } }
     rr(ctx, 12, base - 1.8, 3.8, 1.8, 0.8); shade(ctx, L.boots, 12, base - 1.8, 3.8, 1.8); edge(ctx, 0.3);
     rr(ctx, 0.6, base - 1.8, 2.8, 1.7, 0.7); shade(ctx, L.boots, 0.6, base - 1.8, 2.8, 1.7); edge(ctx, 0.3);
+    if (L.ride === 'tractor') {   // a little tractor under the rider: bonnet, exhaust, a big back wheel and a small front one
+      rr(ctx, 6, 15.6, 12.6, 5.6, 1.4); shade(ctx, '#3a9a34', 6, 15.6, 12.6, 5.6); edge(ctx, 0.45);
+      ctx.fillStyle = '#ffd23f'; ctx.fillRect(6.4, 18.2, 11.8, 0.8); ctx.fillStyle = '#15151a'; for (const y of [16.4, 17.2]) ctx.fillRect(15, y, 3, 0.4);
+      rr(ctx, 15.6, 11.4, 1.1, 4.6, 0.4); shade(ctx, '#4a4a52', 15.6, 11.4, 1.1, 4.6); edge(ctx, 0.3);
+      for (const [x, y, r] of [[4.6, 20.4, 4.4], [16, 22, 2.7]]) { ell(ctx, x, y, r, r); shade(ctx, '#22222a', x - r, y - r, r * 2, r * 2); edge(ctx, 0.45); ell(ctx, x, y, r * 0.45, r * 0.45); shade(ctx, '#ffd23f', x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9); edge(ctx, 0.3); for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.283 + frame * 0.5; ctx.strokeStyle = '#3a3a44'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7); ctx.lineTo(x + Math.cos(a) * r * 0.98, y + Math.sin(a) * r * 0.98); ctx.stroke(); } }
+    }
     // back arm reaching to the gun's fore-grip
     limb(ctx, 8.4, 11.8 + b, 14.6, 13.4 + b, 2 + big, darken(arm, 0.2));
     // torso
@@ -779,6 +800,36 @@ function drawClassGun(cls: ClassId): HTMLCanvasElement {
         ctx.fillStyle = 'rgba(120,180,255,.55)'; ctx.fillRect(12, 4.6, 10.2, 1.8);
         glow(ctx, 22.4, 5.5, 1.6, '#8ac0ff', 0.9);
         break;
+      case 'chemist': {   // a round-bottomed flask of something green, held by the neck
+        part(ctx, 3, 4.8, 4.4, 1.8, 0.6, '#cfe8f0');
+        part(ctx, 2.4, 4.4, 1.2, 2.6, 0.4, '#8a5a2e');
+        ell(ctx, 10.4, 5.6, 3.6, 3.4); const fg = ctx.createRadialGradient(9.4, 4.4, 0.3, 10.4, 5.6, 3.6); fg.addColorStop(0, '#f4fff4'); fg.addColorStop(0.5, '#c8f0d8'); fg.addColorStop(1, '#8ac0a8'); ctx.fillStyle = fg; ctx.fill(); edge(ctx, 0.35);
+        ctx.save(); ell(ctx, 10.4, 5.6, 3.2, 3); ctx.clip(); ctx.fillStyle = '#5adc3a'; ctx.fillRect(6, 5.4, 9, 4); ctx.fillStyle = '#b4ff8a'; ctx.fillRect(6, 5.4, 9, 0.5); ctx.restore();
+        for (const [x, y] of [[9.6, 7], [11.4, 6.6]]) { ell(ctx, x, y, 0.4, 0.4); ctx.fillStyle = '#e8ffd8'; ctx.fill(); }
+        glow(ctx, 10.4, 6.4, 2.6, '#7dff5a', 0.45);
+        break;
+      }
+      case 'comms':   // a field radio handset: body, dial, a whip aerial, a stubby signal emitter
+        part(ctx, 2.4, 3.6, 6.6, 4.8, 0.9, '#4a5a3a');
+        ctx.fillStyle = '#15151a'; for (let y = 4.4; y < 7.6; y += 0.8) ctx.fillRect(3.2, y, 2.4, 0.35);
+        ell(ctx, 7.4, 5, 0.8, 0.8); ctx.fillStyle = '#e8c048'; ctx.fill(); edge(ctx, 0.25);
+        part(ctx, 9, 5, 5.4, 1.6, 0.6, METAL);
+        ctx.strokeStyle = METAL_D; ctx.lineWidth = 0.45; ctx.beginPath(); ctx.moveTo(4, 3.6); ctx.lineTo(8.6, 0.6); ctx.stroke();
+        glow(ctx, 8.8, 0.6, 0.9, '#5ef0ff', 0.9); glow(ctx, 14.6, 5.8, 1.1, '#5ef0ff', 0.8);
+        break;
+      case 'banker':   // a gold-plated pocket pistol with a dollar on the grip
+        part(ctx, 3, 6.4, 2.6, 3.8, 0.8, '#f2f2ee');
+        part(ctx, 2.6, 3.6, 9, 2.8, 0.8, '#e8c048');
+        ctx.fillStyle = '#b8902a'; for (let x = 4; x < 7; x += 0.9) ctx.fillRect(x, 3.9, 0.35, 2);
+        ctx.fillStyle = '#2a7a34'; ctx.font = 'bold 3px sans-serif'; ctx.fillText('$', 3.4, 9.6);
+        glow(ctx, 11.4, 4.8, 1, '#fff0a0', 0.6);
+        break;
+      case 'farmer': {   // a pitchfork: long ash handle, three tines
+        part(ctx, 0.4, 5.4, 17, 1.2, 0.5, '#a8743a');
+        part(ctx, 16.6, 2.8, 1.2, 6.4, 0.4, '#8a9098');
+        for (const y of [2.8, 5.4, 8]) { part(ctx, 17.4, y, 5.6, 1.2, 0.5, '#c0c6ce'); }
+        break;
+      }
       case 'tesla':
         part(ctx, 1, 5, 4.6, 3, 1, '#2c2a40');
         part(ctx, 5, 3.6, 8, 3.6, 1.2, '#4a4870');
@@ -803,6 +854,11 @@ function drawClassGun(cls: ClassId): HTMLCanvasElement {
  * barrel/drum behind) with glowing accents. */
 function drawUltGun(cls: ClassId, evo: 0 | 1): HTMLCanvasElement {
   const d = ULTS[cls][evo], col = d.color, heavy = d.fx.rate < 1;
+  if (cls === 'farmer' && evo === 0) return sprite(GUN_W, GUN_H, (ctx) => {   // a scythe: snath and a long curved blade
+    part(ctx, 0.4, 5.6, 18, 1.1, 0.5, '#5a3a22');
+    ctx.beginPath(); ctx.moveTo(17, 5.4); ctx.quadraticCurveTo(23.6, 4.6, 22.6, 11.4); ctx.quadraticCurveTo(21.4, 7.4, 17, 7); ctx.closePath(); shade(ctx, '#dfe4ea', 17, 4.6, 6.4, 6.8, 0.5, 0.25); edge(ctx, 0.35);
+    glow(ctx, 22, 9, 1.4, col, 0.6);
+  }, { outline: 0.45 });
   if (cls === 'pistol' && evo === 0) return sprite(GUN_W, GUN_H, (ctx) => {
     part(ctx, 2.6, 6.2, 2.8, 4.2, 1, '#5a3a22');                 // wooden grip
     part(ctx, 3.4, 3.4, 4.6, 3.2, 0.9, '#2e3138');               // frame
@@ -1362,6 +1418,26 @@ const OUTFITS: Record<ClassId, [Fit[], Fit[], Fit[]]> = {
     [{ scarf: '#c8302a' }, { knee: '#c8302a' }, { top: '#8a2a1a', sleeves: '#8a2a1a', camo: NO, hat: 'bandana', hatCol: '#c8302a' }, { tanks: '#c8302a', face: 'shades' }, { aura: '#ff6a1a', cape: '#c8302a', hat: 'mohawk', hatCol: '#ff7a1a' }],
     [{ pack: '#5a6a3a' }, { hat: 'hardhat', hatCol: '#7ddc5a' }, { top: '#5a7a3a', sleeves: '#5a7a3a', camo: NO, face: 'gasmask', hat: 'hood', hatCol: '#4a6a2e' }, { tanks: '#7ddc5a', gloves: '#7ddc5a' }, { aura: '#7ddc5a', coat: '#3a5a24', banner: '#7ddc5a' }],
   ],
+  farmer: [
+    [{ gloves: '#5a3a22' }, { scarf: '#c8302a' }, { hat: 'hood', hatCol: '#2a2a30', top: '#2a2a30', sleeves: '#2a2a30', pants: '#22222a' }, { cape: '#1c1c22', face: 'skull' }, { coat: '#15151a', aura: '#e8e8f0' }],
+    [{ knee: '#8a8a90' }, { pads: '#ffb03a' }, { ride: 'tractor', hat: 'cap', hatCol: '#3a8a34' }, { vest: '#3a8a34', face: 'goggles' }, { aura: '#ffb03a', hat: 'hardhat', hatCol: '#ffd23f', armor: '#3a8a34' }],
+    [{ pack: '#8a6a3a' }, { emblem: '#ffd23f' }, { vest: '#7a5230', hat: 'cowboy', hatCol: '#c8a060', hatCol2: '#7a5230' }, { banner: '#7ddc5a', scarf: '#7ddc5a' }, { aura: '#ffd23f', hat: 'crown', hatCol: '#e8c048', hair: '#c8a060', cape: '#5a8a3a' }],
+  ],
+  chemist: [
+    [{ gloves: '#9aff5a' }, { tanks: '#9aff5a' }, { coat: '#c8e85a', hair: '#3a8a2a', face: 'gasmask' }, { pads: '#5a8a2a', knee: '#5a8a2a', hat: 'hood', hatCol: '#a8c83a' }, { aura: '#9aff5a', coat: '#3a5a1a', cape: '#9aff5a' }],
+    [{ scarf: '#7fd8ff' }, { pack: '#7fd8ff' }, { coat: '#bfe4ff', hair: '#e8f4ff', top: '#7fd8ff' }, { hat: 'hood', hatCol: '#e8f4ff', pads: '#7fd8ff' }, { aura: '#7fd8ff', face: 'visor', visorCol: '#aef4ff', cape: '#5ab4e8' }],
+    [{ emblem: '#ffd23f' }, { knee: '#ffd23f' }, { coat: '#6a3a8a', hat: 'tophat', hatCol: '#4a2a6a', hatCol2: '#ffd23f' }, { pads: '#ffd23f', gloves: '#ffd23f', face: 'monocle', visorCol: '#ffd23f' }, { aura: '#ffd23f', coat: '#e8c048', hat: 'crown', hatCol: '#fff0a0' }],
+  ],
+  banker: [
+    [{ gloves: '#f2f2ee' }, { emblem: '#ffd23f' }, { top: '#2a4a8a', sleeves: '#2a4a8a', pants: '#2a4a8a', vest: '#e8c048' }, { coat: '#1e3460', pack: '#e8c048' }, { aura: '#ffd23f', coat: '#e8c048', hat: 'crown', hatCol: '#fff0a0', hair: '#9a9a9a', pants: '#e8c048' }],
+    [{ knee: '#5ad8a0' }, { face: 'shades' }, { top: '#3a5a4a', sleeves: '#3a5a4a', pants: '#3a5a4a', hat: 'none', hair: '#2a2a2a', vest: '#22242c' }, { coat: '#2a3a34', pads: '#5ad8a0' }, { aura: '#5ad8a0', cape: '#1c1c22', hat: 'tophat', hatCol: '#5ad8a0', hatCol2: '#ffd23f' }],
+    [{ face: 'eyepatch' }, { hat: 'cowboy', hatCol: '#2a2228', hatCol2: '#c8302a' }, { top: '#5a1e1a', sleeves: '#5a1e1a', pants: '#2a1a1a', scarf: '#ffd23f' }, { coat: '#3a1410', gloves: '#1c1c22' }, { aura: '#ff5a4a', pads: '#ffd23f', cape: '#c8302a' }],
+  ],
+  comms: [
+    [{ face: 'monocle', visorCol: '#7ddc5a' }, { pack: '#4a5a3a' }, { hat: 'ghillie', hatCol: '#56662e', top: '#4a5a2a', sleeves: '#4a5a2a', face: 'nvg' }, { coil: '#7ddc5a', vest: '#3a4a22' }, { aura: '#7ddc5a', cape: '#3a4a22', banner: '#7ddc5a' }],
+    [{ scarf: '#ffd23f' }, { gloves: '#ffd23f' }, { hat: 'beret', hatCol: '#c8302a', top: '#6a5a2a', sleeves: '#6a5a2a' }, { banner: '#ffd23f', pads: '#ffd23f' }, { aura: '#ffd23f', hat: 'officer', hatCol: '#3a4a34', coat: '#6a5a2a' }],
+    [{ knee: '#c8302a' }, { emblem: '#c8302a' }, { hat: 'helmet', hatCol: '#4a4a40', armor: '#5a3a30', face: 'goggles' }, { tanks: '#c8302a', pads: '#c8302a' }, { aura: '#ff5a4a', hat: 'officer', hatCol: '#5a1e1a', hatCol2: '#ffd23f', coat: '#5a1e1a' }],
+  ],
   tesla: [
     [{ gloves: '#d0843a' }, { coil: '#b49aff' }, { top: '#2a4a8a', sleeves: '#2a4a8a', pants: '#1e3460' }, { pads: '#d0843a', cape: '#1e3460' }, { aura: '#8ab4ff', hat: 'crown', hatCol: '#d0a040', hatCol2: '#8ab4ff' }],
     [{ knee: '#d0843a' }, { pads: '#b49aff' }, { top: '#5a2a6a', sleeves: '#5a2a6a', hat: 'helmet', hatCol: '#3a2f5a', face: 'visor', visorCol: '#e0a8ff' }, { armor: '#3a2048', gloves: '#e0a8ff' }, { aura: '#e0a8ff', hat: 'horned', hatCol: '#3a2048', horns: '#e0a8ff', cape: '#5a2a6a' }],
@@ -1377,11 +1453,51 @@ function outfit(cls: ClassId, tiers: readonly number[]): HeroLook {
 export function drawGearHero(cls: ClassId, frame: number, tiers: readonly number[]): HTMLCanvasElement {
   return paintHero(outfit(cls, tiers), CLASS_ORDER.indexOf(cls), frame);
 }
+/** A gun with what its upgrades bolt onto it (owner 2026-11-29: the gun should change as it's upgraded). Each path
+ * adds its own parts in its own colour: path 1 a muzzle device, a bigger magazine, a rib along the barrel; path 2 a
+ * sight, an under-barrel grip, a long scope; path 3 a laser, coloured wraps, a canister. Tier 5 glows. The parts are
+ * fitted to the gun's outline, so they sit right on any of the guns (and on the tier-3 gun swaps). */
+export function drawGearGun(cls: ClassId, tiers: readonly number[], evo: 0 | 1 | undefined, acc: readonly string[]): HTMLCanvasElement {
+  const base = buildArt().canvases[evo === undefined ? `gun-${cls}` : `gun-${cls}-u${evo}`];
+  const data = base.getContext('2d')!.getImageData(0, 0, base.width, base.height).data, W = base.width, H = base.height;
+  // the gun's top and bottom edge at art column x, and how far right it reaches
+  const col = (x: number): [number, number] | null => {
+    const px = Math.max(0, Math.min(W - 1, Math.round(x * RES))); let t = -1, b = -1;
+    for (let y = 0; y < H; y++) if (data[(y * W + px) * 4 + 3] > 120) { if (t < 0) t = y; b = y; }
+    return t < 0 ? null : [t / RES, (b + 1) / RES];
+  };
+  let xr = 0; for (let x = GUN_W - 0.2; x > 4; x -= 0.2) if (col(x)) { xr = x; break; }
+  const at = (x: number): [number, number] => col(x) ?? col(x - 1) ?? col(x + 1) ?? [5, 7];
+  const [a, b, k] = tiers, [cA, cB, cK] = acc, DARK = '#23262d';
+  const parts = sprite(GUN_W, GUN_H, (ctx) => {
+    const mid = (x: number) => { const [t, bo] = at(x); return (t + bo) / 2; };
+    // path 1: muzzle device, bigger magazine, rib
+    if (a >= 1) { const m = mid(xr - 0.6); rr(ctx, Math.min(GUN_W - 2.4, xr - 0.8), m - 1.3, 2.2, 2.6, 0.5); shade(ctx, a >= 3 ? cA : DARK, xr - 0.8, m - 1.3, 2.2, 2.6); edge(ctx, 0.3); ctx.fillStyle = cA; ctx.fillRect(Math.min(GUN_W - 2.2, xr - 0.6), m - 1.3, 0.5, 2.6); }
+    if (a >= 2) { const [, bo] = at(8.4); rr(ctx, 7.2, bo - 0.6, 2.4, Math.min(3.6, GUN_H - bo + 0.2), 0.6); shade(ctx, DARK, 7.2, bo - 0.6, 2.4, 3.6); edge(ctx, 0.3); ctx.fillStyle = cA; ctx.fillRect(7.4, bo + 0.6, 2, 0.6); }
+    if (a >= 4) { for (let x = 10; x < xr - 1.4; x += 1.6) { const [t] = at(x); ctx.fillStyle = cA; ctx.fillRect(x, t - 0.1, 1, 0.7); } }
+    // path 2: sight, under-barrel grip, long scope
+    if (b >= 1) { const [t] = at(8.6); rr(ctx, 7, Math.max(0.2, t - 1.5), 3.4, 1.7, 0.6); shade(ctx, DARK, 7, t - 1.5, 3.4, 1.7); edge(ctx, 0.3); ell(ctx, 10.2, Math.max(1, t - 0.65), 0.6, 0.6); ctx.fillStyle = cB; ctx.fill(); }
+    if (b >= 2) { const [, bo] = at(13); rr(ctx, 12, bo - 0.4, 1.8, Math.min(3, GUN_H - bo), 0.6); shade(ctx, cB, 12, bo - 0.4, 1.8, 3); edge(ctx, 0.3); }
+    if (b >= 4) { const [t] = at(9); rr(ctx, 5.6, Math.max(0.1, t - 2.2), 7.4, 1.5, 0.7); shade(ctx, DARK, 5.6, t - 2.2, 7.4, 1.5); edge(ctx, 0.3); ell(ctx, 13, Math.max(0.9, t - 1.45), 0.75, 0.75); ctx.fillStyle = cB; ctx.fill(); ctx.fillStyle = cB; ctx.fillRect(7, Math.max(0.1, t - 2.2), 0.7, 1.5); }
+    // path 3: laser, wraps, canister
+    if (k >= 1) { const m = mid(14); rr(ctx, 13.2, m + 0.2, 2.4, 1.2, 0.4); shade(ctx, DARK, 13.2, m + 0.2, 2.4, 1.2); edge(ctx, 0.25); ell(ctx, 15.6, m + 0.8, 0.45, 0.45); ctx.fillStyle = cK; ctx.fill(); }
+    if (k >= 2) { const [t, bo] = at(6); ctx.fillStyle = cK; ctx.fillRect(5.6, t, 0.9, bo - t); }
+    if (k >= 3) { const [, bo] = at(4.6); ell(ctx, 5.2, Math.min(GUN_H - 1.3, bo + 0.6), 1.5, 1.2); shade(ctx, cK, 3.7, bo - 0.6, 3, 2.4, 0.45, 0.3); edge(ctx, 0.3); }
+    if (k >= 4) { for (const x of [10.4, 16]) { if (x > xr - 1) continue; const [t, bo] = at(x); ctx.fillStyle = cK; ctx.fillRect(x, t, 0.8, bo - t); } }
+  }, { outline: 0.3 });
+  const [c, g] = makeCanvas(W, H);
+  // tier 5: the whole gun glows in its path's colour
+  const top = Math.max(a, b, k), tc = a >= 5 ? cA : b >= 5 ? cB : k >= 5 ? cK : null;
+  if (tc) { g.save(); g.scale(RES, RES); glow(g, 10, 6, 11, tc, 0.5); g.restore(); }
+  g.drawImage(base, 0, 0); g.drawImage(parts, 0, 0);
+  if (top >= 5 && tc) { g.save(); g.scale(RES, RES); glow(g, Math.min(GUN_W - 1.5, xr), (at(xr - 0.6)[0] + at(xr - 0.6)[1]) / 2, 2.2, tc, 0.85); g.restore(); }
+  return c;
+}
 /** A soldier with its upgrade gear and gun, as a picture for the DOM (like armedIcon). */
-export function armedGearIcon(cls: ClassId, evo: 0 | 1 | undefined, body: HTMLCanvasElement, key: string): string {
+export function armedGearIcon(cls: ClassId, evo: 0 | 1 | undefined, body: HTMLCanvasElement, key: string, gunCanvas?: HTMLCanvasElement): string {
   const hit = iconCache.get(key);
   if (hit) return hit;
-  const art = buildArt().canvases, gun = art[evo === undefined ? `gun-${cls}` : `gun-${cls}-u${evo}`];
+  const art = buildArt().canvases, gun = gunCanvas ?? art[evo === undefined ? `gun-${cls}` : `gun-${cls}-u${evo}`];
   const [x0, y0, w, h] = [0, -0.5, 32, 21], out = 6;
   const [c, ctx] = makeCanvas(w * out, h * out);
   const k = out / RES;

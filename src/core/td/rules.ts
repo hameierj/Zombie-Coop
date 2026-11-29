@@ -15,6 +15,8 @@ export interface Stats {
   aura: { rate: number; range: number; dmg: number; detect?: boolean } | null;
   /** Signature moves from the highest tier that has one (see Mods). */
   zone?: ZoneDef; burst?: { every: number; shots: number }; power?: { every: number; mult: number }; spin?: number;
+  /** Money (see Mods). */
+  bounty?: number; income?: number; interest?: { pct: number; cap: number };
 }
 /** Upgrades bought on a soldier, in path order. */
 export function mods(cls: ClassId, tiers: Tiers): Mods[] {
@@ -26,6 +28,7 @@ export function mods(cls: ClassId, tiers: Tiers): Mods[] {
 export function baseStats(cls: ClassId, tiers: Tiers): Stats {
   const d = soldierDef(cls);
   const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: 0, stun: 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, detect: !!d.detect, blast: !!d.blast, aura: null };
+  if (d.income) s.income = d.income;
   let dmgMul = 1;
   // the gun art follows the path that's furthest along (tier 3+)
   const evoPath = tiers[0] >= 3 || tiers[1] >= 3 ? (tiers[0] >= tiers[1] ? 0 : 1) : -1;
@@ -36,6 +39,7 @@ export function baseStats(cls: ClassId, tiers: Tiers): Stats {
     s.knock = Math.max(s.knock, m.knock ?? 0); s.mark = Math.max(s.mark, m.mark ?? 0); if (m.ap) s.ap = true;
     s.execute = Math.max(s.execute, m.execute ?? 0); s.bossDmg = Math.max(s.bossDmg, m.bossDmg ?? 1);
     if (m.detect) s.detect = true; if (m.blast) s.blast = true;
+    if (m.bounty) s.bounty = Math.max(s.bounty ?? 0, m.bounty); if (m.income) s.income = (s.income ?? 0) + m.income; if (m.interest && m.interest.pct >= (s.interest?.pct ?? 0)) s.interest = m.interest;
     if (m.zone) s.zone = m.zone; if (m.burst) s.burst = m.burst; if (m.power) s.power = m.power; if (m.spin) s.spin = Math.max(s.spin ?? 0, m.spin);
     if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect) };
   }

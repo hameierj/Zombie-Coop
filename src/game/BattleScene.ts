@@ -20,7 +20,7 @@ import { ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, 
 import { heroDef, abilityName } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze } from './mazeart.ts';
-import { gearBody } from './gear.ts';
+import { gearBody, gearGun } from './gear.ts';
 import { waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
 /** Every zombie gets an id, so co-op guests can match the host's snapshots to the zombies they draw. */
@@ -79,6 +79,8 @@ interface Zombie {
   strain: ZombieId; variety: VarietyId; special: SpecialId | null; announced: boolean; tier: number; lnHp: number; hp: number; p: number; l: number; speed: number; horde: boolean; boss: boolean; atWall: boolean; slow: number; burn: number; vuln?: number; ult?: boolean;
   shredded?: boolean;  // killed by the shredder: no DNA (only the squad's kills pay)
   flash: number; phase: number; alive: boolean; sprite?: Phaser.GameObjects.Sprite;
+  /** Burrowers: underground right now (can't be hit), and seconds until it dives or surfaces. Chemist: extra cash share. */
+  under?: boolean; digT?: number; bounty?: number;
   back?: number;       // drawing only: art px pushed back up the road so a pile at the shredder forms a visible queue
   bossKind?: M.BossKind; look?: ZombieId; scale?: number; tint?: number;
   armour?: number;     // Iron Juggernaut: armour left (in HP units); it takes half damage until it breaks
@@ -111,7 +113,9 @@ interface ShotFx { hue?: string; beam?: boolean; col?: number; frost?: boolean; 
 /** Something a soldier left on the road (see ZoneDef). */
 interface Zone { id: number; by: number; def: ZoneDef; path: number; p: number; l: number; t: number; uses: number; seen: Set<Zombie>; pulse: number; age: number }
 /** How hard each gun kicks, and how big its muzzle flash is (tower defense). */
-const KICK: Partial<Record<ClassId, number>> = { pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4 };
+const KICK: Partial<Record<ClassId, number>> = { pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4 };
+/** The new units borrow an older gun's sound. */
+const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow' };
 const FLASH_K: Partial<Record<ClassId, number>> = { shotgun: 1.6, sniper: 1.7, mg: 1.15, rail: 1.5 };
 interface FloatText { obj: Phaser.GameObjects.Text; t: number; vy: number; style?: string }
 interface Crate { img: Phaser.GameObjects.Image; t: number; color: number }
@@ -128,6 +132,7 @@ const hex = (css: string) => Number.parseInt(css.slice(1), 16);
 const RANGE_COLOR: Record<ClassId, number> = {
   pistol: 0xf2f2f2, bow: 0x7ddc5a, shotgun: 0xff9a3c, rifle: 0x4aa3ff, sniper: 0x7fe8ff, flamer: 0xff5a5a, grenade: 0xd8c46a,
   mg: 0xc0c8d0, drone: 0x4ad6c8, rail: 0x5a8cff, mortar: 0xb08850, tesla: 0x9a8aff,
+  chemist: 0x9aff5a, comms: 0x5ef0ff, banker: 0xffd23f, farmer: 0xe0bc50,
 };
 
 const ULT_Z_TINT: Partial<Record<string, number>> = Object.fromEntries(M.COLOURS.map((c) => [c, Phaser.Display.Color.HexStringToColor(M.strainById(c).color).color]));
@@ -768,7 +773,7 @@ export class BattleScene extends Phaser.Scene {
       if (gd.kind === 'oil' && gd.fire) { const was = gd.fire; gd.fire = gd.fire > 0 ? Math.max(0, gd.fire - dt) : Math.min(0, gd.fire + dt); if (was > 0 && gd.fire === 0) gd.fire = -8; }
       if (!wave) continue;
       // effects (the host / solo game only)
-      const inside = this.zombies.filter((z) => z.alive && z.p < 1 && (z.path ?? 0) === gp && (((z.p - gd.p) / rp) ** 2 + ((z.l - gd.l) / d.rl) ** 2) <= 1);
+      const inside = this.zombies.filter((z) => z.alive && z.p < 1 && (z.path ?? 0) === gp && (((z.p - gd.p) / rp) ** 2 + (this.mz ? 0 : ((z.l - gd.l) / d.rl) ** 2)) <= 1);
       if (gd.kind === 'wire') {
         const seen = this.wireHit.get(gd.id) ?? new Set<Zombie>(); this.wireHit.set(gd.id, seen);
         for (const z of inside) {
@@ -935,7 +940,8 @@ export class BattleScene extends Phaser.Scene {
     const hp = green ? Math.max(1, Math.min(5, lvl)) : zt.big || kind === 'bloater' ? Math.max(1, Math.round(zt.hp * mult)) : zt.hp;
     this.tdStats(z, hp, 0, 1);
     z.kind = kind; z.camo = camo; z.regrow = regrow; z.big = !!zt.big; z.mult = mult; z.armoured = !!zt.armour; z.announced = true;
-    z.path = at.path; z.p = at.p; z.l = at.l;
+    // maze maps: single file down the middle of the road (owner 2026-11-29), with a hair of wobble so they don't stack exactly
+    z.path = at.path; z.p = at.p; z.l = this.mz ? (Math.random() - 0.5) * 0.16 : at.l;
     z.scale = zt.scale; z.tint = zt.tint;
     z.speed = ((green ? GREEN_SPEED[hp] : zt.speed) * (0.94 + Math.random() * 0.12)) / C.walkSec;
     if (green) { z.gLv = hp; z.tint = GREEN_TINT[hp]; }
@@ -1045,7 +1051,7 @@ export class BattleScene extends Phaser.Scene {
     z.over = Math.max(0, eff - z.hp * max);
     if (z.regrow) z.regrowT = 0;   // regrowing waits until it hasn't been hit for a while
     this.damage(z, eff / max, label ? (eff >= 100 ? fmtInt(eff) : eff >= 10 ? eff.toFixed(0) : eff.toFixed(1).replace(/\.0$/, '')) : '', crit);
-    if (!z.boss) { const after = z.alive ? Math.ceil(z.hp * max - 1e-6) : 0; if (before > after) this.tdPay(before - after); }
+    if (!z.boss) { const after = z.alive ? Math.ceil(z.hp * max - 1e-6) : 0; if (before > after) this.tdPay((before - after) * (1 + (z.bounty ?? 0))); }
     if (z.alive && z.kind === 'green') this.tdGreenLook(z);
   }
   /** Cash for levels knocked off (Hostile Takeover doubles it). */
@@ -1097,10 +1103,10 @@ export class BattleScene extends Phaser.Scene {
     let k = 0;
     const kids: Zombie[] = [];
     for (const c of zt.children) for (let i = 0; i < c.n; i++, k++) {
-      const off = (k - 0.5) * 0.008 * this.pU(z.path ?? 0);
+      const off = (k - 0.5) * (this.mz ? 0.024 : 0.008) * this.pU(z.path ?? 0);
       kids.push(this.tdSpawn(c.k, c.lvl ?? 1, { p: Math.max(0, Math.min(0.995, z.p - off)), l: Math.max(-1, Math.min(1, z.l + (Math.random() - 0.5) * 0.5)), path: z.path ?? 0 }, !!z.camo, !!z.regrow, z.mult ?? 1));
     }
-    for (const kid of kids) { kid.by = z.by; kid.burn = z.burn; kid.burnDps = z.burnDps; kid.burnBy = z.burnBy; kid.slow = z.slow; kid.slowT = z.slowT; }
+    for (const kid of kids) { kid.by = z.by; kid.bounty = z.bounty; kid.burn = z.burn; kid.burnDps = z.burnDps; kid.burnBy = z.burnBy; kid.slow = z.slow; kid.slowT = z.slowT; }
     if (over > 0.001 && kids[0]) this.tdHit(kids[0], over, null, false, z.by, false, 'pct');
   }
   private tdLost() {
@@ -1137,7 +1143,7 @@ export class BattleScene extends Phaser.Scene {
       const bob = Math.floor(this.time.now / 450 + u.slot) % 2;
       if (s.hop !== undefined) { fy -= Math.sin((1 - s.hop / 0.24) * Math.PI) * 4 * px; s.hop -= dt; if (s.hop <= 0) s.hop = undefined; }
       // it faces whatever it last shot at; the recoil rocks it back on its heels and squashes it a touch
-      const face = s.face ?? 1, kick = Math.min(1, s.recoil / 4);
+      const face = s.face ?? 1, kick = Math.max(-1, Math.min(1, s.recoil / 4));
       s.idle = (s.idle ?? 9) + dt;
       if (s.idle > 1.2) {   // nothing to shoot: the gun comes back level and sweeps slowly
         const rest = (face < 0 ? Math.PI : 0) + Math.sin(this.time.now / 900 + u.id) * 0.12 * face;
@@ -1145,10 +1151,12 @@ export class BattleScene extends Phaser.Scene {
       }
       s.body.setTexture(u.hero ? `hero-${u.cls}-${bob}` : this.gearTex(u.cls, u.tiers, bob)).setPosition(fx, fy).setDepth(fy)
         .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
-      s.recoil = Math.max(0, s.recoil - dt * 22);
+      s.recoil = s.recoil > 0 ? Math.max(0, s.recoil - dt * 22) : Math.min(0, s.recoil + dt * 22);   // (a melee lunge is a negative kick)
       const gx = fx + (face * (HERO_GRIP.x - HERO_W / 2) * px - Math.cos(s.aim) * s.recoil * px) * fit;
       const gy = fy - ((HERO_H - HERO_GRIP.y) * px + bob * px + Math.sin(s.aim) * s.recoil * px) * fit;
-      const gk = st.evo === undefined ? `gun-${u.cls}` : `gun-${u.cls}-u${st.evo}`;
+      let gk = st.evo === undefined ? `gun-${u.cls}` : `gun-${u.cls}-u${st.evo}`;
+      const gg = u.hero ? null : gearGun(u.cls, u.tiers, st.evo);   // the gun with its upgrade parts
+      if (gg) { if (!this.textures.exists(gg.key)) this.textures.addCanvas(gg.key, gg.canvas); gk = gg.key; }
       if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
       s.gun.setVisible(u.hero !== 'chad').setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim).setFlipY(Math.cos(s.aim) < 0).setDepth(fy + 1).setScale(sc);
       if (u.hero) this.heroTag(u, fx, fy - HERO_H * px * fit - 2 * px);
@@ -1203,7 +1211,7 @@ export class BattleScene extends Phaser.Scene {
       if (called) { const [cx, cy] = this.zombieCenter(target); this.floatText('CALLED SHOT', cx, cy - 22 * this.px, true); this.shake(120, 0.004); }
       if (st.zone && !st.zone.aimed) { s.zoneT = (s.zoneT ?? 0) - 1 / drawn; if (s.zoneT <= 0) { s.zoneT = st.zone.every; this.tdDrop(u.id, st.zone, { path: target.path ?? 0, p: target.p, l: target.l }); } }
       const splashed = st.splash > 0 ? this.zombies.filter((z) => z.alive && !hits.includes(z) && this.dist(z, target!) < st.splash) : [];
-      if (st.splash > 0) { const [tx, ty] = this.zombieCenter(target); this.explode(tx, ty + 6 * this.px, Math.min(1.4, 0.4 + st.splash * 6)); }
+      if (st.splash > 0 && u.cls !== 'chemist' && u.cls !== 'farmer') { const [tx, ty] = this.zombieCenter(target); this.explode(tx, ty + 6 * this.px, Math.min(1.4, 0.4 + st.splash * 6)); }
       if (run.mirror) continue;   // guests only draw the shots
       const type = st.blast ? 'blast' : u.cls === 'flamer' ? 'fire' : 'hit';
       for (const z of [...hits, ...splashed]) {
@@ -1214,6 +1222,7 @@ export class BattleScene extends Phaser.Scene {
         if (st.stun && !frost && Math.random() < st.stun * (z.boss ? 0.25 : z.big ? 0.5 : 1)) z.stun = Math.max(z.stun ?? 0, z.boss ? 0.25 : 0.7);
         if (st.burn && !immune) { z.burn = Math.max(z.burn, 3); if (st.burn >= (z.burnDps ?? 0)) { z.burnDps = st.burn; z.burnBy = u.id; } }
         if (st.mark && !immune) z.mark = Math.max(z.mark ?? 0, st.mark);
+        if (st.bounty) z.bounty = Math.max(z.bounty ?? 0, st.bounty);
         if (st.execute && !z.boss && !z.big && Math.random() < st.execute) {   // headshot: dead, whatever its health
           const [hx, hy] = this.zombieCenter(z);
           this.floatText('HEADSHOT', hx, hy - 30 * this.px, true); this.skullPop(hx, hy - 4 * this.px); game.headshot();
@@ -1420,6 +1429,11 @@ export class BattleScene extends Phaser.Scene {
         const boost = (screamers.some((s) => s !== z && this.dist(z, s) < 0.16) ? 1.4 : 1) * (king && z.horde && !z.boss ? 1.35 : 1);
         let sp = z.speed * (1 - z.slow) * boost;
         if (z.stun && z.stun > 0) { z.stun -= dt; sp = 0; }
+        else if (z.kind === 'burrower') {   // digs under for a stretch (can't be hit, moves fast), then comes up further on
+          z.digT = (z.digT ?? 2.2 + Math.random() * 1.4) - dt;
+          if (z.digT <= 0 && (z.under || z.p < 0.86)) { z.under = !z.under; z.digT = z.under ? 1.5 : 3.4; const [dx, dy] = this.zScreen(z); this.burst(dx, dy, 0x8a6a42, 8); for (let i = 0; i < 6; i++) this.part('debris', dx, dy, { vx: (Math.random() - 0.5) * 80 * this.px, vy: (Math.random() - 0.5) * 30 * this.px, z: 2 * this.px, vz: (50 + Math.random() * 70) * this.px, life: 0.6, s0: this.px * 0.2, tint: 0x6a4a2a }); }
+          if (z.under) sp *= 2.4;
+        }
         const pk = this.pK(z.path ?? 0);
         if (z.bossKind === 'leaper') this.leap(z, sp * pk, dt);
         else { z.p = Math.min(1, z.p + sp * pk * dt); z.phase += dt * 6 * sp * C.walkSec; }
@@ -1625,7 +1639,7 @@ export class BattleScene extends Phaser.Scene {
   /** Leaper: how high it is in its leap (art px). */
   private lift(z: Zombie) { return z.air && z.air > 0 ? Math.sin(Math.PI * (1 - z.air / 0.8)) * 34 : 0; }
   /** Can the squad shoot this zombie right now? (not while a Leaper is in the air, or a Fog March zombie is hidden) */
-  private hittable(z: Zombie) { return !(z.air && z.air > 0) && !(z.fog && z.p < 0.5); }
+  private hittable(z: Zombie) { return !(z.air && z.air > 0) && !(z.fog && z.p < 0.5) && !z.under; }
   /** Leaper: crouch (can be shot), then a long leap (can't), averaging its walking speed. */
   private leap(z: Zombie, sp: number, dt: number) {
     const CROUCH = 1.6, AIR = 0.8;
@@ -1776,8 +1790,8 @@ export class BattleScene extends Phaser.Scene {
     }
     const [mx, my] = this.muzzle(s);
     if (TD) this.shotExtras(s, cls, mx, my);
-    sfx.shot(cls);
-    if (cls !== 'bow' && cls !== 'drone' && Math.random() < 0.35) this.light(mx, my, 22, 0xffc080, 0.5, 0.05);
+    sfx.shot(SHOT_SFX[cls] ?? cls);
+    if (cls !== 'bow' && cls !== 'drone' && cls !== 'farmer' && cls !== 'chemist' && Math.random() < 0.35) this.light(mx, my, 22, 0xffc080, 0.5, 0.05);
     const fly = (key: string, x2: number, y2: number, ms: number, after?: () => void) => {
       const b = this.take(key).setPosition(mx, my).setRotation(Math.atan2(y2 - my, x2 - mx)).setScale(this.S * (key === 'arrow' ? 1.4 : 1)).setBlendMode(key === 'arrow' ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD).setDepth(8600).setAlpha(1);
       this.tweens.add({ targets: b, x: x2, y: y2, duration: ms, onComplete: () => { this.give(b); after?.(); } });
@@ -1785,6 +1799,20 @@ export class BattleScene extends Phaser.Scene {
     if (evo !== undefined) this.ultShot(s, cls, evo, hits, mx, my);
     switch (cls) {
       case 'pistol': s.flashT = 0.04; this.tracer(mx, my, tx, ty, 1, fx?.col ?? 0xffe2b0, 0.08); this.hitFx(tx, ty); break;
+      case 'comms': { this.tracer(mx, my, tx, ty, 1, fx?.col ?? 0x8af4ff, 0.09); this.rings.push({ x: tx, y: ty, t: 0, life: 0.3, r: 14 * px }); this.spark(tx, ty); break; }
+      case 'banker': { fly('pellet', tx, ty, 140, () => { this.burst(tx, ty, 0xffd23f, 5); this.spark(tx, ty); }); break; }
+      case 'farmer': {   // a jab: the fork lunges out (negative recoil) and a white sweep cuts across everything it reaches
+        const pts = hits.map((z) => this.zombieCenter(z));
+        for (const [x, y] of pts) { this.tracer(s.body.x, s.body.y - 12 * px * this.crowd, x, y, 2.2, 0xf4f4f4, 0.09); this.hitFx(x, y, true); }
+        break;
+      }
+      case 'chemist': {   // a flask tumbles over and bursts in a splash of whatever it's brewing
+        const col = fx?.col ?? 0x8aff5a, f = this.take('grenade').setPosition(mx, my).setScale(this.S * 1.3 * this.crowd).setDepth(8600).setAlpha(1).setTint(col);
+        this.tweens.add({ targets: f, x: tx, duration: 400, onUpdate: (tw) => { f.y = my + (ty - my) * tw.progress - Math.sin(tw.progress * Math.PI) * 30 * px; f.setRotation(tw.progress * 9); },
+          onComplete: () => { f.clearTint(); this.give(f); this.burst(tx, ty, col, 10); this.light(tx, ty, 40, col, 0.7, 0.2); this.rings.push({ x: tx, y: ty + 6 * px, t: 0, life: 0.35, r: 26 * px });
+            for (let i = 0; i < 5; i++) this.part('gas', tx + (Math.random() - 0.5) * 20 * px, ty + (Math.random() - 0.3) * 12 * px, { vx: (Math.random() - 0.5) * 30 * px, vy: -10 * px, life: 0.7 + Math.random() * 0.5, s0: (8 * px) / 56, s1: (22 * px) / 56, a: 0.6 }); } });
+        break;
+      }
       case 'rifle': s.flashT = 0.04; this.tracer(mx, my, tx, ty, fx?.col ? 1.5 : 1.1, fx?.col ?? 0xffd69a, 0.07); this.hitFx(tx, ty); break;
       case 'bow': { const last = this.zombieCenter(hits[hits.length - 1]); fly('arrow', last[0], last[1], 160, () => this.spark(last[0], last[1])); break; }
       case 'shotgun': s.flashT = 0.07; for (const z of hits) { const [x, y] = this.zombieCenter(z); for (let i = 0; i < 3; i++) this.tracer(mx, my, x + (Math.random() - 0.5) * 8 * px, y + (Math.random() - 0.5) * 8 * px, 0.8, fx?.col ?? 0xffc890, 0.06); this.hitFx(x, y, true); } break;
@@ -2393,6 +2421,11 @@ export class BattleScene extends Phaser.Scene {
       }
       z.sprite.setTexture(tex).setPosition(x, y).setScale(sc * this.S, sc * this.S * (crouch && (z.hopT ?? 1) < 0.5 ? 0.85 : 1)).setDepth(y0)
         .setAlpha(z.fog && z.p < 0.5 ? 0.22 : z.camo ? 0.45 + 0.1 * Math.sin(this.time.now / 260 + z.phase) : 1);
+      if (z.under) {   // underground: just a mound of earth ploughing along the road
+        z.sprite.setAlpha(0);
+        sh.fillStyle(0x4a3420, 0.95).fillEllipse(x, y - px, 15 * px * this.zK(), 6 * px * this.zK(), 12); sh.fillStyle(0x7a5a36, 0.95).fillEllipse(x - px, y - 2.2 * px, 10 * px * this.zK(), 3.6 * px * this.zK(), 12); sh.fillStyle(0x000000, 0.34);
+        if (Math.random() < 0.3) this.part('debris', x + (Math.random() - 0.5) * 10 * px, y, { vx: (Math.random() - 0.5) * 40 * px, vy: 0, z: px, vz: (30 + Math.random() * 40) * px, life: 0.4, s0: px * 0.14, tint: 0x6a4a2a });
+      }
       if (z.flash > 0) z.sprite.setTintFill(0xffffff);
       else if (z.boss) z.sprite.setTint(z.tint ?? 0xff9a9a);
       else if (z.kind) z.sprite.setTint(z.regrow && Math.floor(this.time.now / 500 + z.phase) % 3 === 0 ? 0xff8ad0 : (z.stun ?? 0) > 0 ? 0xc8d8ff : z.big ? z.tint ?? 0xffffff : 0xffffff);

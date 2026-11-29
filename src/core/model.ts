@@ -9,7 +9,9 @@
 // Squad power grows from two halves of similar size: Damage ranks (DNA) and Guns (rare drops at your current tier).
 // The big passive tree gives squad-wide perks; hordes are optional challenges that unlock unit types and tree regions.
 
-export type ClassId = 'pistol' | 'bow' | 'shotgun' | 'rifle' | 'sniper' | 'flamer' | 'grenade' | 'mg' | 'drone' | 'rail' | 'mortar' | 'tesla';
+export type ClassId = 'pistol' | 'bow' | 'shotgun' | 'rifle' | 'sniper' | 'flamer' | 'grenade' | 'mg' | 'drone' | 'rail' | 'mortar' | 'tesla'
+  // tower defense only (not in CLASSES, so the idle game never sees them)
+  | 'chemist' | 'comms' | 'banker' | 'farmer';
 /** A DNA colour. Each colour is named after the first zombie type of its family. */
 export type StrainId = 'shambler' | 'runner' | 'brute' | 'spitter' | 'bloater';
 export type ColourId = StrainId;
@@ -552,6 +554,23 @@ export const ULTS: Record<ClassId, [UltDef, UltDef]> = {
   tesla: [
     { name: 'Storm Caller', gun: 'Storm Coil', tag: 'Chain', color: '#b48aff', desc: 'Huge bolts that arc to three more zombies.', fx: { rate: 0.6, targets: 3, hit: 'chain' } },
     { name: 'Arc Lancer', gun: 'Arc Lance', tag: 'Stun', color: '#5ad8ff', desc: 'Rapid zaps that leave zombies stunned and crawling (60% slow).', fx: { rate: 2.2, slow: 0.6 } },
+  ],
+  // tower defense units: only the name and colour are used (for their tier-3 weapon swaps)
+  chemist: [
+    { name: 'Corrosion', gun: 'Acid Flask', tag: 'Acid', color: '#9aff5a', desc: '', fx: { rate: 0.9 } },
+    { name: 'Gel', gun: 'Gel Flask', tag: 'Slow', color: '#7fd8ff', desc: '', fx: { rate: 1.2 } },
+  ],
+  comms: [
+    { name: 'Recon', gun: 'Designator', tag: 'Mark', color: '#7ddc5a', desc: '', fx: { rate: 0.9 } },
+    { name: 'Tempo', gun: 'Field Radio', tag: 'Rapid', color: '#ffd23f', desc: '', fx: { rate: 1.2 } },
+  ],
+  banker: [
+    { name: 'Savings', gun: 'Gold Bar', tag: 'Income', color: '#ffd23f', desc: '', fx: { rate: 0.9 } },
+    { name: 'Interest', gun: 'Ticker', tag: 'Interest', color: '#5ad8a0', desc: '', fx: { rate: 1.2 } },
+  ],
+  farmer: [
+    { name: 'Reaper', gun: 'Scythe', tag: 'Heavy', color: '#e8e8f0', desc: '', fx: { rate: 0.9 } },
+    { name: 'Machinery', gun: 'Prod', tag: 'Rapid', color: '#ffb03a', desc: '', fx: { rate: 1.2 } },
   ],
 };
 /** The non-Damage upgrades that must all be maxed before a unit type can evolve. */

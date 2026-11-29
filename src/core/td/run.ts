@@ -260,6 +260,13 @@ export class Run {
     if (regen && s.lives < (s.maxLives ?? s.lives)) s.lives = Math.min(s.maxLives ?? s.lives, s.lives + regen);
     s.wave = n + 1;
     for (const g of s.gadgets ?? []) if (g.kind === 'sandbag') g.uses = SANDBAG_LEAKS;
+    // Bankers (and anything else with an income) pay their owner at the end of the wave
+    if (!this.mode.noIncome) for (const u of s.soldiers) if (!u.hero) {
+      const st = baseStats(u.cls, u.tiers), p = this.player(u.owner);
+      if (!p || (!st.income && !st.interest)) continue;
+      const pay = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, p.cash * st.interest.pct) : 0));
+      if (pay > 0) { p.cash += pay; this.emit('interest', { id: u.id, pay }); }
+    }
     for (const h of s.soldiers) if (h.hero) {
       this.heroXp(h, heroWaveXp(n));
       if (h.hero === 'chad') { const p = this.player(h.owner), lv = this.heroLevel(h); if (p && !this.mode.noIncome) { const pay = Math.floor(Math.min(150 + 60 * lv, p.cash * (0.03 + 0.002 * lv))); if (pay > 0) { p.cash += pay; this.emit('interest', { id: h.id, pay }); } } }
@@ -347,7 +354,8 @@ export class Run {
     if (this.mirror) { this.forward?.('gadget', { kind, p, l, path }); return null; }
     const s = this.s, d = GADGETS.find((x) => x.id === kind);
     if (!s || s.over || !d || (by === this.me && !this.gadgetOk(kind)) || this.mode.noGadgets || this.gadgetCount(kind, by) >= d.max) return null;
-    p = Math.max(0.06, Math.min(0.94, p)); l = Math.max(-1, Math.min(1, l));
+    // maze maps: zombies walk single file down the middle, so everything on the road sits there too
+    p = Math.max(0.06, Math.min(0.94, p)); l = s.layout === 'maze' && kind !== 'tower' ? 0 : Math.max(-1, Math.min(1, l));
     if (kind === 'sandbag') { p = 0.97; l = 0; }
     if (kind === 'tower') p = Math.max(0.2, Math.min(0.8, p));
     const c = this.gadgetCost(kind);

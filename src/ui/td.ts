@@ -635,6 +635,9 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
     out.push(`<i class="bz-sig" data-help="${esc(`${z.name}: every ${z.every} seconds, ${what}. ${z.aimed ? 'Lands on the spot you pick: tap Aim, then the road.' : 'Lands where it is shooting.'}`)}">${ZONE_ICON[z.kind]} ${esc(z.name)} · ${z.every}s</i>`);
     if (z.aimed && mine) out.push(`<button class="bz-aim ${aiming ? 'on' : ''}" data-td="aim" data-help="Pick where it lands: tap this, then tap the road inside the ring.">🎯 ${aiming ? 'Tap the road…' : 'Aim'}</button>`);
   }
+  const cashNow = run.player(u.owner)?.cash ?? 0, wave = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, cashNow * st.interest.pct) : 0));
+  if (wave > 0) out.push(`<i class="bz-sig" data-help="Pays its owner at the end of every wave${st.interest ? ` (${Math.round(st.interest.pct * 100)}% of your cash, up to $${st.interest.cap.toLocaleString('en-US')}${st.income ? `, plus $${st.income}` : ''})` : ''}.">💰 +$${wave.toLocaleString('en-US')} a wave</i>`);
+  if (st.bounty) out.push(`<i class="bz-sig" data-help="Zombies it hits pay ${Math.round(st.bounty * 100)}% more cash for every hit they take, from anyone.">🪙 +${Math.round(st.bounty * 100)}% cash</i>`);
   if (st.burst) out.push(`<i class="bz-sig" data-help="Fan fire: every ${st.burst.every} seconds it fires ${st.burst.shots} extra shots at once.">🔫 Fan fire · ${st.burst.shots} shots / ${st.burst.every}s</i>`);
   if (st.power) out.push(`<i class="bz-sig" data-help="Called shot: every ${st.power.every} seconds one shot hits ×${st.power.mult}.">🎯 Called shot ×${st.power.mult} / ${st.power.every}s</i>`);
   if (st.spin) out.push(`<i class="bz-sig" data-help="Spin-up: fires up to ${Math.round(st.spin * 100)}% faster the longer it keeps shooting.">🌀 Spin-up +${Math.round(st.spin * 100)}%</i>`);
@@ -642,7 +645,7 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
 }
 /** A soldier's picture with the gun of its furthest path. */
 const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined);
-function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla' } as Record<ClassId, string>)[cls]; }
+function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer' } as Record<ClassId, string>)[cls]; }
 /** Damage per second against one zombie: shots (crits averaged in) plus burn. */
 const dpsOf = (st: Stats) => dps(st) + st.burn;
 const fmtDps = (v: number) => (v >= 10000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v >= 100 ? String(Math.round(v)) : v.toFixed(1));
