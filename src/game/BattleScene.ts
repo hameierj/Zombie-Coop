@@ -85,7 +85,7 @@ interface Zombie {
   pay?: number; leak?: number;
   // tower defense: set health (hpMax; `hp` stays a 0–1 fraction), cash and lives, armour, who hit it last, status effects
   zid?: number;
-  hpMax?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
+  hpMax?: number; slowT?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
@@ -108,6 +108,8 @@ const RANGE_COLOR: Record<ClassId, number> = {
 const ULT_Z_TINT: Partial<Record<string, number>> = Object.fromEntries(M.COLOURS.map((c) => [c, Phaser.Display.Color.HexStringToColor(M.strainById(c).color).color]));
 const ULT_TINT = (u: M.Unit) => (u.evo === undefined ? 0xffffff : Phaser.Display.Color.HexStringToColor(M.ULTS[u.cls][u.evo].color).color);
 
+/** Tower defense: how long a slow holds at full strength after the last hit (then it fades over a fraction of a second). */
+const SLOW_HOLD = 2;
 export class BattleScene extends Phaser.Scene {
   private W = 100; private H = 100; private px = 3;
   /** Scale for RES× sprites so 1 art unit = px device pixels. */
@@ -639,14 +641,19 @@ export class BattleScene extends Phaser.Scene {
       const reach = Math.max(0.02, 1 - st.range);
       const [sx, sy] = [s.body.x, s.body.y];
       let target: Zombie | undefined, best = -Infinity;
+      let bestAff = false;
+      const spread = u.target.startsWith('all-'), order = spread ? u.target.slice(4) : u.target;
+      // 'all-' modes: a zombie that already carries this soldier's effect goes to the back of the queue
+      const has = (z: Zombie) => (st.slow > 0 && (z.slowT ?? 0) > 0) || (st.burn > 0 && z.burn > 0.25) || (st.mark > 0 && (z.mark ?? 0) >= st.mark) || (st.stun > 0 && (z.stun ?? 0) > 0);
       for (const z of this.zombies) {
         if (!z.alive || z.p < reach || !this.hittable(z)) continue;
         let v: number;
-        if (u.target === 'last') v = -z.p;
-        else if (u.target === 'strong') v = z.hp * (z.hpMax ?? 1) + z.p * 0.01;
-        else if (u.target === 'close') { const [zx, zy] = this.zScreen(z); v = -Math.hypot(zx - sx, zy - sy); }
+        if (order === 'last') v = -z.p;
+        else if (order === 'strong') v = z.hp * (z.hpMax ?? 1) + z.p * 0.01;
+        else if (order === 'close') { const [zx, zy] = this.zScreen(z); v = -Math.hypot(zx - sx, zy - sy); }
         else v = z.p;
-        if (v > best) { best = v; target = z; }
+        const aff = spread && has(z);
+        if (!target || (bestAff && !aff) || (aff === bestAff && v > best)) { best = v; target = z; bestAff = aff; }
       }
       if (!target) { s.cd = Math.max(s.cd, 0.05); return; }
       const crit = Math.random() < st.crit;
@@ -661,7 +668,7 @@ export class BattleScene extends Phaser.Scene {
       for (const z of [...hits, ...splashed]) {
         if (!z.alive) continue;
         if (st.knock && !z.boss) z.p = Math.max(0, z.p - st.knock);
-        if (st.slow) z.slow = Math.max(z.slow, z.boss ? st.slow * 0.5 : st.slow);
+        if (st.slow) { z.slow = Math.max(z.slow, z.boss ? st.slow * 0.5 : st.slow); z.slowT = SLOW_HOLD; }
         if (st.stun && Math.random() < st.stun * (z.boss ? 0.25 : 1)) z.stun = Math.max(z.stun ?? 0, z.boss ? 0.25 : 0.7);
         if (st.burn) { z.burn = Math.max(z.burn, 3); if (st.burn >= (z.burnDps ?? 0)) { z.burnDps = st.burn; z.burnBy = u.id; } }
         if (st.mark) z.mark = Math.max(z.mark ?? 0, st.mark);
@@ -863,7 +870,10 @@ export class BattleScene extends Phaser.Scene {
         this.floatText(`${M.specialById(z.special).name.toUpperCase()}!`, ax, ay - 18 * this.px, z.special === 'golden');
       }
       if (z.p < 1) {
-        z.slow = z.bossKind === 'titan' ? 0 : Math.max(0, z.slow - dt * 0.5);   // the Titan ignores slows
+        // a tower-defense slow holds for SLOW_HOLD seconds after the last hit, then fades; the Titan ignores slows
+        if (z.slowT && z.slowT > 0) z.slowT -= dt;
+        else z.slow = Math.max(0, z.slow - dt * 0.5);
+        if (z.bossKind === 'titan') z.slow = 0;
         const boost = (screamers.some((s) => s !== z && this.dist(z, s) < 0.16) ? 1.4 : 1) * (king && z.horde && !z.boss ? 1.35 : 1);
         let sp = z.speed * (1 - z.slow) * boost;
         if (z.stun && z.stun > 0) { z.stun -= dt; sp = 0; }
