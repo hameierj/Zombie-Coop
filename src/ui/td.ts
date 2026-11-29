@@ -20,7 +20,7 @@ import { coop, myName, setMyName } from './coop.ts';
 import { friends } from '../core/td/friends.ts';
 import { HEROES as HERO_DEFS, heroDef, heroXpFor, abilityOpen, abilityName, abilityIcon, HERO_MAX, type HeroId } from '../core/td/heroes.ts';
 import { winKey, xpForLevel } from '../core/td/run.ts';
-import { KNOWLEDGE, CAMP, UNIT_CHAINS, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, type KnowCat } from '../core/td/knowledge.ts';
+import { KNOWLEDGE, CAMP, unitChains, UNIT_PERK_COUNT, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, knowLock, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
 import { graphics, setGraphics, showFps, setShowFps, type Graphics } from '../core/prefs.ts';
@@ -776,8 +776,8 @@ function showKnowledge() {
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="main" aria-label="Back">↩</button><h2>Command Knowledge</h2></div>
     <div class="kn-bar"><span class="kn-pts">📘 <b>${run.knowPoints}</b> point${run.knowPoints === 1 ? '' : 's'} to spend</span><span class="sub small">1 per account level · level ${run.level}</span></div>
     <button class="kn-camp" data-td="know-cat" data-arg="camp" style="--cc:${CAMP.color}"><span>${CAMP.icon}</span><div><b>Camp</b><small>General: starting cash, kill pay, selling, lives and bosses</small></div><em>📘 ${count('camp')}/${campN}</em></button>
-    <h4 class="kn-h">Soldiers <small>Each soldier's own tree: Firepower and Supply</small></h4>
-    <div class="kn-units">${KNOW_UNITS.map((c) => `<button class="kn-unit ${count(c) ? 'some' : ''}" data-td="know-cat" data-arg="${c}" style="--cc:${catColor(c)}"><img class="px" src="${unitPic(c)}" alt=""><b>${esc(name(c))}</b><em>📘 ${count(c)}/6</em></button>`).join('')}</div>
+    <h4 class="kn-h">Soldiers <small>Each soldier's own tree: a chain for each of its upgrade paths, and combos for mixing two</small></h4>
+    <div class="kn-units">${KNOW_UNITS.map((c) => `<button class="kn-unit ${count(c) ? 'some' : ''}" data-td="know-cat" data-arg="${c}" style="--cc:${catColor(c)}"><img class="px" src="${unitPic(c)}" alt=""><b>${esc(name(c))}</b><em>📘 ${count(c)}/${UNIT_PERK_COUNT}</em></button>`).join('')}</div>
     <div class="kn-foot"><button class="td-chip ${run.knowOn ? 'on-g' : ''}" data-td="know-toggle">${run.knowOn ? '✅ Knowledge on' : '⬜ Knowledge off'}</button><span class="sub small">Applies in solo games.</span>
       <button class="td-chip" data-td="know-respec" ${own.length && run.bounty >= RESPEC_BOUNTY ? '' : 'disabled'}>♻️ Respec · 💰${RESPEC_BOUNTY}</button></div>`);
 }
@@ -785,19 +785,19 @@ function showKnowCat() {
   menuKind = 'know';
   const camp = knowCat === 'camp', own = run.knowOwned;
   const color = camp ? CAMP.color : CATEGORIES.find((x) => x.cls.includes(knowCat as ClassId))?.color ?? '#8ef0a6';
-  const chains = camp ? CAMP.chains : UNIT_CHAINS;
+  const chains = camp ? CAMP.chains : unitChains(knowCat as ClassId);
   const node = (chain: number, step: number) => {
     const k = KNOWLEDGE.find((x) => x.cat === knowCat && x.chain === chain && x.step === step)!;
     const has = own.includes(k.id), open = knowOpen(k.id, own), can = open && run.knowPoints > 0;
     return `<button class="kn-node ${has ? 'has' : can ? 'can' : open ? 'open' : 'shut'} ${knowSel === k.id ? 'sel' : ''}" data-td="know-node" data-arg="${k.id}" style="--cc:${color}"><span>${k.icon}</span><b>${esc(k.name)}</b></button>`;
   };
   const sel = KNOWLEDGE.find((x) => x.id === knowSel && x.cat === knowCat);
-  const selHtml = sel ? `<div class="ti-detail"><div><b>${sel.icon} ${esc(sel.name)}</b><span>${esc(sel.desc)}</span></div>${own.includes(sel.id) ? '<span class="good">Learned</span>' : knowOpen(sel.id, own) ? (run.knowPoints ? `<button class="btn" data-td="know-node" data-arg="${sel.id}">Learn · 📘1</button>` : '<span class="sub small">No points left</span>') : '<span class="sub small">Learn the one above first</span>'}</div>`
+  const selHtml = sel ? `<div class="ti-detail"><div><b>${sel.icon} ${esc(sel.name)}</b><span>${esc(sel.desc)}</span></div>${own.includes(sel.id) ? '<span class="good">Learned</span>' : knowOpen(sel.id, own) ? (run.knowPoints ? `<button class="btn" data-td="know-node" data-arg="${sel.id}">Learn · 📘1</button>` : '<span class="sub small">No points left</span>') : `<span class="sub small">${esc(knowLock(sel.id))}</span>`}</div>`
     : '<p class="sub small kn-tip">Tap a perk to see what it does, then tap again (or Learn) to spend a point.</p>';
   const title = camp ? `${CAMP.icon} Camp` : `<img class="px kn-ti" src="${unitPic(knowCat as ClassId)}" alt=""> ${esc(name(knowCat as ClassId))}`;
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="know" aria-label="Back">↩</button><h2>${title} Knowledge</h2></div>
     <div class="kn-bar"><span class="kn-pts">📘 <b>${run.knowPoints}</b></span></div>
-    <div class="kn-tree ${camp ? 'four' : ''}">${chains.map((label, ch) => `<div class="kn-chain"><span class="kn-clabel">${label}</span>${[0, 1, 2].map((st) => node(ch, st)).join('<i class="kn-arrow">▼</i>')}</div>`).join('')}</div>${selHtml}`);
+    <div class="kn-tree four">${chains.map((label, ch) => `<div class="kn-chain"><span class="kn-clabel">${esc(label)}</span>${[0, 1, 2].map((st) => node(ch, st)).join(!camp && ch === 3 ? '<i class="kn-arrow">＋</i>' : '<i class="kn-arrow">▼</i>')}</div>`).join('')}</div>${selHtml}`);
 }
 let rosterTab = 'infantry';
 function showRoster() {

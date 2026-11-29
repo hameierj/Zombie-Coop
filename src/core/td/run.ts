@@ -270,7 +270,7 @@ export class Run {
     for (const g of s.gadgets ?? []) if (g.kind === 'sandbag') g.uses = SANDBAG_LEAKS;
     // Bankers (and anything else with an income) pay their owner at the end of the wave
     if (!this.mode.noIncome) for (const u of s.soldiers) if (!u.hero) {
-      const st = baseStats(u.cls, u.tiers), p = this.player(u.owner);
+      const st = this.ownStats(u), p = this.player(u.owner);
       if (!p || (!st.income && !st.interest)) continue;
       const pay = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, p.cash * st.interest.pct) : 0));
       if (pay > 0) { p.cash += pay; this.emit('interest', { id: u.id, pay }); }
@@ -334,7 +334,7 @@ export class Run {
     this.emit('place', u); this.emit('change');
     return u;
   }
-  upgradeCost(u: Placed, p: number) { const c = upgradeCost(u.cls, p, u.tiers[p], this.diff), m = (u.tiers[p] === 0 ? this.know.tier1[u.cls] ?? 1 : 1) * (this.know.upgrade[u.cls] ?? 1); return m === 1 ? c : Math.max(5, Math.round((c * m) / 5) * 5); }
+  upgradeCost(u: Placed, p: number) { const c = upgradeCost(u.cls, p, u.tiers[p], this.diff), m = (u.tiers[p] === 0 ? this.know.tier1[u.cls] ?? 1 : 1) * (this.know.upgrade[u.cls] ?? 1) * (this.know.pathCost[u.cls]?.[p] ?? 1); return m === 1 ? c : Math.max(5, Math.round((c * m) / 5) * 5); }
   canUpgrade(u: Placed, p: number) {
     const r = canUpgrade(u.tiers, p);
     if (!r.ok) return { ok: false, why: r.why ?? '' };
@@ -420,7 +420,9 @@ export class Run {
     const u = this.soldier(id); if (u && u.owner === by && TARGETING.includes(t)) { u.target = t; this.save(); this.emit('change'); }
   }
   /** A soldier's or hero's own stats (before neighbours' auras). */
-  ownStats(u: Placed) { return u.hero ? heroStats(u.hero, this.heroLevel(u), u.path) : baseStats(u.cls, u.tiers); }
+  ownStats(u: Placed) { return u.hero ? heroStats(u.hero, this.heroLevel(u), u.path) : baseStats(u.cls, u.tiers, this.knowMods(u.cls, u.tiers)); }
+  /** Knowledge perks this soldier qualifies for with the tiers it has. */
+  knowMods(cls: ClassId, tiers: Tiers) { const l = this.know.mods[cls]; return l ? l.filter((x) => tiers[0] >= x.need[0] && tiers[1] >= x.need[1] && tiers[2] >= x.need[2]).map((x) => x.mod) : []; }
 
   // ---------- heroes ----------
   heroLevel(u: Placed) { return heroLevelOf(u.hxp ?? 0); }
@@ -488,7 +490,7 @@ export class Run {
     }
     const best = { rate: Math.max(1, ...auras.map((a) => a.rate)), range: Math.max(0, ...auras.map((a) => a.range)), dmg: Math.max(0, ...auras.map((a) => a.dmg)) };
     const k = this.know, c = u.cls;
-    const know = !u.hero && !!(k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c]);
+    const know = !u.hero && !!(k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c] || this.knowMods(c, u.tiers).length);
     return { auras, best, front: u.slot < SLOTS && u.slot % COLS === COLS - 1, tower: towerOf(u.slot) >= 0, know };
   }
   /** The upgrade (or hero) that gives a soldier its aura, for naming it. */
