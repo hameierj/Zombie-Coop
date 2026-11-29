@@ -2386,3 +2386,75 @@ body.td:has(#app.wide) .up-sell { height: 30px; }
 #tddock .up-rows, #tdupg .up-rows { gap: 4px; }
 .up-btn { min-height: 44px; }
 body.td #app.wide #tddock .td-card { min-height: 0; }
+
+/* ============ upgrade tree page (double-tap a card, or the picture in an upgrade panel) ============ */
+.td-mcard.wide { width: min(760px, 100%); }
+.td-mcard.tt { text-align: left; padding: 12px 14px 14px; }
+.tt-head { display: flex; align-items: center; gap: 8px; }
+.tt-head .td-back { flex: none; }
+.tt-arrow { flex: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid #c79a3a; background: linear-gradient(180deg, #f0b43a, #c47a12); color: #fff; font-size: 16px; box-shadow: 0 2px 0 #7a4a0a; }
+.tt-title { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: center; gap: 10px; flex-wrap: wrap; text-align: center; }
+.tt-title h2 { margin: 0; }
+.tt-title .ti-xp { font: 800 13px Inter, system-ui, sans-serif; color: #8ef0a6; padding: 2px 8px; border-radius: 8px; background: #10261a; border: 1px solid #2f6a45; }
+.tt-desc { margin: 6px 0 10px; text-align: center; font-size: 13px; color: var(--muted); }
+.tt-body { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.tt-port { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "pic name" "pic state" "pic cost" "stats stats"; align-items: center; column-gap: 12px; padding: 10px; border-radius: 16px;
+  background: radial-gradient(circle at 25% 30%, #2f5270, #172231 70%); border: 1px solid #3a4f6a; cursor: pointer; }
+.tt-port > img, .tt-port > .tp-big { grid-area: pic; }
+.tt-port .tp-unit { width: 86px; height: auto; }
+.tt-port .tp-big { display: grid; place-items: center; width: 76px; height: 64px; font-size: 40px; }
+.tt-port .tp-big img { width: 70px; height: auto; max-height: 56px; object-fit: contain; }
+.tt-port > b { grid-area: name; font: 400 20px var(--display); }
+.tt-port > span { grid-area: state; font: 800 12.5px Inter, system-ui, sans-serif; }
+.tt-port > span.good { color: #8ef0a6; }
+.tt-port > span.muted { color: var(--muted); }
+.tt-port > small { grid-area: cost; color: #ffd34d; font-weight: 700; }
+.tt-stats { grid-area: stats; display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 11.5px; color: #c9d4e2; }
+.tt-grid { display: flex; flex-direction: column; gap: 6px; }
+.tt-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.tt { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 4px 2px; border: 0; background: none; color: var(--text); }
+.tt-ic { position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #2c4d78, #142338 70%);
+  border: 2px solid #3d6da8; box-shadow: inset 0 -3px 0 rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.35); }
+.tt-ic .tp-gun { width: 42px; height: 26px; object-fit: contain; }
+.tt-ic .tp-ic { width: 28px; height: 28px; object-fit: contain; }
+.tt-ic .tp-em { font-size: 24px; }
+.tt.ult .tt-ic { border-color: #ffc23a; background: radial-gradient(circle at 50% 35%, #7a5a1a, #3a2408 70%); box-shadow: 0 0 10px rgba(255,194,58,.35), inset 0 -3px 0 rgba(0,0,0,.35); }
+.tt.shut .tt-ic { filter: grayscale(.8) brightness(.6); }
+.tt.shut.can .tt-ic { filter: none; border-color: #ffd34d; animation: tdpulse 1.2s ease-in-out infinite; }
+.tt-lock { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 14px; filter: none; }
+.tt b { font-size: 10.5px; line-height: 1.15; text-align: center; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tt em { font: 700 10px Inter, system-ui, sans-serif; color: #ffd34d; font-style: normal; }
+.tt.sel .tt-ic { outline: 3px solid #fff; outline-offset: 2px; }
+.tt-bubble { position: relative; margin: 2px 0 4px; padding: 10px 12px; border-radius: 14px; background: #f6efdc; color: #2a1e10; border: 2px solid #7a5a2a; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.tt-bubble::before { content: ''; position: absolute; top: -10px; left: calc((var(--col) + .5) * 20% - 9px); border: 9px solid transparent; border-top: 0; border-bottom-color: #7a5a2a; }
+.tt-bubble::after { content: ''; position: absolute; top: -7px; left: calc((var(--col) + .5) * 20% - 7px); border: 7px solid transparent; border-top: 0; border-bottom-color: #f6efdc; }
+.tt-bubble p { margin: 0 0 6px; font-size: 13.5px; line-height: 1.35; }
+.tt-bubble .fx-chips i { background: #2a3442; }
+.tt-bact { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.tt-bact small { color: #6a4a1a; font-weight: 700; }
+.tt-bact .good { color: #1f7a3a; font-weight: 800; }
+@media (min-width: 640px) { .tt-body { grid-template-columns: 190px 1fr; } .tt-port { grid-template-columns: 1fr; grid-template-areas: "pic" "name" "state" "cost" "stats"; justify-items: center; text-align: center; align-content: center; } .tt-port .tp-unit { width: 120px; } .tt-port .tp-big { width: 110px; height: 90px; } .tt-port .tp-big img { width: 100px; max-height: 80px; } .tt-stats { justify-content: center; } }
+@media (min-width: 640px) { .tt-port { align-content: start; align-self: start; position: sticky; top: 0; } }
+/* short (landscape phone) screens: a compact tree */
+@media (max-height: 520px) {
+  .td-mcard.tt { padding: 8px 12px 10px; }
+  .tt-head h2 { font-size: 22px; }
+  .tt-arrow { width: 34px; height: 34px; }
+  .tt-head .td-back { width: 38px; height: 38px; }
+  .tt-desc { margin: 2px 0 6px; font-size: 12px; }
+  .tt-body { grid-template-columns: 150px 1fr; gap: 8px; }
+  .tt-port { padding: 8px; row-gap: 2px; }
+  .tt-port .tp-unit { width: 84px; }
+  .tt-port .tp-big { width: 80px; height: 56px; }
+  .tt-port .tp-big img { width: 72px; max-height: 50px; }
+  .tt-port > b { font-size: 16px; }
+  .tt-stats { font-size: 10.5px; gap: 2px 8px; }
+  .tt-ic { width: 44px; height: 44px; }
+  .tt-ic .tp-gun { width: 34px; height: 21px; }
+  .tt b { font-size: 10px; }
+  .tt-row { gap: 4px; }
+  .tt-grid { gap: 2px; }
+  .tt-bubble { padding: 8px 10px; }
+  .tt-bubble p { font-size: 12.5px; }
+  .td-mcard.tt + .sub, .td-mcard.tt .sub.small { display: none; }
+}
