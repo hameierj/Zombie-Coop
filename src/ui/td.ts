@@ -5,7 +5,7 @@
 import type { ClassId } from '../core/model.ts';
 import { game } from '../core/state.ts';
 import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT_RANGE , TOWER_SLOT, towerSlots , TOWER_RANGE } from '../core/td/run.ts';
-import { ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
+import { FLYERS, ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl, zombieIcon, tdZombieIcon } from '../game/art.ts';
 import { gearIcon } from '../game/gear.ts';
@@ -626,7 +626,7 @@ function fitPic(cls: ClassId, tiers: readonly number[], p: number, t = tiers[p] 
   const n = [tiers[0], tiers[1], tiers[2]] as [number, number, number]; n[p] = Math.min(5, t);
   return `<img class="px tp-gun" src="${unitPic(cls, n)}" alt="">`;
 }
-const ZONE_ICON: Record<string, string> = { fire: '🔥', frost: '❄️', trap: '🪤', mine: '💣', gas: '☣️', shock: '⚡', bomb: '✈️' };
+const ZONE_ICON: Record<string, string> = { fire: '🔥', frost: '❄️', trap: '🪤', mine: '💣', gas: '☣️', shock: '⚡', bomb: '✈️', shredder: '⚙️' };
 /** The soldier's signature moves, and the Aim button for the ones the player points. */
 function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
   const out: string[] = [], z = st.zone;
@@ -635,6 +635,7 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
     out.push(`<i class="bz-sig" data-help="${esc(`${z.name}: every ${z.every} seconds, ${what}. ${z.aimed ? 'Lands on the spot you pick: tap Aim, then the road.' : 'Lands where it is shooting.'}`)}">${ZONE_ICON[z.kind]} ${esc(z.name)} · ${z.every}s</i>`);
     if (z.aimed && mine) out.push(`<button class="bz-aim ${aiming ? 'on' : ''}" data-td="aim" data-help="Pick where it lands: tap this, then tap the road inside the ring.">🎯 ${aiming ? 'Tap the road…' : 'Aim'}</button>`);
   }
+  if (FLYERS[u.cls]) { out.push(`<i class="bz-sig" data-help="It flies: it fights from where it is in the air. Station it over any spot on the road (${FLYERS[u.cls]!.orbit ? 'it circles the spot' : 'it hovers there'}).">${u.cls === 'heli' ? '🚁' : '✈️'} Station</i>`); if (mine) out.push(`<button class="bz-aim ${aiming ? 'on' : ''}" data-td="aim" data-help="Send it somewhere: tap this, then tap the road.">🎯 ${aiming ? 'Tap the road…' : 'Move'}</button>`); }
   const cashNow = run.player(u.owner)?.cash ?? 0, wave = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, cashNow * st.interest.pct) : 0));
   if (wave > 0) out.push(`<i class="bz-sig" data-help="Pays its owner at the end of every wave${st.interest ? ` (${Math.round(st.interest.pct * 100)}% of your cash, up to $${st.interest.cap.toLocaleString('en-US')}${st.income ? `, plus $${st.income}` : ''})` : ''}.">💰 +$${wave.toLocaleString('en-US')} a wave</i>`);
   if (st.bounty) out.push(`<i class="bz-sig" data-help="Zombies it hits pay ${Math.round(st.bounty * 100)}% more cash for every hit they take, from anyone.">🪙 +${Math.round(st.bounty * 100)}% cash</i>`);
@@ -644,8 +645,8 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
   return out.length ? `<div class="bz">${out.join('')}</div>` : '';
 }
 /** A soldier's picture with the gun of its furthest path. */
-const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined);
-function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer' } as Record<ClassId, string>)[cls]; }
+const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined);
+function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane' } as Record<ClassId, string>)[cls]; }
 /** Damage per second against one zombie: shots (crits averaged in) plus burn. */
 const dpsOf = (st: Stats) => dps(st) + st.burn;
 const fmtDps = (v: number) => (v >= 10000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v >= 100 ? String(Math.round(v)) : v.toFixed(1));

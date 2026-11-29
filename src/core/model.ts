@@ -11,7 +11,7 @@
 
 export type ClassId = 'pistol' | 'bow' | 'shotgun' | 'rifle' | 'sniper' | 'flamer' | 'grenade' | 'mg' | 'drone' | 'rail' | 'mortar' | 'tesla'
   // tower defense only (not in CLASSES, so the idle game never sees them)
-  | 'chemist' | 'comms' | 'banker' | 'farmer';
+  | 'chemist' | 'comms' | 'banker' | 'farmer' | 'engineer' | 'zoo' | 'heli' | 'plane';
 /** A DNA colour. Each colour is named after the first zombie type of its family. */
 export type StrainId = 'shambler' | 'runner' | 'brute' | 'spitter' | 'bloater';
 export type ColourId = StrainId;
@@ -567,6 +567,22 @@ export const ULTS: Record<ClassId, [UltDef, UltDef]> = {
   banker: [
     { name: 'Savings', gun: 'Gold Bar', tag: 'Income', color: '#ffd23f', desc: '', fx: { rate: 0.9 } },
     { name: 'Interest', gun: 'Ticker', tag: 'Interest', color: '#5ad8a0', desc: '', fx: { rate: 1.2 } },
+  ],
+  engineer: [
+    { name: 'Traps', gun: 'Trap Layer', tag: 'Traps', color: '#c0c6ce', desc: '', fx: { rate: 0.9 } },
+    { name: 'Shredder', gun: 'Rivet Gun', tag: 'Grind', color: '#ff8a3c', desc: '', fx: { rate: 1.2 } },
+  ],
+  zoo: [
+    { name: 'Birds', gun: 'Falconer', tag: 'Reach', color: '#8ad0ff', desc: '', fx: { rate: 0.9 } },
+    { name: 'Primates', gun: 'Ape Handler', tag: 'Heavy', color: '#c8a050', desc: '', fx: { rate: 1.2 } },
+  ],
+  heli: [
+    { name: 'Gunship', gun: 'Gunship', tag: 'Heavy', color: '#ff8a3c', desc: '', fx: { rate: 0.9 } },
+    { name: 'Support', gun: 'Transport', tag: 'Boost', color: '#ffd23f', desc: '', fx: { rate: 1.2 } },
+  ],
+  plane: [
+    { name: 'Fighter', gun: 'Jet', tag: 'Rapid', color: '#5ad8ff', desc: '', fx: { rate: 1.2 } },
+    { name: 'Bomber', gun: 'Bomber', tag: 'Heavy', color: '#ff8a3c', desc: '', fx: { rate: 0.9 } },
   ],
   farmer: [
     { name: 'Reaper', gun: 'Scythe', tag: 'Heavy', color: '#e8e8f0', desc: '', fx: { rate: 0.9 } },
