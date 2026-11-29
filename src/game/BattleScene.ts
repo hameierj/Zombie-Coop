@@ -548,12 +548,18 @@ export class BattleScene extends Phaser.Scene {
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       // a soldier on the map under the finger: select it (even with a card picked, which lets go of the card)
-      let hit = -1;
-      if (this.mz) {
-        const [x, y] = this.mzMap(p.x, p.y);
-        let hd = 40;
-        for (const u of run.s?.soldiers ?? []) if (isSpot(u.slot)) { const [ux, uy] = slotSpot(u.slot), d = Math.hypot(ux - x, uy - (y + 8)); if (d < hd) { hd = d; hit = u.slot; } }
-      } else { const s = this.slotAt(p.x, p.y); if (s >= 0 && run.soldierAt(s)) hit = s; }
+      // hit test against where the soldier is drawn (its whole body, padded to a finger-sized target), nearest wins
+      let hit = -1, hd = Infinity;
+      const pad = 22 * this.dpr;   // about 44 CSS px across even for a small sprite
+      for (const u of run.s?.soldiers ?? []) {
+        const sh = this.shooters.get(`td-${u.id}`); if (!sh) continue;
+        const b = sh.body.getBounds(), cx = b.centerX, cy = b.centerY;
+        const hw = Math.max(b.width / 2, pad), hh = Math.max(b.height / 2, pad);
+        if (Math.abs(p.x - cx) > hw || Math.abs(p.y - cy) > hh) continue;
+        const d = Math.hypot(p.x - cx, p.y - cy);
+        if (d < hd) { hd = d; hit = u.slot; }
+      }
+      if (hit < 0 && !this.mz) { const s = this.slotAt(p.x, p.y); if (s >= 0 && run.soldierAt(s)) hit = s; }
       if (hit >= 0 && run.soldierAt(hit)) { this.tdGhostClear(); game.emit('td-slot', hit); return; }
       if (this.tdPend && run.s) { this.ghostDown = true; this.tdGhostAt(p.x, p.y, p.wasTouch); return; }   // drop where it's let go
       if (this.mz) {
