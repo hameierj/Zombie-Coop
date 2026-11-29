@@ -2109,3 +2109,19 @@ body.td #modal { z-index: 70; }   /* Report a problem opens over the settings ca
 .kn-clabel { font: 700 11px Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
 .kn-ti { width: 44px; height: 28px; object-fit: contain; vertical-align: middle; }
 .kn-tip { text-align: center; }
+
+/* ---------- DPS and the targeting picker ---------- */
+.td-dps { font-style: normal; color: #ff9a7a; font-weight: 800; }
+.fx-chips i.dd { border-color: transparent; font-weight: 800; }
+.fx-chips i.dd.up { --fc: #6fe08f; background: rgba(60,180,100,.18); }
+.fx-chips i.dd.down { --fc: #ff7a7a; background: rgba(220,70,70,.18); }
+.fx-chips i.dd.same { --fc: #9aa4b2; }
+.td-chip.on { border-color: #ffd34d; color: #ffd34d; }
+.tp-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 0; overflow: auto; min-height: 0; flex: 1; }
+.tp-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tp-col h5 { margin: 0 0 2px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tp-col h5 small { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; color: #b9a8ff; }
+.tp-opt { text-align: left; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: #171d26; color: var(--text); display: flex; flex-direction: column; }
+.tp-opt b { font-size: 13px; } .tp-opt span { font-size: 10.5px; color: var(--muted); line-height: 1.2; }
+.tp-opt.on { border-color: #ffd34d; background: #3a3010; } .tp-opt.on b { color: #ffd34d; }
+body.td #app.wide .tp-menu { grid-template-columns: 1fr; }

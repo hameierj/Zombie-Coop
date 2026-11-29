@@ -24,8 +24,10 @@ export const SPEEDS = [1, 2, 3, 4];
 export const FRONT_RANGE = 0.04;
 /** Zombie health +this per extra player (everyone starts with their own cash, so the roof fills up faster). */
 export const COOP_HP = 0.35;
-export type Targeting = 'first' | 'last' | 'strong' | 'close';
-export const TARGETING: Targeting[] = ['first', 'last', 'strong', 'close'];
+/** Who a soldier shoots first. The 'all-' modes spread a soldier's effect (slow, burn, mark, stun): they pick by the same
+ * order, but skip zombies that already have the effect, coming back to one once it wears off. */
+export type Targeting = 'first' | 'last' | 'strong' | 'close' | 'all-first' | 'all-last' | 'all-strong' | 'all-close';
+export const TARGETING: Targeting[] = ['first', 'last', 'strong', 'close', 'all-first', 'all-last', 'all-strong', 'all-close'];
 /** Player colours, by section. */
 export const PLAYER_COLORS = ['#4fd27a', '#5ab4ff', '#ffb43c', '#ff6bd5'];
 
@@ -285,7 +287,7 @@ export class Run {
   }
   setTarget(id: number, t: Targeting, by = this.me) {
     if (this.mirror) { this.forward?.('target', { id, t }); return; }
-    const u = this.soldier(id); if (u && u.owner === by) { u.target = t; this.save(); this.emit('change'); }
+    const u = this.soldier(id); if (u && u.owner === by && TARGETING.includes(t)) { u.target = t; this.save(); this.emit('change'); }
   }
   /** A soldier's stats with its neighbours' auras and the front column's reach. */
   stats(u: Placed): Stats {
