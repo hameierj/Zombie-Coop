@@ -29,7 +29,7 @@ import { fpsMeter } from './ui.ts';
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
-type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdRallied(owner: string): number; tdAiming: number; tdAimOk(u: Placed, st: ReturnType<typeof run.stats>, r: { path?: number; p: number; l: number }): boolean; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number } | null; tdSideOf(slot: number): number; tdSideOfRoad(p: number, l: number, path?: number): number };
+type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdNudge: boolean; tdGhostPeek(): { slot: number; ok: boolean; x: number; y: number } | null; tdGhostSet(cx: number, cy: number): void; tdCanvasScale(): number; tdRallied(owner: string): number; tdAiming: number; tdAimOk(u: Placed, st: ReturnType<typeof run.stats>, r: { path?: number; p: number; l: number }): boolean; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number } | null; tdSideOf(slot: number): number; tdSideOfRoad(p: number, l: number, path?: number): number };
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const TARGET_NAME: Record<Targeting, string> = { first: 'First', last: 'Last', strong: 'Strong', close: 'Close', 'all-first': 'All · First', 'all-last': 'All · Last', 'all-strong': 'All · Strong', 'all-close': 'All · Close' };
 const TARGET_DESC: Record<Targeting, string> = { first: 'The one furthest along the road', last: 'The one furthest back', strong: 'The one with the most health', close: 'The one nearest this soldier',
@@ -57,6 +57,9 @@ function boostsHtml(u: Placed) {
 }
 /** The targeting picker is open in the soldier panel. */
 let targetPick = false;
+/** A soldier let go where it can't stand is waiting on the map: fingers anywhere slide it into place. */
+let nudging = false;
+function stopNudge() { nudging = false; pending = null; hPending = null; const sc = scene(); if (sc) { sc.tdNudge = false; sc.tdGhostClear(); } dockSig = ''; }
 /** Picking where the selected soldier's aimed move lands: the next tap on the road sets it. */
 let aiming = false;
 
@@ -170,9 +173,42 @@ export function initTD() {
     const sc = scene(); if (!sc) return;
     if (e.type === 'pointercancel') { sc.tdGhostClear(); pending = null; hPending = null; dockSig = ''; tick(); return; }
     sc.tdGhostClient(e.clientX, e.clientY, e.pointerType !== 'mouse');
-    const slot = sc.tdGhostDrop();
-    if (slot >= 0) tapSlot(slot); else { pending = null; hPending = null; dockSig = ''; tick(); }
+    const g = sc.tdGhostPeek();
+    if (g?.ok) tapSlot(sc.tdGhostDrop());
+    // let go over the map where it can't stand: it stays there, red, and any finger on the screen now slides it
+    else if (g) { nudging = true; sc.tdNudge = true; sfx.denied(); dockSig = ''; tick(); }
+    else { pending = null; hPending = null; dockSig = ''; tick(); }
   };
+  // fine placement: with a soldier waiting on the map, a finger put down anywhere moves it by however far it slides
+  // (so the thumb isn't covering the spot); letting go on a clear spot places it
+  let nudge: { id: number; x: number; y: number; gx: number; gy: number; moved: boolean } | null = null;
+  document.addEventListener('pointerdown', (e) => {
+    if (!nudging) return;
+    const t = e.target as Element, sc = scene(), g = sc?.tdGhostPeek();
+    if (t.closest?.('[data-td="place-cancel"]')) return;                                                       // its click cancels
+    if (!sc || !g || t.closest?.('#tddock [data-td="card"], #tddock [data-td="hcard"], #tdhud, #tdmodal')) { stopNudge(); return; }   // picking something else lets go of this one
+    nudge = { id: e.pointerId, x: e.clientX, y: e.clientY, gx: g.x, gy: g.y, moved: false };
+  }, { capture: true, passive: true });
+  document.addEventListener('pointermove', (e) => {
+    if (!nudge || e.pointerId !== nudge.id) return;
+    const sc = scene(); if (!sc) return;
+    const k = sc.tdCanvasScale();
+    if (Math.hypot(e.clientX - nudge.x, e.clientY - nudge.y) > 4) nudge.moved = true;
+    sc.tdGhostSet(nudge.gx + (e.clientX - nudge.x) * k, nudge.gy + (e.clientY - nudge.y) * k);
+  }, { passive: true });
+  const endNudge = (e: PointerEvent) => {
+    if (!nudge || e.pointerId !== nudge.id) return;
+    const moved = nudge.moved; nudge = null;
+    if (moved) swallowClick = performance.now() + 500;   // the slide may have ended over a button: that isn't a press
+    const sc = scene(), g = sc?.tdGhostPeek();
+    if (!sc || !g) { stopNudge(); return; }
+    if (g.ok && moved && e.type === 'pointerup') { nudging = false; sc.tdNudge = false; tapSlot(sc.tdGhostDrop()); }
+    else if (moved) { flashNote("Can't stand there: slide again, or Cancel", 2200); sfx.denied(); }
+  };
+  // the slide must not turn into a scroll (the browser would cancel the touch and the soldier would never land)
+  document.addEventListener('touchmove', (e) => { if (nudging && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
+  document.addEventListener('pointerup', endNudge, { passive: true });
+  document.addEventListener('pointercancel', endNudge, { passive: true });
   document.addEventListener('pointerup', endDrag, { passive: true });
   document.addEventListener('pointercancel', endDrag, { passive: true });
   // Hold the dock still while a finger is on it: redrawing it mid-tap (cash and zombie counts change many times a second
@@ -305,6 +341,7 @@ function onClick(e: Event) {
     case 'route': if (u) { run.setRoute(u.id, ((u.route ?? 0) + 1) % ROUTES.length); sfx.click(); } break;
     case 'tips-toggle': run.tipsOn = !run.tipsOn; sfx.click(); showRunMenu(); break;
     case 'aim': aiming = !aiming; sfx.click(); break;
+    case 'place-cancel': stopNudge(); sfx.click(); break;
     case 'tgt-prev': case 'tgt-next': if (u) { const i = TARGETING.indexOf(u.target), n = TARGETING.length; run.setTarget(u.id, TARGETING[(i + (a === 'tgt-next' ? 1 : n - 1)) % n]); sfx.click(); } break;
     case 'hsel': { const h = run.myHero(); if (h) { sel = h.slot; gsel = -1; targetPick = false; sfx.click(); } break; }
     case 'target-set': if (u) { run.setTarget(u.id, arg as Targeting); sfx.click(); } targetPick = false; break;
@@ -408,6 +445,8 @@ function tick() {
   if (gsel >= 0 && !run.gadgets.some((g) => g.id === gsel)) gsel = -1;
   if (sc) {
     if (sel < 0) aiming = false;
+    sc.tdNudge = nudging;
+    document.body.classList.toggle('td-nudge', nudging);   // (no scrolling while a finger is sliding a soldier into place)
     sc.tdSel = sel; sc.tdGsel = gsel; sc.tdAiming = aiming && sel >= 0 ? run.soldierAt(sel)?.id ?? -1 : -1; sc.tdPlacing = !!pending || !!hPending || (sel >= 0 && !run.soldierAt(sel));
     const pc = pending ?? (hPending ? heroDef(hPending).look : null);
     sc.tdPend = run.s && pc ? { cls: pc, range: pending ? run.ownStats({ cls: pending, tiers: [0, 0, 0], slot: 0 } as Placed).range : run.ownStats({ cls: pc, tiers: [0, 0, 0], slot: 0, hero: hPending! } as Placed).range } : null;
@@ -435,8 +474,13 @@ function tick() {
   if (am) {
     const au = aiming && sel >= 0 && run.s && !menuUp ? run.soldierAt(sel) : undefined, z = au ? run.stats(au).zone : undefined;
     const txt = au ? `<b>AIM YOUR ${esc((z?.aimed ? z.name : name(au.cls)).toUpperCase())}</b><span>Tap the road inside the ring · tap off the road to cancel</span>` : '';
-    if (am.hidden !== !au) am.hidden = !au;
-    if (au && am.innerHTML !== txt) am.innerHTML = txt;
+    if (nudging && !pending && !hPending) stopNudge();
+    const nd = nudging && !menuUp && !!run.s, ghostOk = nd && !!sc?.tdGhostPeek()?.ok;
+    const ntxt = nd ? `<b>${ghostOk ? 'LET GO TO PLACE' : "CAN'T STAND THERE"}</b><span>Slide a finger anywhere on the screen to move it</span><button class="btn sm ghost" data-td="place-cancel">✕ Cancel</button>` : '';
+    const show = !!au || nd, html = nd ? ntxt : txt;
+    am.classList.toggle('nudge', nd); am.classList.toggle('ok', ghostOk);
+    if (am.hidden !== !show) am.hidden = !show;
+    if (show && am.innerHTML !== html) am.innerHTML = html;
   }
   const ab = abilityBar(), bar = $('#tdabil');
   if (bar && ab !== abSig && !held()) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }

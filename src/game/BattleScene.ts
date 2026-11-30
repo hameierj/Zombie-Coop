@@ -545,6 +545,24 @@ export class BattleScene extends Phaser.Scene {
       g.fillStyle(0x6fe08f, 1).fillTriangle(sx - s2, ay + s2 * 0.6, sx + s2, ay + s2 * 0.6, sx, ay - s2 * 0.9);
     }
   }
+  /** Fine placement (owner 2026-11-30): a soldier let go where it can't stand stays on the map, red, and the UI then
+   * moves it by however far a finger slides anywhere on the screen, so the thumb isn't on top of it. While this is on
+   * the scene's own taps do nothing. */
+  tdNudge = false;
+  /** Where the ghost is (canvas pixels) and whether it could be placed there. */
+  tdGhostPeek() { return this.ghost ? { ...this.ghost } : null; }
+  /** Put the ghost exactly at a canvas point (no lift above a finger), kept inside the field. */
+  tdGhostSet(cx: number, cy: number) {
+    if (!this.tdPend || !run.s) { this.ghost = null; return; }
+    const x = Math.max(0, Math.min(this.W, cx)), y = Math.max(0, Math.min(this.H, cy));
+    let slot: number;
+    if (this.mz) { const [x2, y2] = this.mzMap(x, y); slot = x2 < 0 || y2 < 0 || x2 > MW || y2 > MH ? -1 : spotSlot(x2, y2); }
+    else { slot = this.slotAt(x, y); if (slot < 0) slot = this.towerSlotAt(x, y); }
+    const ok = slot >= 0 && (this.mz ? run.spotOk(slot) : !run.soldierAt(slot)) && run.canBuildAt(slot);
+    this.ghost = { slot, ok, x, y };
+  }
+  /** Canvas pixels per CSS pixel (to turn a finger's slide into ghost movement). */
+  tdCanvasScale() { const c = this.game.canvas.getBoundingClientRect(); return this.W / Math.max(1, c.width); }
   /** Let go: the slot to place in (or -1), and the ghost goes. */
   tdGhostDrop() { const g = this.ghost; this.ghost = null; this.ghostDown = false; return g && g.slot >= 0 ? g.slot : -1; }
   tdGhostClear() { this.ghost = null; this.ghostDown = false; }
@@ -594,18 +612,19 @@ export class BattleScene extends Phaser.Scene {
       if (evt === 'upgrade') { const u = run.soldier((data as { id: number }).id); if (u) { const [x, y] = this.slotFeet(u.slot); this.light(x, y - 8 * this.px, 40, 0xffe080, 0.8, 0.3); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; this.part('spark', x, y - 8 * this.px, { vx: Math.cos(a) * 50 * this.px, vy: Math.sin(a) * 40 * this.px, life: 0.5, s0: 0.45, s1: 0.1, damp: 2 }); } } }
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (!this.tdPend) return;
+      if (!this.tdPend || this.tdNudge) return;
       const touch = p.wasTouch;
       if (this.ghostDown || !touch) this.tdGhostAt(p.x, p.y, touch);
     });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (!this.ghostDown) return;
+      if (!this.ghostDown || this.tdNudge) return;
       this.tdGhostAt(p.x, p.y, p.wasTouch);
       const slot = this.tdGhostDrop();
       game.emit('td-slot', slot);
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.ghostDown = false;   // a new press starts fresh, even if the last one's release never arrived
+      if (this.tdNudge) return;   // the UI is moving a soldier into place: taps on the map belong to that
       // a soldier on the map under the finger: select it (even with a card picked, which lets go of the card)
       // hit test against where the soldier is drawn (its whole body, padded to a finger-sized target), nearest wins
       let hit = -1, hd = Infinity;
