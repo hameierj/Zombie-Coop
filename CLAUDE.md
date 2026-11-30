@@ -207,7 +207,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   browser cancels the touch.
 - **Boss armour bar** (owner 2026-11-30): `tdBoss()` also returns `armour` (0-1 of `z.armourMax`) for a boss that has
   any (the Iron Juggernaut); `#tdboss` then shows a grey armour bar over the health bar, and the % follows whichever
-  is being worn down. Co-op guests don't get armour in the snapshot, so they see only the health bar.
+  is being worn down. Co-op guests see it too: the snapshot's `ar` lists
+  [zombie id, armour left in thousandths] for each armoured boss.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;

@@ -29,7 +29,7 @@ const BOSS_KINDS = Object.keys(M.BOSSES) as M.BossKind[];
 /** One zombie in a co-op snapshot: id, look, road position (×1000), lane (×100), health left (×1000), flags
  * (1 boss, 2 armoured, 4/8 Feral/Alpha, 16 fog), full health, boss kind (index) or -1. */
 export type SnapZ = [number, string, number, number, number, number, number, number];
-export interface Snap { ph: string; sp: number; w: { n: number; i: number; t: number; bo: boolean; bd: boolean }; z: SnapZ[] }
+export interface Snap { ph: string; sp: number; w: { n: number; i: number; t: number; bo: boolean; bd: boolean }; z: SnapZ[]; ar?: [number, number][] }
 import { fmtInt, fmtLn } from '../core/format.ts';
 import * as sfx from '../audio/sfx.ts';
 import { drawCity } from './city.ts';
@@ -1506,7 +1506,15 @@ export class BattleScene extends Phaser.Scene {
       const flags = (q.boss ? 1 : 0) | (q.camo ? 2 : 0) | (q.regrow ? 4 : 0) | (q.armoured ? 8 : 0) | (q.fog ? 16 : 0) | ((q.path ?? 0) << 5);
       z.push([q.zid ?? 0, q.boss ? q.look ?? q.strain : q.kind ?? 'green', Math.round(q.p * 1000), Math.round(q.l * 100), Math.round(q.hp * 1000), flags, Math.round(q.hpMax ?? 1), q.bossKind ? BOSS_KINDS.indexOf(q.bossKind) : -1]);
     }
-    return { ph: this.phase, sp: run.speed, w: { n: w.n, i: w.i, t: Math.round(w.t * 10) / 10, bo: w.bossOut, bd: w.bossDown }, z };
+    // armour bars: [zombie id, armour left in thousandths of what it started with], kept until the boss is gone so the
+    // guests see the bar empty rather than vanish
+    const ar: [number, number][] = [];
+    for (const q of this.zombies) {
+      if (!q.alive || !q.wave || !q.boss) continue;
+      if (q.armour !== undefined && q.armour > 0 && !q.armourMax) q.armourMax = q.armour;
+      if (q.armourMax) ar.push([q.zid ?? 0, Math.round(1000 * Math.max(0, Math.min(1, (q.armour ?? 0) / q.armourMax)))]);
+    }
+    return { ph: this.phase, sp: run.speed, w: { n: w.n, i: w.i, t: Math.round(w.t * 10) / 10, bo: w.bossOut, bd: w.bossDown }, z, ...(ar.length ? { ar } : {}) };
   }
   /** Guest: bring the drawn battle in line with the host's snapshot. Zombies move on their own between snapshots and are
    * nudged back to where the host has them; ones that are gone died (or got through) on the host. */
@@ -1537,6 +1545,8 @@ export class BattleScene extends Phaser.Scene {
       q.l = l / 100; q.hp = hp / 1000; q.hpMax = hpMax; q.path = (flags >> 5) & 3; q.armoured = !!(flags & 8);
       if (q.kind === 'green') this.tdGreenLook(q);
     }
+    // armour is only for show on a guest (the host works out the damage): a full bar of 1, and how much is left
+    for (const [id, left] of sn.ar ?? []) { const q = have.get(id) ?? this.zombies.find((x) => x.alive && x.zid === id); if (q) { q.armourMax = 1; q.armour = left / 1000; } }
     for (const [id, q] of have) {
       if (seen.has(id) || !q.wave) continue;
       if (q.p >= 0.97) this.leak(q); else { q.hp = 0; this.kill(q); }
