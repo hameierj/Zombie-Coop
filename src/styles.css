@@ -2339,6 +2339,12 @@ body.td #app.wide .td-go.idle { display: grid; place-items: center; min-width: 5
 /* while picking where an ability lands: the panel is away and this sits in the middle of the map */
 #tdaimmsg { position: absolute; z-index: 6; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; text-align: center; padding: 10px 18px; border-radius: 16px; background: rgba(10,12,18,.72); border: 2px solid #ffd34d; box-shadow: 0 0 24px rgba(255,211,77,.35); animation: aimPulse .8s ease-in-out infinite alternate; max-width: 86%; }
 #tdaimmsg[hidden] { display: none; }
+/* while a soldier is being slid into place a finger anywhere moves it: nothing scrolls, or the browser would take the touch away */
+html:has(body.td-nudge), body.td-nudge, body.td-nudge * { touch-action: none !important; overscroll-behavior: none; }
+#tdaimmsg.nudge { top: 12%; border-color: #ff6a5a; box-shadow: 0 0 24px rgba(255,106,90,.35); animation: none; }
+#tdaimmsg.nudge b { color: #ff8a7a; font-size: 18px; }
+#tdaimmsg.nudge.ok { border-color: #6fe08f; box-shadow: 0 0 24px rgba(111,224,143,.35); } #tdaimmsg.nudge.ok b { color: #8ef0a6; }
+#tdaimmsg button { pointer-events: auto; margin-top: 8px; min-height: 36px; }
 #tdaimmsg b { display: block; font: 400 22px var(--display); color: #ffd34d; letter-spacing: .04em; text-shadow: 0 2px 0 #000; }
 #tdaimmsg span { display: block; margin-top: 2px; font: 600 12.5px Inter, system-ui, sans-serif; color: #e8ecf2; }
 .up { height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "card head head" "card foot foot" "rows rows rows"; gap: 4px 8px; }

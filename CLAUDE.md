@@ -200,6 +200,11 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   in the scene). Their marks and bounties apply to every zombie in their range. The Comms unit has a boost from the
   start (`SoldierDef.aura`).
   They earn soldier XP (and count an assist) for every kill by a soldier standing in their range (`run.killed`).
+- **Slide to place** (owner 2026-11-30): a soldier let go over the map where it can't stand stays there, red
+  (`nudging` in `td.ts`, `tdNudge` / `tdGhostPeek` / `tdGhostSet` in the scene). A finger put down anywhere then moves
+  it by however far it slides, so the thumb isn't on top of it; letting go on a clear spot places it, and the prompt
+  (`#tdaimmsg.nudge`) has Cancel. Scrolling is blocked meanwhile (`body.td-nudge`, a non-passive `touchmove`), or the
+  browser cancels the touch.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
