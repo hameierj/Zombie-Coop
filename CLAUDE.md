@@ -98,6 +98,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - Landscape (`#app.wide`): the dock is a bar on the right, with the toggle bottom-left and Start bottom-right.
   - The upgrade panel `#tdupg` (`panelTick`/`upFrame`; soldier, hero or gadget). In portrait it covers the dock. In
     landscape it floats over the map on the side away from the selection (`tdSideOf`).
+  - `--dock-w` is set on `body` as well as `#app.wide`: `#tdupg` and `#tdabil` live outside `#app`, and without it
+    `right: var(--dock-w)` is invalid and the panel falls back to the left edge.
+  - While an ability is being aimed the panel is hidden and `#tdaimmsg` shows AIM YOUR … mid-map; picking a spot or
+    tapping off the road (cancel) brings the panel back.
   - Each path row shows what's owned on the left and the next upgrade button on the right. Targeting is ◀ name ▶.
     Sell is at the bottom.
   - A long press on anything with `data-help` shows that text above it (`#tdtip`). A long press never buys.

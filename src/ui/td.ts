@@ -106,6 +106,10 @@ export function initTD() {
   const upg = document.createElement('div');
   upg.id = 'tdupg'; upg.hidden = true;
   document.body.appendChild(upg);
+  // the prompt in the middle of the map while an ability is being aimed (the panel steps aside for it)
+  const aimMsg = document.createElement('div');
+  aimMsg.id = 'tdaimmsg'; aimMsg.hidden = true;
+  document.getElementById('field')?.appendChild(aimMsg);
   // long-press help: holding a finger (or the mouse) on anything with data-help shows its text above it
   const tip = document.createElement('div');
   tip.id = 'tdtip'; tip.hidden = true;
@@ -255,7 +259,8 @@ function tapRoad(r: { p: number; l: number; path?: number }) {
 }
 function tapSlot(i: number) {
   if (!run.active || menuUp) return;
-  targetPick = false; aiming = false;
+  targetPick = false;
+  if (aiming) { aiming = false; sfx.click(); dockSig = ''; tick(); return; }   // a tap off the road while aiming just cancels the aim
   if (i < 0) { sel = -1; pending = null; hPending = null; }
   else if (run.soldierAt(i)) { sel = sel === i ? -1 : i; pending = null; hPending = null; sfx.click(); }
   // a placement that can't happen says why and lets go of the picked soldier: staying in "place" mode turned every
@@ -299,7 +304,7 @@ function onClick(e: Event) {
     case 'target': targetPick = !targetPick; sfx.click(); break;
     case 'route': if (u) { run.setRoute(u.id, ((u.route ?? 0) + 1) % ROUTES.length); sfx.click(); } break;
     case 'tips-toggle': run.tipsOn = !run.tipsOn; sfx.click(); showRunMenu(); break;
-    case 'aim': aiming = !aiming; if (aiming) flashNote('Tap the road where it should land'); sfx.click(); break;
+    case 'aim': aiming = !aiming; sfx.click(); break;
     case 'tgt-prev': case 'tgt-next': if (u) { const i = TARGETING.indexOf(u.target), n = TARGETING.length; run.setTarget(u.id, TARGETING[(i + (a === 'tgt-next' ? 1 : n - 1)) % n]); sfx.click(); } break;
     case 'hsel': { const h = run.myHero(); if (h) { sel = h.slot; gsel = -1; targetPick = false; sfx.click(); } break; }
     case 'target-set': if (u) { run.setTarget(u.id, arg as Targeting); sfx.click(); } targetPick = false; break;
@@ -425,6 +430,14 @@ function tick() {
     dock.scrollTop = dockTop;
   }
   panelTick(sc);
+  // AIM YOUR …: what's being aimed, in the middle of the map
+  const am = document.getElementById('tdaimmsg');
+  if (am) {
+    const au = aiming && sel >= 0 && run.s && !menuUp ? run.soldierAt(sel) : undefined, z = au ? run.stats(au).zone : undefined;
+    const txt = au ? `<b>AIM YOUR ${esc((z?.aimed ? z.name : name(au.cls)).toUpperCase())}</b><span>Tap the road inside the ring · tap off the road to cancel</span>` : '';
+    if (am.hidden !== !au) am.hidden = !au;
+    if (au && am.innerHTML !== txt) am.innerHTML = txt;
+  }
   const ab = abilityBar(), bar = $('#tdabil');
   if (bar && ab !== abSig && !held()) { abSig = ab; bar.innerHTML = ab; bar.hidden = !ab; }
 }
@@ -558,7 +571,7 @@ function gadgetPanel(g: NonNullable<typeof run.gadgets>[number]) {
 }
 /** Which panel is open (a soldier, a hero or a gadget), its HTML, and where on the battlefield it is (0 left … 1 right). */
 function panelHtml(sc: Scene | null | undefined): { key: string; html: string; at: number } | null {
-  if (!run.s || menuUp) return null;
+  if (!run.s || menuUp || aiming) return null;   // (aiming: the panel is out of the way until the spot is picked)
   const u = sel >= 0 ? run.soldierAt(sel) : undefined;
   if (u) return { key: `u${u.id}`, html: u.hero ? heroPanel(u) : soldierPanel(u), at: sc ? sc.tdSideOf(u.slot) : 0.5 };
   const g = gsel >= 0 ? run.gadgets.find((x) => x.id === gsel) : undefined;
