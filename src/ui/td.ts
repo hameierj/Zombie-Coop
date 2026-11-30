@@ -29,7 +29,7 @@ import { fpsMeter } from './ui.ts';
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
-type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdNudge: boolean; tdGhostPeek(): { slot: number; ok: boolean; x: number; y: number } | null; tdGhostSet(cx: number, cy: number): void; tdCanvasScale(): number; tdRallied(owner: string): number; tdAiming: number; tdAimOk(u: Placed, st: ReturnType<typeof run.stats>, r: { path?: number; p: number; l: number }): boolean; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number } | null; tdSideOf(slot: number): number; tdSideOfRoad(p: number, l: number, path?: number): number };
+type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdNudge: boolean; tdGhostPeek(): { slot: number; ok: boolean; x: number; y: number } | null; tdGhostSet(cx: number, cy: number): void; tdCanvasScale(): number; tdRallied(owner: string): number; tdAiming: number; tdAimOk(u: Placed, st: ReturnType<typeof run.stats>, r: { path?: number; p: number; l: number }): boolean; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number; armour?: number } | null; tdSideOf(slot: number): number; tdSideOfRoad(p: number, l: number, path?: number): number };
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const TARGET_NAME: Record<Targeting, string> = { first: 'First', last: 'Last', strong: 'Strong', close: 'Close', 'all-first': 'All · First', 'all-last': 'All · Last', 'all-strong': 'All · Strong', 'all-close': 'All · Close' };
 const TARGET_DESC: Record<Targeting, string> = { first: 'The one furthest along the road', last: 'The one furthest back', strong: 'The one with the most health', close: 'The one nearest this soldier',
@@ -139,7 +139,7 @@ export function initTD() {
   // the boss's health: a long bar across the top of the battlefield while a boss is on the road
   const bossBar = document.createElement('div');
   bossBar.id = 'tdboss'; bossBar.hidden = true;
-  bossBar.innerHTML = '<b class="tb-name"></b><div class="tb-bar"><i></i></div><span class="tb-pct"></span>';
+  bossBar.innerHTML = '<b class="tb-name"></b><div class="tb-bars"><div class="tb-bar tb-arm" hidden><i></i></div><div class="tb-bar tb-hp"><i></i></div></div><span class="tb-pct"></span>';
   document.getElementById('field')?.appendChild(bossBar);
   const abil = document.createElement('div');
   abil.id = 'tdabil'; abil.hidden = true;
@@ -491,14 +491,20 @@ function bossBarTick(sc: Scene | null | undefined) {
   const el = document.getElementById('tdboss'); if (!el) return;
   const b = run.s && sc ? sc.tdBoss() : null;
   if (!b) { if (!el.hidden) { el.hidden = true; bossSig = ''; } return; }
-  const pct = b.frac <= 0 ? 0 : Math.max(1, Math.round(b.frac * 100));
-  const sig = `${b.name}|${pct}|${b.frac.toFixed(3)}`;
+  // two bars when the boss has armour: the grey one empties first, then the health under it
+  const arm = b.armour, armOn = arm !== undefined && arm > 0, shown = armOn ? arm! : b.frac;
+  const pct = shown <= 0 ? 0 : Math.max(1, Math.round(shown * 100));
+  const sig = `${b.name}|${pct}|${b.frac.toFixed(3)}|${arm === undefined ? '' : arm.toFixed(3)}`;
   if (sig === bossSig) return;
   bossSig = sig;
   el.hidden = false;
   el.querySelector('.tb-name')!.textContent = b.name;
-  (el.querySelector('.tb-bar i') as HTMLElement).style.width = `${(b.frac * 100).toFixed(1)}%`;
-  el.querySelector('.tb-pct')!.textContent = `${pct}%`;
+  (el.querySelector('.tb-hp i') as HTMLElement).style.width = `${(b.frac * 100).toFixed(1)}%`;
+  const ab = el.querySelector('.tb-arm') as HTMLElement;
+  ab.hidden = arm === undefined;
+  if (arm !== undefined) (ab.querySelector('i') as HTMLElement).style.width = `${(arm * 100).toFixed(1)}%`;
+  el.querySelector('.tb-pct')!.textContent = `${armOn ? '🛡️' : arm !== undefined ? '❤️' : ''} ${pct}%`.trim();
+  el.classList.toggle('armoured', armOn);
   el.classList.toggle('low', b.frac < 0.25);
 }
 function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
