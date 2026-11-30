@@ -84,6 +84,7 @@ interface Zombie {
   back?: number;       // drawing only: art px pushed back up the road so a pile at the shredder forms a visible queue
   bossKind?: M.BossKind; look?: ZombieId; scale?: number; tint?: number;
   armour?: number;     // Iron Juggernaut: armour left (in HP units); it takes half damage until it breaks
+  armourMax?: number;  // what it started with (for the armour bar)
   fog?: boolean;       // Fog March: hidden (and can't be shot) until halfway down the road
   air?: number;        // Leaper: >0 while in the air (can't be hit); hop timer and lift
   hopT?: number; spawnT?: number; stepT?: number;
@@ -1078,11 +1079,15 @@ export class BattleScene extends Phaser.Scene {
   tdSideOf(slot: number) { return this.slotFeet(slot)[0] / Math.max(1, this.W); }
   tdSideOfRoad(p: number, l: number, path = 0) { return this.toScreen(p, l, path)[0] / Math.max(1, this.W); }
   /** The boss on the road (for the health bar at the top), or null. Co-op guests read the host's health. */
-  tdBoss(): { name: string; frac: number; tint: number } | null {
+  tdBoss(): { name: string; frac: number; tint: number; armour?: number } | null {
     const z = this.zombies.find((q) => q.alive && q.boss && q.wave);
     if (!z) return null;
     const bd = z.bossKind ? M.BOSSES[z.bossKind] : null;
-    return { name: bd?.name ?? 'Boss', frac: Math.max(0, Math.min(1, z.hp)), tint: z.tint ?? 0xff5a5a };
+    // armour (the Iron Juggernaut): a second bar that has to be worn down to nothing before its health moves
+    const amax = z.armourMax ?? (z.bossKind === 'juggernaut' ? 0.6 / M.BOSSES.juggernaut.hp : 0);
+    if (z.armour !== undefined && z.armour > 0 && !z.armourMax) z.armourMax = Math.max(amax, z.armour);
+    const armour = z.armourMax ? Math.max(0, Math.min(1, (z.armour ?? 0) / z.armourMax)) : undefined;
+    return { name: bd?.name ?? 'Boss', frac: Math.max(0, Math.min(1, z.hp)), tint: z.tint ?? 0xff5a5a, armour };
   }
   /** Live info for the UI. */
   tdInfo() {

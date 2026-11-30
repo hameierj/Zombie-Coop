@@ -2290,6 +2290,12 @@ body.td #app.wide #tddock .td-shop .td-card { touch-action: pan-y; }
 #tdboss .tb-name { flex: none; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 14px var(--display); color: #ffb0b0; letter-spacing: .02em; }
 #tdboss .tb-bar { flex: 1; height: 14px; border-radius: 7px; background: #2a1218; border: 1px solid #000; overflow: hidden; }
 #tdboss .tb-bar i { display: block; height: 100%; width: 100%; border-radius: 7px; background: linear-gradient(180deg, #ff7a6a, #d8283a 60%, #9a1424); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); transition: width .18s linear; }
+#tdboss .tb-bars { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+#tdboss .tb-bars .tb-bar { flex: none; width: 100%; }
+#tdboss .tb-bar[hidden] { display: none; }
+#tdboss .tb-arm { height: 10px; background: #1c2028; }
+#tdboss .tb-arm i { background: linear-gradient(180deg, #e4eaf2, #9aa6b8 60%, #5a6474); }
+#tdboss.armoured { border-color: #9aa6b8; }
 #tdboss .tb-pct { flex: none; min-width: 3.2em; text-align: right; font: 400 16px var(--display); color: #fff; }
 #tdboss.low { border-color: #ff4a4a; animation: wb-pulse .7s infinite alternate; }
 
