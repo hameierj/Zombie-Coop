@@ -43,7 +43,9 @@ export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; 
   /** Planes: which route it flies (0 round its base, 1 round the map, 2 a figure of eight across, 3 up and down). */
   route?: number;
   /** The wave it was placed in (Knowledge training perks make it stronger for every wave since). */
-  w0?: number }
+  w0?: number;
+  /** Cash this unit has made for its owner this game: wave income and interest, payouts, and the extra its bounties earned. */
+  earned?: number }
 /** A gadget on the street at road position p (0 = where zombies come in, 1 = the barricade) and lane l (−1…1). */
 export interface Gadget { id: number; kind: GadgetId; p: number; l: number; owner: string; spent: number;
   /** Maze maps with several roads: which road it's on. */
@@ -292,11 +294,11 @@ export class Run {
       const st = this.ownStats(u), p = this.player(u.owner);
       if (!p || (!st.income && !st.interest)) continue;
       const pay = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, p.cash * st.interest.pct) : 0));
-      if (pay > 0) { p.cash += pay; this.emit('interest', { id: u.id, pay }); }
+      if (pay > 0) { p.cash += pay; u.earned = (u.earned ?? 0) + pay; this.emit('interest', { id: u.id, pay }); }
     }
     for (const h of s.soldiers) if (h.hero) {
       this.heroXp(h, heroWaveXp(n));
-      if (h.hero === 'chad') { const p = this.player(h.owner), lv = this.heroLevel(h); if (p && !this.mode.noIncome) { const pay = Math.floor(Math.min(150 + 60 * lv, p.cash * (0.03 + 0.002 * lv))); if (pay > 0) { p.cash += pay; this.emit('interest', { id: h.id, pay }); } } }
+      if (h.hero === 'chad') { const p = this.player(h.owner), lv = this.heroLevel(h); if (p && !this.mode.noIncome) { const pay = Math.floor(Math.min(150 + 60 * lv, p.cash * (0.03 + 0.002 * lv))); if (pay > 0) { p.cash += pay; h.earned = (h.earned ?? 0) + pay; this.emit('interest', { id: h.id, pay }); } } }
     }
     this.record();
     const final = n === this.diff.waves && !s.won;
@@ -434,6 +436,8 @@ export class Run {
     if (this.mirror) { this.forward?.('route', { id, route }); return; }
     const u = this.soldier(id); if (u && u.owner === by && route >= 0 && route <= 3) { u.route = Math.floor(route); this.save(); this.emit('change'); }
   }
+  /** Note cash a unit made (the cash itself has already been paid). */
+  credit(id: number | undefined, amt: number) { const u = id === undefined ? undefined : this.soldier(id); if (u && amt > 0) u.earned = (u.earned ?? 0) + amt; }
   setTarget(id: number, t: Targeting, by = this.me) {
     if (this.mirror) { this.forward?.('target', { id, t }); return; }
     const u = this.soldier(id); if (u && u.owner === by && TARGETING.includes(t)) { u.target = t; this.save(); this.emit('change'); }
