@@ -2318,7 +2318,7 @@ body.td #app.wide #tddock .td-shop .td-card { touch-action: pan-y; }
 #tddock .td-card:disabled, .up-next button:disabled { pointer-events: none; }   /* a long press on a locked card or upgrade still shows its help */
 #tddock .td-hint { grid-column: 1 / -1; }
 
-body.td #app.wide { --dock-w: clamp(196px, 24vw, 330px); }
+body.td #app.wide, body.td:has(#app.wide) { --dock-w: clamp(196px, 24vw, 330px); }   /* on body too: the upgrade panel and ability bar live outside #app */
 body.td #app.wide #tddock { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "top top" "grid grid" "tabs go"; padding: 6px 8px max(8px, var(--sab)); }
 body.td #app.wide #tddock > .td-top { flex-wrap: wrap; gap: 6px; }
 body.td #app.wide #tddock > .td-top .td-status { flex-basis: 100%; }
@@ -2335,6 +2335,11 @@ body.td #app.wide .td-go.idle { display: grid; place-items: center; min-width: 5
 #tdupg { position: fixed; z-index: 12; left: 0; right: 0; bottom: 0; height: var(--tabs-h); padding: 6px max(8px, var(--sar)) var(--sab) max(8px, var(--sal));
   background: linear-gradient(180deg, #17202b, #10151c); border-top: 1px solid #3a4656; box-shadow: 0 -8px 24px rgba(0,0,0,.45); }
 #tdupg[hidden] { display: none; }
+/* while picking where an ability lands: the panel is away and this sits in the middle of the map */
+#tdaimmsg { position: absolute; z-index: 6; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; text-align: center; padding: 10px 18px; border-radius: 16px; background: rgba(10,12,18,.72); border: 2px solid #ffd34d; box-shadow: 0 0 24px rgba(255,211,77,.35); animation: aimPulse .8s ease-in-out infinite alternate; max-width: 86%; }
+#tdaimmsg[hidden] { display: none; }
+#tdaimmsg b { display: block; font: 400 22px var(--display); color: #ffd34d; letter-spacing: .04em; text-shadow: 0 2px 0 #000; }
+#tdaimmsg span { display: block; margin-top: 2px; font: 600 12.5px Inter, system-ui, sans-serif; color: #e8ecf2; }
 .up { height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "card head head" "card foot foot" "rows rows rows"; gap: 4px 8px; }
 .up-head { grid-area: head; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .up-head b { flex: 1; min-width: 0; font: 400 18px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
