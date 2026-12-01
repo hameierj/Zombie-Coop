@@ -681,7 +681,7 @@ export class Run {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
       if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: false, map: p.map,   // a reload turns AUTO off: the game waits between waves until Start is pressed
         xp: p.xp ?? 0, bounty: p.bounty ?? 0,
-        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {}, know: (p.know ?? []).filter((id) => KNOWLEDGE.some((k) => k.id === id)), knowOff: p.knowOff, tipsOff: p.tipsOff };
+        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {}, ult: p.ult ?? [], know: (p.know ?? []).filter((id) => KNOWLEDGE.some((k) => k.id === id)), knowOff: p.knowOff, tipsOff: p.tipsOff };
       const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as (RunSave | RunSaveV1) & { over?: boolean } | null;
       if (!r || r.over) return;
       let s = r as RunSave;
