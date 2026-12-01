@@ -761,7 +761,7 @@ function soldierPanel(u: Placed) {
     const tier = u.tiers[i], pips = [0, 1, 2, 3, 4].map((k) => `<i class="${k < tier ? 'on' : ''}"></i>`).join('');
     const rule = canUpgrade(u.tiers, i), nt = p.tiers[Math.min(tier, 4)], prev = tier ? p.tiers[tier - 1] : null;
     // the button: the soldier as it will look, the tier's name, what it does in words and as chips, and what it costs
-    const chips = `<span class="fx-chips">${tierFx(nt.mods).slice(0, 4).map((x) => `<i style="--fc:${x.col}">${x.img ? `<img class="px" src="${x.icon}" alt="">` : x.icon}${x.txt}</i>`).join('')}${d.passive ? '' : dpsDelta(u, i)}</span>`;
+    const chips = `<span class="fx-chips">${tierFx(nt.mods).slice(0, 4).map((x) => `<i style="--fc:${x.col}">${x.img ? `<img class="px" src="${x.icon}" alt="">` : x.icon}${x.txt}</i>`).join('')}${d.passive || tier >= 5 ? '' : dpsDelta(u, i)}</span>`;
     const button = (cls: string, attrs: string, cost: string) => `<button class="up-btn ${cls}" ${attrs}>${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><em>${esc(nt.desc)}</em>${chips}<span class="up-cost">${cost}</span></button>`;
     let btn: string, help = `${nt.name}: ${nt.desc}`;
     if (tier >= 5) { btn = `<div class="up-note done">★ Maxed out</div>`; help = `${p.name} is maxed.`; }
