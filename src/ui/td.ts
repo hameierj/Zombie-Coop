@@ -5,7 +5,7 @@
 import type { ClassId } from '../core/model.ts';
 import { game } from '../core/state.ts';
 import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT_RANGE , TOWER_SLOT, towerSlots , TOWER_RANGE } from '../core/td/run.ts';
-import { FLYERS, ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
+import { ULTIMATES, ultXp, FLYERS, ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl, zombieIcon, tdZombieIcon } from '../game/art.ts';
 import { gearIcon } from '../game/gear.ts';
@@ -338,6 +338,8 @@ function onClick(e: Event) {
       break;
     }
     case 'up': if (u && run.upgrade(u.id, Number(arg))) sfx.buy(); else sfx.denied(); break;
+    case 'ult': if (u && run.ultimate(u.id)) { sfx.buy(); flashNote(`👑 ${ULTIMATES[u.cls].name}`); } else sfx.denied(); break;
+    case 'ult-unlock': if (run.unlockUlt(arg as ClassId)) { sfx.allocate(); flashNote(`⭐ ${ULTIMATES[arg].name} unlocked`); } else sfx.denied(); break;
     case 'target': targetPick = !targetPick; sfx.click(); break;
     case 'route': if (u) { run.setRoute(u.id, ((u.route ?? 0) + 1) % ROUTES.length); sfx.click(); } break;
     case 'tips-toggle': run.tipsOn = !run.tipsOn; sfx.click(); showRunMenu(); break;
@@ -749,12 +751,30 @@ function targetPicker(u: Placed) {
   return `<div class="tp-menu"><div class="tp-col"><h5>Focus</h5>${(['first', 'last', 'strong', 'close'] as Targeting[]).map(opt).join('')}</div>
     <div class="tp-col"><h5>All <small>${util.length ? `spreads its ${util.join(' + ')}` : 'no effect to spread yet: works like Focus'}</small></h5>${(['all-first', 'all-last', 'all-strong', 'all-close'] as Targeting[]).map(opt).join('')}</div></div>`;
 }
+/** The Ultimate's card on a soldier's panel: shown once a path is at tier 5. What it is, and the next step toward it. */
+function ultCard(u: Placed, mine: boolean) {
+  if (u.hero || (!u.ult && !u.tiers.includes(5))) return '';
+  const d = ULTIMATES[u.cls], xp = run.soldierXp(u.cls), what = `${d.line} All three paths at tier 5 at once, ×2.5 damage, 25% faster, more range. One per soldier type.`;
+  const wrap = (cls: string, inner: string, help = what) => `<div class="up-ult ${cls}" data-help="${esc(`${d.name}: ${help}`)}"><div class="uu-h"><b>👑 ${esc(d.name)}</b><em>Ultimate</em></div>${inner}</div>`;
+  if (u.ult) return wrap('have', `<span class="uu-t">${esc(d.line)}</span>`);
+  const span = (s: string) => `<span class="uu-t">${s}</span>`;
+  if (!mine) return wrap('', span(esc(what)));
+  if (!run.ultReady(u)) return wrap('wait', span('Take a second path to tier 2 first.'));
+  const other = run.ultOwned(u.cls);
+  if (other) return wrap('wait', span(`You already have ${esc(d.name)} on the map: one per soldier type.`));
+  if (!run.ultOpen(u.cls)) {
+    const c = ultXp(u.cls), ready = xp >= c;
+    return wrap(ready ? 'ready' : 'wait', `${span(esc(d.line))}<button class="uu-btn ${ready ? 'unlock' : 'locked'}" data-td="ult-unlock" data-arg="${u.cls}" ${ready ? '' : `disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%"`}>${ready ? `⭐ Unlock for ${short(c)} XP` : `🔒 ⭐ ${short(xp)} / ${short(c)} XP`}</button>`);
+  }
+  const c = run.ultPrice(u.cls), can = run.canAfford(c);
+  return wrap('ready', `${span(esc(d.line))}<button class="uu-btn ${can ? 'can' : 'poor'}" data-td="ult" ${can ? '' : 'disabled'}>👑 Ascend · ${money(c)}</button>`);
+}
 function soldierPanel(u: Placed) {
   const d = soldierDef(u.cls), xp = run.soldierXp(u.cls), mine = u.owner === run.me, st = run.stats(u);
   const owner = run.coop && !mine ? `<i>${esc(run.player(u.owner)?.name ?? '')}'s</i>` : '';
   const stat = `${d.passive ? `<i data-help="Kills by soldiers in its range, and zombies that died in its range.">🤝 <b>${u.kills.toLocaleString('en-US')}</b> assists</i>`
     : `<i data-help="Damage per second against one zombie, with boosts from soldiers nearby.">⚔ <b>${fmtDps(dpsOf(st))}</b> DPS</i><i>💀 <b>${u.kills.toLocaleString('en-US')}</b></i>`}${mine && !run.mode.sandbox ? `<i data-help="${esc(`${name(u.cls)} XP: spend it to unlock tiers.`)}">⭐ <b>${short(xp)}</b> XP</i>` : ''}${owner}`;
-  const frame = (body: string) => upFrame({ title: esc(name(u.cls)), pic: `<img class="px" src="${unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
+  const frame = (body: string) => upFrame({ title: u.ult ? `👑 ${esc(ULTIMATES[u.cls].name)}` : esc(name(u.cls)), pic: `<img class="px" src="${unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
     stat, body, sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'sell') : '' });
   if (targetPick) return frame(targetPicker(u));
   const rows = d.paths!.map((p, i) => {
@@ -774,7 +794,7 @@ function soldierPanel(u: Placed) {
     } else { const c = run.upgradeCost(u, i), can = run.canAfford(c) && mine; btn = button(`${can ? 'can' : 'poor'} ${tier === 4 ? 'ult' : ''}`, `data-td="up" data-arg="${i}" ${can ? '' : 'disabled'}`, money(c)); }
     return `<div class="up-path ${rule.ok || tier ? '' : 'shut'}"><div class="up-ph" data-help="${esc(prev ? `${prev.name}: ${prev.desc}` : `${p.name}: not upgraded yet.`)}"><b>${esc(p.name)}</b><span class="up-pips">${pips}</span><em>${prev ? esc(prev.name) : 'Not upgraded'}</em></div><div class="up-next" data-help="${esc(help)}">${btn}</div></div>`;
   }).join('');
-  return frame(`${sigHtml(u, st, mine)}${boostsHtml(u)}<div class="up-paths">${rows}</div>`);
+  return frame(`${sigHtml(u, st, mine)}${boostsHtml(u)}${ultCard(u, mine)}<div class="up-paths">${rows}</div>`);
 }
 
 // ---------- menus ----------

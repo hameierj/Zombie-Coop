@@ -168,6 +168,7 @@ class Coop {
     switch (d.kind) {
       case 'place': run.place(d.cls as ClassId, d.slot as number, from); break;
       case 'upgrade': run.upgrade(d.id as number, d.p as number, from); break;
+      case 'ult': run.ultimate(d.id as number, from); break;
       case 'sell': run.sell(d.id as number, from); break;
       case 'target': run.setTarget(d.id as number, d.t as never, from); break;
       case 'route': run.setRoute(d.id as number, d.route as number, from); break;

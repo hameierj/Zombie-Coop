@@ -738,6 +738,39 @@ export const CATEGORIES: { id: string; name: string; color: string; cls: ClassId
 /** Soldier XP to unlock tiers 3, 4 and 5 of a path (tiers 1–2 are always open), scaled up for pricier soldiers. */
 export const unlockXp = (c: ClassId, tier: number) => Math.round([0, 0, 400, 1500, 6000][tier] * Math.max(1, (soldierDef(c).cost / 300) ** 0.4) / 10) * 10;
 
+// ---------- ultimates (owner 2026-12-01) ----------
+/** Every soldier has one Ultimate: a last step for a fully upgraded soldier (one path at tier 5, a second at tier 2).
+ * It is unlocked once per soldier type with a great deal of that soldier's XP, costs a great deal of cash, and a
+ * player can have only one of each type on the map. The soldier then has all three paths at tier 5 at once, with
+ * ULT_MODS on top. */
+export const ULTIMATES: Record<string, { name: string; line: string }> = {
+  pistol: { name: 'The Last Gunslinger', line: 'Fan fire, hand cannons and a marked target, all at once.' },
+  bow: { name: 'The Wild Hunt', line: 'Siege bolts, a thousand arrows and the master huntsman in one bow.' },
+  shotgun: { name: 'Judgement Day', line: 'An inferno, a lead hurricane and a siege breaker in one barrel.' },
+  rifle: { name: 'The Old Guard', line: 'Line breaker, absolute zero and the legendary sergeant together.' },
+  sniper: { name: 'Deadeye Omega', line: 'Cripples, never stops firing, and watches the whole map.' },
+  flamer: { name: 'The Phoenix', line: 'Hellstorm, sun lance and wildfire from one nozzle.' },
+  grenade: { name: 'The Demolisher King', line: 'Bomb blitz, barrage and the juggernaut cracker.' },
+  mg: { name: 'The Iron Storm', line: 'A death machine firing annihilator rounds from a bunker.' },
+  drone: { name: 'Swarm Lord', line: 'A carrier wing, Apache Prime and the recon network.' },
+  rail: { name: 'The Singularity Cannon', line: 'Singularity, true sun and storm god in one rail.' },
+  mortar: { name: 'The Earthshaker', line: 'Big Bertha raining fire on a fire mission.' },
+  tesla: { name: 'The Storm Heart', line: 'Zeus engine, wrath and the storm tower.' },
+  farmer: { name: 'The Harvest King', line: 'The grim reaper on a monster harvester, lord of an agri-empire.' },
+  chemist: { name: 'The Grand Alchemist', line: 'Universal solvent, total lockdown and the philosopher\'s stone.' },
+  banker: { name: 'The Tycoon', line: 'A central bank that is too big to fail, with a golden parachute.' },
+  comms: { name: 'Supreme Commander', line: 'Eye in the sky, war drums and supreme command together.' },
+  engineer: { name: 'The Master Builder', line: 'Death traps, The Maw and a sentry nest.' },
+  zoo: { name: 'Lord of Beasts', line: 'Thunderbirds, the king of the jungle and sabretooths.' },
+  heli: { name: 'The Sky Dreadnought', line: 'Sky reaper, sky fortress and night stalker.' },
+  plane: { name: 'The Ace of Aces', line: 'Air superiority, a flying fortress and a sky battleship.' },
+};
+export const ULT_MODS: Mods = { dmgMul: 2.5, rate: 1.25, range: 0.08 };
+/** An Ultimate's price before the difficulty's multiplier: three times the soldier's dearest tier 5, at least $150,000. */
+export const ultCost = (c: ClassId) => Math.max(150000, 3 * Math.max(...soldierDef(c).paths!.map((p) => p.tiers[4].cost)));
+/** The soldier XP that unlocks its Ultimate (once, for good): six times a tier 5 unlock. */
+export const ultXp = (c: ClassId) => unlockXp(c, 4) * 6;
+
 // ---------- street gadgets (the Gadgets tab) ----------
 export type GadgetId = 'wire' | 'mine' | 'oil' | 'light' | 'sandbag' | 'junk' | 'tower';
 export interface GadgetDef {
