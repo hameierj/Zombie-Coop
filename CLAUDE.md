@@ -92,6 +92,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   marks, auras, cash on kill and lives on leak.
 - **UI:** `src/ui/td.ts` (owner 2026-11-29, both orientations):
   - The HUD (cash, lives, wave), the difficulty menu, and the lost/won cards.
+  - The hub is drawn from the first `tick()`, under the start screen too (owner 2026-12-01), so the idle game's
+    single-lane battlefield never shows through the start screen or as it closes.
   - The dock (`dockHtml`): status + AUTO + speed, Start, a Soldiers / Heroes / Gadgets toggle (`tb-tabs`), and a grid
     of cards showing just a picture and a price (`tb-grid`).
   - Portrait: the dock is at the bottom, with the toggle down its left side.
