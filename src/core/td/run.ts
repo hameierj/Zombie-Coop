@@ -76,8 +76,13 @@ export interface RunSave {
   v: 2; diff: DiffId; map?: MapId; mode?: ModeId; wave: number; lives: number; soldiers: Placed[]; players: Player[]; nextId: number; kills: number;
   /** Set once the final wave is cleared; play can go on (Endless). */
   won?: boolean; over?: boolean; startedAt: number;
+  /** The run as it stood when the current wave's break began (JSON, without this field): Retry puts it back, so every
+   * purchase, placement and sale since then is undone and the cash is back (owner 2026-12-01). */
+  retry?: string;
   /** Lives at the start (Field Medic heals up to this), and whether Last Breath has been used. */
   maxLives?: number; breath?: boolean;
+  /** How many times this game has been retried after a loss. */
+  retries?: number;
   /** Co-op: the room code. */
   room?: string;
   gadgets?: Gadget[];
@@ -236,8 +241,25 @@ export class Run {
       players: players.map((p, i) => ({ id: p.id, name: p.name, cash: (md.startCash ?? START_CASH) + (md.startCash ? 0 : k.startCash), section: i, kills: 0 })) };
     this.profile.runs++;
     this.statsCache.clear();
+    this.markRetry();
     this.save();
     this.emit('start'); this.emit('change');
+  }
+  /** Remember the run as it is now, for Retry. */
+  private markRetry() { const s = this.s; if (!s) return; const { retry: _r, ...rest } = s; s.retry = JSON.stringify(rest); }
+  /** After a loss: the wave that was lost again, from the start of its break, with everything bought, placed or sold
+   * since then undone. Kills and XP earned in the lost attempt stay earned. */
+  canRetry() { return !!this.s?.over && !!this.s.retry && !this.mirror; }
+  retryWave() {
+    const s = this.s; if (!s || !s.over || !s.retry || this.mirror) return false;
+    const back = JSON.parse(s.retry) as RunSave;
+    back.retry = s.retry; back.retries = (s.retries ?? 0) + 1;
+    this.s = back;
+    this.profile.autoWave = false;
+    this.statsCache.clear(); this.knowCache = null;
+    this.save();
+    this.emit('start'); this.emit('change');
+    return true;
   }
   quit() { this.s = null; this.mirror = false; this.save(); this.emit('quit'); this.emit('change'); }
 
@@ -350,6 +372,7 @@ export class Run {
         this.profile.bounty = this.bounty + (md.id === 'standard' ? DIFF_BOUNTY[s.diff] : md.bounty);
       }
     }
+    this.markRetry();
     this.save();
     this.emit('wave-cleared', n);
     if (final) this.emit('won');

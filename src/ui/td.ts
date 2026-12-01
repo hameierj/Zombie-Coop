@@ -431,6 +431,7 @@ function onClick(e: Event) {
     case 'info-close': if (run.s && !run.s.over) closeMenu(); else showRoster(); break;
     case 'tier-clear': { infoTier = null; const c = ($('#tdmodal .tt-title h2')?.textContent ?? ''); const cl = SOLDIERS.find((x) => name(x.cls) === c)?.cls; if (cl) showInfo(cl); break; }
     case 'resume': closeMenu(); break;
+    case 'retry': { closeMenu(); if (run.retryWave()) { sfx.click(); flashNote(`↺ Back to the start of wave ${run.s?.wave}`); } break; }
     case 'restart': { const d = run.s?.diff ?? 'medium'; closeMenu(); if (run.coop) coop.begin(); else run.start(d); break; }
     case 'quit': case 'to-menu': closeMenu(); if (run.coop || coop.inRoom) coop.leave(); else run.quit(); showMain(); break;
     case 'endless': closeMenu(); break;
@@ -1200,7 +1201,8 @@ function showLost() {
   menuKind = 'end';
   const best = run.profile.best[s.diff] ?? 0;
   openMenu(`<h2 class="bad">Overrun</h2><p class="td-big">Wave <b>${s.wave}</b></p><p class="sub">${run.diff.name} · best ${best} waves cleared · ${s.kills.toLocaleString('en-US')} kills</p>
-    <div class="td-mbtns">${run.mirror ? '<p class="sub small">Waiting for the host…</p>' : '<button class="btn" data-td="restart">Play again</button>'}<button class="btn ghost" data-td="to-menu">${run.coop ? 'Leave' : 'Menu'}</button></div>`);
+    ${run.canRetry() ? `<p class="sub small">Retry puts you back at the start of wave ${s.wave}'s break: everything bought, placed or sold since then is undone and your cash is back, so you can try a different setup.</p>` : ''}
+    <div class="td-mbtns">${run.mirror ? '<p class="sub small">Waiting for the host…</p>' : `${run.canRetry() ? `<button class="btn" data-td="retry">↺ Retry wave ${s.wave}</button>` : ''}<button class="btn ${run.canRetry() ? 'ghost' : ''}" data-td="restart">Play again</button>`}<button class="btn ghost" data-td="to-menu">${run.coop ? 'Leave' : 'Menu'}</button></div>`);
 }
 function showWon() {
   const s = run.s; if (!s) return;

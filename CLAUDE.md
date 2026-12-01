@@ -258,6 +258,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   `cashRate(wave)` of $1 (100% to wave 50, 50% to 60, 20% to 85, 10% to 100, 5% after), bounty extras included, and a
   boss pays `BOSS_CASH` (1/8) of its health times the same rate (was 1/4, no falloff). Totals earned (Hardest, no income
   units): about $30k by wave 40, $91k by 60, $144k by 80, $256k by 100, $409k by 120 (1.5-1.8× that game's).
+- **Retry wave** (owner 2026-12-01; `markRetry` / `canRetry` / `retryWave` in `run.ts`): at the start of a game and every
+  time a wave is cleared, the run is copied into `s.retry` (JSON). After a loss the Overrun card offers ↺ Retry wave N,
+  which puts that copy back: lives, cash, soldiers, tiers and gadgets as they were when that wave's break began, so
+  everything bought, placed or sold since is undone. Kills and XP from the lost attempt stay earned. Not for co-op guests.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
