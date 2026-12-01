@@ -239,7 +239,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   are placed at `l` 0 and their lane is ignored when checking who's on them.
 - **Burrower** (`ZTYPES`, wave 13+): digs under for 1.5 s at a time (`z.under`: can't be hit, moves faster, drawn as
   a mound), then walks 3.4 s.
-- **Soldier XP** (1 + wave/10 a kill): on maze maps each soldier earns it for its own kills (`ownXp`); on Rooftop
+- **Soldier XP** (1 + wave/10 a kill): on maze maps each soldier earns it for its own kills (`ownXp`), and every kill
+  (anyone's, or a gadget's) also gives a quarter (`TEAM_XP`, owner 2026-12-01) to each of your other kinds on the map; on Rooftop
   Classic every kill is shared equally between the kinds of soldier you've placed (`shareXp`).
 - **Zombies & damage (layers, owner 2026-11-29):** health is counted in hits. A soldier's `dmg` is how many levels one
   hit knocks off, `targets` is pierce (zombies one shot passes through), and every level knocked off pays $1 (`tdPay`).
