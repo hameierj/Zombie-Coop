@@ -232,6 +232,12 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Boss pace** (owner 2026-12-01, `tdBossPace`): a boss spends at least `TD_BOSS_SECONDS` (90, divided by its own speed
   factor) on a maze road, so it walks slower on short roads; before, a boss crossed Crossroads in about 15 s and Street
   in about 100 s. Long roads keep their longer walk. Rooftop Classic is unchanged.
+- **Ultimates** (owner 2026-12-01; `ULTIMATES`, `ULT_MODS`, `ultCost`, `ultXp` in `data.ts`; `ultimate` / `unlockUlt` /
+  `ultReady` / `ultOwned` in `run.ts`; `ultCard` in `td.ts`): one last step for a fully upgraded soldier (a path at 5
+  and a second at 2). Unlocked once per soldier type with that soldier's XP (6 × a tier 5 unlock), bought for 3 × its
+  dearest tier 5 (at least $150,000), and each player can have one of each type on the map. The soldier's tiers become
+  5-5-5, `Placed.ult` is set and `ULT_MODS` (×2.5 damage, 25% faster, more range) go on top in `ownStats`. It stands in
+  a gold ring. Sandbox has them all open. Co-op guests send `ult`.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;

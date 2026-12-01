@@ -1018,6 +1018,7 @@ export class BattleScene extends Phaser.Scene {
       const [fx, fy] = this.slotFeet(u.slot), o = run.player(u.owner);
       if (run.coop) g.fillStyle(Phaser.Display.Color.HexStringToColor(PLAYER_COLORS[o?.section ?? 0] ?? '#ffffff').color, 0.45).fillEllipse(fx, fy, 30 * m.k, 10 * m.k);
       if (run.ownStats(u).aura) g.lineStyle(px * 0.9, 0xb77bff, 0.35 + 0.3 * pulse).strokeEllipse(fx, fy, 40 * m.k, 14 * m.k);
+      if (u.ult) { g.fillStyle(0xffd34d, 0.12 + 0.08 * pulse).fillEllipse(fx, fy, 58 * m.k, 20 * m.k); g.lineStyle(px * 1.6, 0xffd34d, 0.6 + 0.4 * pulse).strokeEllipse(fx, fy, 50 * m.k, 17 * m.k); g.lineStyle(px, 0xfff2b0, 0.5).strokeEllipse(fx, fy, 60 * m.k, 21 * m.k); }
       const bz = run.boostsOf(u), rallied = !u.hero && (this.rally.get(u.owner) ?? 0) > (s.clock ?? 0);
       if (bz.auras.some((a) => a.src.id !== u.id) || rallied) { const ax = fx + 16 * m.k, ay = fy - 50 * m.k, s2 = 2.4 * px; g.fillStyle(rallied ? 0x6fe08f : 0xffd34d, 0.9).fillTriangle(ax - s2, ay + s2 * 0.6, ax + s2, ay + s2 * 0.6, ax, ay - s2 * 0.9); }
     }

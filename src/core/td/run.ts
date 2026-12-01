@@ -9,7 +9,7 @@ import { myId, REJOIN_MS } from './net.ts';
 import { MAZE_SLOT, RANGE_UNITS, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf } from './maze.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
-import { SELL_BACK, AURA_SLOTS, AURA_MAX, type Mods } from './data.ts';
+import { SELL_BACK, AURA_SLOTS, AURA_MAX, ULT_MODS, ultCost, ultXp, type Mods } from './data.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
 export const TD = true;
@@ -48,6 +48,8 @@ export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; 
   hero?: HeroId; hxp?: number; path?: HeroPath; souls?: number; ready?: [number, number];
   /** Where its aimed move lands (napalm, traps, mines, …): a road position the player picked. Unset: the road nearest to it. */
   aim?: { path: number; p: number; l: number };
+  /** It has taken its Ultimate: all three paths at tier 5 and ULT_MODS on top (one per type per player). */
+  ult?: boolean;
   /** Planes: which route it flies (0 round its base, 1 round the map, 2 a figure of eight across, 3 up and down). */
   route?: number;
   /** The wave it was placed in (Knowledge training perks make it stronger for every wave since). */
@@ -97,6 +99,8 @@ export interface Profile {
   /** XP per soldier type (from its kills), and the upgrade tiers bought with it ("path-tier", tiers 2–4 = 3rd–5th). */
   sxp?: Partial<Record<ClassId, number>>;
   unl?: Partial<Record<ClassId, string[]>>;
+  /** Soldier types whose Ultimate has been unlocked with XP. */
+  ult?: ClassId[];
   /** Command Knowledge bought, and whether it's switched on. */
   know?: string[]; knowOff?: boolean; tipsOff?: boolean;
 }
@@ -407,6 +411,36 @@ export class Run {
     this.emit('upgrade', { id, p }); this.emit('change');
     return true;
   }
+  // ---------- ultimates ----------
+  /** Has this soldier type's Ultimate been unlocked (with XP; always in a Sandbox game)? */
+  ultOpen(cls: ClassId) { return this.open || !!this.profile.ult?.includes(cls); }
+  /** Unlock a soldier type's Ultimate for good with that soldier's XP. */
+  unlockUlt(cls: ClassId) {
+    const c = ultXp(cls);
+    if (this.ultOpen(cls) || this.soldierXp(cls) < c) return false;
+    (this.profile.sxp ??= {})[cls] = this.soldierXp(cls) - c;
+    this.profile.ult = [...(this.profile.ult ?? []), cls];
+    this.saveProfile(); this.emit('change');
+    return true;
+  }
+  /** Fully upgraded under the usual rule: one path at tier 5 and a second at tier 2. */
+  ultReady(u: Placed) { const t = [...u.tiers].sort((a, b) => b - a); return !u.hero && !u.ult && t[0] === 5 && t[1] === 2; }
+  ultPrice(cls: ClassId) { return price(ultCost(cls), this.diff); }
+  /** The soldier of this type that already has its owner's one Ultimate, if any. */
+  ultOwned(cls: ClassId, by = this.me) { return this.s?.soldiers.find((x) => x.ult && x.cls === cls && x.owner === by); }
+  /** Take a fully upgraded soldier to its Ultimate. */
+  ultimate(id: number, by = this.me) {
+    if (this.mirror) { this.forward?.('ult', { id }); return true; }
+    const u = this.soldier(id);
+    if (!u || !this.s || this.s.over || u.owner !== by || !this.ultReady(u) || this.ultOwned(u.cls, by) || (by === this.me && !this.ultOpen(u.cls))) return false;
+    const c = this.ultPrice(u.cls);
+    if (!this.pay(c, by)) return false;
+    u.tiers = [5, 5, 5]; u.ult = true; u.spent += c;
+    this.statsCache.clear();
+    this.save();
+    this.emit('upgrade', { id, p: 0 }); this.emit('change');
+    return true;
+  }
   // ---------- street gadgets ----------
   get gadgets() { return this.s?.gadgets ?? []; }
   gadgetCost(kind: GadgetId) { return price(gadgetDef(kind).cost, this.diff); }
@@ -476,7 +510,7 @@ export class Run {
     const u = this.soldier(id); if (u && u.owner === by && TARGETING.includes(t)) { u.target = t; this.save(); this.emit('change'); }
   }
   /** A soldier's or hero's own stats (before neighbours' auras). */
-  ownStats(u: Placed) { return u.hero ? heroStats(u.hero, this.heroLevel(u), u.path) : baseStats(u.cls, u.tiers, this.knowMods(u.cls, u.tiers, Math.max(0, (this.s?.wave ?? 0) - (u.w0 ?? this.s?.wave ?? 0)))); }
+  ownStats(u: Placed) { return u.hero ? heroStats(u.hero, this.heroLevel(u), u.path) : baseStats(u.cls, u.tiers, [...this.knowMods(u.cls, u.tiers, Math.max(0, (this.s?.wave ?? 0) - (u.w0 ?? this.s?.wave ?? 0))), ...(u.ult ? [ULT_MODS] : [])]); }
   /** Knowledge perks this soldier qualifies for with the tiers it has. */
   knowMods(cls: ClassId, tiers: Tiers, waves = 0): Mods[] {
     const l = this.know.mods[cls]; if (!l) return [];
