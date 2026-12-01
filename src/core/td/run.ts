@@ -150,7 +150,12 @@ export class Run {
   /** Set by co-op: sends an action to the host (while this copy is a mirror). */
   forward: ((kind: string, data: Record<string, unknown>) => void) | null = null;
   private listeners: Listener[] = [];
-  private statsCache = new Map<number, Stats>();
+  // Per-soldier caches (performance, owner 2026-12-01: late waves at 16× lagged): a soldier's own stats and its boosts
+  // are worked out once and kept until anything that could change them happens (a purchase, a sale, a new wave, a hero
+  // level...), which is whenever the stats cache is cleared.
+  private ownCache = new Map<number, Stats>();
+  private boostCache = new Map<number, ReturnType<Run['boostsCalc']>>();
+  private statsCache = (() => { const m = new Map<number, Stats>(), clear = m.clear.bind(m); m.clear = () => { clear(); this.ownCache.clear(); this.boostCache.clear(); }; return m; })();
   on(fn: Listener) { this.listeners.push(fn); }
   emit(evt: string, data?: unknown) { for (const l of this.listeners) l(evt, data); }
 
@@ -550,7 +555,13 @@ export class Run {
     const u = this.soldier(id); if (u && u.owner === by && TARGETING.includes(t)) { u.target = t; this.save(); this.emit('change'); }
   }
   /** A soldier's or hero's own stats (before neighbours' auras). */
-  ownStats(u: Placed) {
+  ownStats(u: Placed): Stats {
+    if (u.id === undefined) return this.ownCalc(u);   // a soldier being dragged in, not placed yet: no id to keep it under
+    let c = this.ownCache.get(u.id);
+    if (!c) { c = this.ownCalc(u); this.ownCache.set(u.id, c); }
+    return c;
+  }
+  private ownCalc(u: Placed): Stats {
     if (u.hero) return heroStats(u.hero, this.heroLevel(u), u.path);
     const extra = this.knowMods(u.cls, u.tiers, Math.max(0, (this.s?.wave ?? 0) - (u.w0 ?? this.s?.wave ?? 0)), u.owner);
     if (!u.ult) return baseStats(u.cls, u.tiers, extra);
@@ -628,6 +639,12 @@ export class Run {
   /** Everything boosting a soldier: each aura in reach (its source and what it gives; only the strongest of each kind
    * counts), the front column's reach and Knowledge perks. For the panel and the rooftop markers. */
   boostsOf(u: Placed) {
+    if (u.id === undefined) return this.boostsCalc(u);
+    let b = this.boostCache.get(u.id);
+    if (!b) { b = this.boostsCalc(u); this.boostCache.set(u.id, b); }
+    return b;
+  }
+  boostsCalc(u: Placed) {
     const auras: { src: Placed; rate: number; range: number; dmg: number; dmgx: number; dist: number }[] = [];
     for (const o of this.s?.soldiers ?? []) {
       const os = this.ownStats(o), a = os.aura, dist = o.id === u.id ? 0 : slotDist(o.slot, u.slot);

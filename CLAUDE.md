@@ -293,6 +293,11 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   sparks, with no bright glow or hanging smoke, so zombies and their health bars stay visible under a blast.
 - **Boss stun** (`Mods.bossStun`, seconds; owner 2026-12-01): the Sniper's Maim (1 s) and Cripple (2.5 s) stop even a
   boss; the boss then can't be stopped that way for `BOSS_STUN_REST` (6 s; `z.stunRest`), whoever shoots it.
+- **Performance at high speed** (owner 2026-12-01: wave 150+ at 16× lagged): `run.ownStats` and `run.boostsOf` are cached
+  per soldier (`ownCache`, `boostCache`, cleared with `statsCache`); `boostsOf` was being worked out for every soldier
+  against every other soldier every frame. At 4× and up `fxThin()` skips a share (all but 2 / speed) of purely visual
+  effects: drawn shots (`shoot`; the Pyro's stream and called shots always), sparks (also capped at 60 alive), particles,
+  tracers, gib bursts and non-crit damage numbers. Damage is never skipped. Profile with the scratchpad `perf.cjs`.
 - **No screen shake** in tower defense (`shake` is a no-op there; only the Titan's footfalls force it).
 - **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
   are placed at `l` 0 and their lane is ignored when checking who's on them.

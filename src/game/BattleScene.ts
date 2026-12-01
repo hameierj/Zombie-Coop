@@ -1491,7 +1491,8 @@ export class BattleScene extends Phaser.Scene {
       const hits = [target, ...this.zombies.filter((z) => z.alive && z !== target && this.inReach(u, st, z) && this.hittable(z, u) && this.canSee(st, z))
         .sort((a, b) => this.dist(a, target!) - this.dist(b, target!)).slice(0, Math.max(0, Math.round(st.targets) - 1))
         .filter((z) => this.dist(z, target!) < 0.25)];
-      this.shoot(s, u.cls, hits, st.evo, called ? { ...sfxs, big: true } : sfxs);
+      // at 4× and up only some shots are drawn (the damage is all dealt above): a Pyro's stream is always drawn
+      if (u.cls === 'flamer' || called || !this.fxThin()) this.shoot(s, u.cls, hits, st.evo, called ? { ...sfxs, big: true } : sfxs);
       if (called) { const [cx, cy] = this.zombieCenter(target); this.floatText('CALLED SHOT', cx, cy - 22 * this.px, true); this.shake(120, 0.004); }
       if (st.zone && !st.zone.aimed) { s.zoneT = (s.zoneT ?? 0) - 1 / drawn; if (s.zoneT <= 0) { s.zoneT = st.zone.every; this.tdDrop(u.id, st.zone, { path: target.path ?? 0, p: target.p, l: target.l }); } }
       if (st.pzone) { s.pzT = (s.pzT ?? st.pzone.every * 0.5) - 1 / drawn; if (s.pzT <= 0) { s.pzT = st.pzone.every; this.tdDrop(u.id, st.pzone, { path: target.path ?? 0, p: target.p, l: target.l }); } }
@@ -2649,6 +2650,7 @@ export class BattleScene extends Phaser.Scene {
     this.stamps = 0; this.stampQ.length = 0;
   }
   private part(kind: Part['kind'], x: number, y: number, o: Partial<Part> = {}) {
+    if (this.fxThin()) return;
     if (kind === 'glow' && this.glows >= MAX_GLOWS * FX_GLOW[fxLevel]) return;
     if ((kind === 'fire' || kind === 'flame') && this.fires >= MAX_FIRE * FX_CAP[fxLevel]) return;
     if (fxLevel && kind !== 'glow' && kind !== 'fire' && kind !== 'flame' && Math.random() > FX_KEEP[fxLevel]) return;
@@ -2705,7 +2707,7 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < n; i++) { const aa = a + (Math.random() - 0.5) * 0.2, vv = v * (0.85 + Math.random() * 0.3); this.part('flame', mx, my, { vx: Math.cos(aa) * vv, vy: Math.sin(aa) * vv, life: 0.42 + Math.random() * 0.16, s0: (2.5 * px) / 48, s1: (17 * px) / 48, damp: 1.4, rise: -24 * px, hue }); }
     this.light((mx + tx) / 2, (my + ty) / 2, 70, HUE_LIGHT[hue ?? ''] ?? 0xff9a40, 0.45, 0.08);
   }
-  private tracer(x1: number, y1: number, x2: number, y2: number, w = 1, col = 0xffd69a, life = 0.07) { if (this.tracers.length < 160 * FX_CAP[fxLevel]) this.tracers.push({ x1, y1, x2, y2, t: 0, life, w, col }); }
+  private tracer(x1: number, y1: number, x2: number, y2: number, w = 1, col = 0xffd69a, life = 0.07) { if (!this.fxThin() && this.tracers.length < 160 * FX_CAP[fxLevel]) this.tracers.push({ x1, y1, x2, y2, t: 0, life, w, col }); }
   /** A bullet hit: a spark, a puff of blood (not every hit, so a machine gun doesn't flood the screen). */
   private hitFx(x: number, y: number, big = false) {
     this.spark(x, y);
@@ -2798,11 +2800,17 @@ export class BattleScene extends Phaser.Scene {
     for (const r of this.rings) { const f = r.t / r.life; g.lineStyle(this.px * (2.4 * (1 - f) + 0.4), 0xffe6be, 0.55 * (1 - f)).strokeEllipse(r.x, r.y, r.r * f * 2, r.r * f * 1.1); }
   }
 
+  /** At high game speeds (4× and up) many more shots and hits happen each real second: skip a share of the purely
+   * visual effects so the frame rate holds (owner 2026-12-01: wave 150+ at 16× lagged). True means: skip this one. */
+  private fxThin() { return TD && run.speed > 2 && Math.random() > 2 / run.speed; }
+  private sparksLive = 0;
   private spark(x: number, y: number) {
+    if (this.sparksLive >= 60 * FX_CAP[fxLevel] || this.fxThin()) return;
+    this.sparksLive++;
     const s = this.take('spark').setPosition(x, y).setScale(this.S).setBlendMode(Phaser.BlendModes.ADD).setDepth(8700).setAlpha(1);
-    this.tweens.add({ targets: s, alpha: 0, duration: 90, onComplete: () => this.give(s) });
+    this.tweens.add({ targets: s, alpha: 0, duration: 90, onComplete: () => { this.sparksLive--; this.give(s); } });
   }
-  private burst(x: number, y: number, color: number, n: number) { n = Math.round(n * FX_KEEP[fxLevel]); if (n < 1) return; this.gibs.setParticleTint(color); this.gibs.explode(n, x, y); }
+  private burst(x: number, y: number, color: number, n: number) { if (this.fxThin()) return; n = Math.round(n * FX_KEEP[fxLevel]); if (n < 1) return; this.gibs.setParticleTint(color); this.gibs.explode(n, x, y); }
   private take(key: string) {
     const pool = this.pools.get(key) ?? [];
     this.pools.set(key, pool);
@@ -2814,6 +2822,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- effects ----------
   private floatText(s: string, x: number, y: number, crit: boolean) {
+    if (!crit && this.fxThin()) return;
     const want = `${crit ? 1 : 0}@${this.px}`;
     let ft = this.texts.find((t) => t.t <= 0 && t.style === want) ?? this.texts.find((t) => t.t <= 0);
     if (!ft) {
