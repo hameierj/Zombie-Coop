@@ -192,7 +192,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   (`Placed.route`, `run.setRoute`, `routePoint`): round its base, round the map, a figure 8 across, or a figure 8 up
   and down; the panel button cycles them and the selected plane's route is drawn. Scene: `tdFly`. Art: `vehicle()`
   in `art.ts` (airframe changes at tier 3 of a path; a stripe per tier). Boosts are measured from the base. No
-  picking up units.
+  picking up units. Aircraft can shoot a zombie that is in the air (the Leaper mid-jump; `hittable(z, by)`); ground units can't.
 - **Attack moves** (owner 2026-11-29: the animation must match the attack): `Shooter.swing` (the weapon swings through
   an arc) and `Shooter.dash` (a lunge at the target), set in `shoot`. Farmer: a jab, a sweep from Wide Sweep on
   (`ShotFx.style`), a tractor charge. Banker: no gun; it flicks spinning `coin` sprites (it holds a coin, a gold bar
