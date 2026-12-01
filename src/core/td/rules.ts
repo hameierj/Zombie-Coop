@@ -87,7 +87,18 @@ export function rng(seed: number) {
   return () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 }
 export interface Spawn { type: string; at: number; lvl?: number; camo?: boolean; regrow?: boolean }
-export interface WaveDef { n: number; spawns: Spawn[]; boss?: { hp: number; kind: number }; duration: number; hpMult: number }
+export interface WaveDef { n: number; spawns: Spawn[]; boss?: { hp: number; kind: number; pack: BossSlot[] }; duration: number; hpMult: number }
+/** One boss of a boss wave: which horde's boss it is (see the model's boss order) and its share of the wave's boss health. */
+export interface BossSlot { kind: number; share: number }
+/** The bosses of boss wave n, in the order they walk on (owner 2026-12-01: several at a time, a set line-up). The wave's
+ * own boss leads with half the health; the bosses of the waves before it come back behind it, up to four, sharing the
+ * other half. Wave 10 has its boss alone. */
+export function bossPack(n: number): BossSlot[] {
+  const k = Math.round(n / 10), back = Math.min(4, k - 1);
+  const out: BossSlot[] = [{ kind: k, share: back ? 0.5 : 1 }];
+  for (let i = 1; i <= back; i++) out.push({ kind: k - i, share: 0.5 / back });
+  return out;
+}
 /** Balance knobs can be overridden from the sim's environment (BA, BB, BC, BD, BM); the game uses the defaults. */
 const env = (k: string, d: number) => Number((globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k] ?? d);
 export const BUDGET = { a: env('BA', 14), b: env('BB', 6), c: env('BC', 0.55), d: env('BD', 0.012) };
@@ -118,8 +129,10 @@ export function waveDef(n: number, diff: DiffDef, mutations = false): WaveDef {
   // a difficulty's extra (or reduced) toughness phases in over the first 40 waves (big zombies and bosses only)
   const climb = hpClimb(n) * (1 + (diff.hp - 1) * Math.min(1, n / 40));
   const boss = n % 10 === 0;
-  let budget = waveBudget(n) * (0.9 + 0.1 * diff.hp) * (boss ? 0.6 : 1);
-  const all = picks(n, climb);
+  // which zombies come, and in what order, depends on the wave number alone (owner 2026-12-01): the same line-up on
+  // every map and every difficulty. A difficulty only changes how tough the big ones and the bosses are (`climb`).
+  let budget = waveBudget(n) * (boss ? 0.6 : 1);
+  const all = picks(n, hpClimb(n));
   const pool = all.filter((p, i) => p.hits >= waveBudget(n) / 260 || i >= all.length - 3);
   const weight = (p: Pick) => 1 + (pool.indexOf(p) + 1) ** 1.3 * (p.from >= n - 6 ? 1.6 : 1);
   const tw = pool.reduce((a, p) => a + weight(p), 0);
@@ -132,7 +145,7 @@ export function waveDef(n: number, diff: DiffDef, mutations = false): WaveDef {
     const size = big ? 1 : Math.max(1, Math.min(14, Math.round((3 + r() * 8) * Math.min(1, budget / (p.hits * 6)))));
     // a kind of zombie is never stealthy or regrowing in its first 6 waves: players meet it plain first
     const fresh = !mutations && n < p.from + 6;
-    const camo = !big && !fresh && n >= camoFrom && (mutations || !ztype(p.type).armour || n >= 35) && r() < Math.min(0.3, (CAMO.chance + (n - camoFrom) * 0.003) * m * diff.hp ** 2);
+    const camo = !big && !fresh && n >= camoFrom && (mutations || !ztype(p.type).armour || n >= 35) && r() < Math.min(0.3, (CAMO.chance + (n - camoFrom) * 0.003) * m);
     const regrow = !big && !fresh && n >= regrowFrom && r() < Math.min(0.35, (REGROW.chance + (n - regrowFrom) * 0.004) * m);
     // stealth packs stay small
     for (let k = 0; k < (camo ? Math.min(size, 5) : size) && budget > 0; k++) { list.push({ type: p.type, lvl: p.lvl, at: 0, camo: camo || undefined, regrow: regrow || undefined }); budget -= p.hits; }
@@ -140,7 +153,7 @@ export function waveDef(n: number, diff: DiffDef, mutations = false): WaveDef {
   // groups in order, spread over the wave's spawn time
   const dur = SPAWN_SECONDS(n);
   list.forEach((sp, i) => { sp.at = (i / list.length) * dur; });
-  return { n, spawns: list, boss: boss ? { hp: bossHp(n) * climb, kind: n / 10 } : undefined, duration: dur, hpMult: climb };
+  return { n, spawns: list, boss: boss ? { hp: bossHp(n) * climb, kind: n / 10, pack: bossPack(n) } : undefined, duration: dur, hpMult: climb };
 }
 /** A spawn's hits (its own shell: a green's level, a Bloater's 10, a big zombie's pool) and everything inside it. */
 export function spawnStats(s: Spawn, mult: number) {
