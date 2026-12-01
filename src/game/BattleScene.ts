@@ -129,9 +129,9 @@ interface Pet { img: Phaser.GameObjects.Image; kind: string; x: number; y: numbe
 /** Something a soldier left on the road (see ZoneDef). */
 interface Zone { id: number; by: number; def: ZoneDef; path: number; p: number; l: number; t: number; uses: number; seen: Set<Zombie>; pulse: number; age: number }
 /** How hard each gun kicks, and how big its muzzle flash is (tower defense). */
-const KICK: Partial<Record<ClassId, number>> = { pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
+const KICK: Partial<Record<ClassId, number>> = { cryo: 0.5, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
 /** The new units borrow an older gun's sound. */
-const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
+const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { cryo: 'flamer', chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
 const FLASH_K: Partial<Record<ClassId, number>> = { shotgun: 1.6, sniper: 1.7, mg: 1.15, rail: 1.5 };
 interface FloatText { obj: Phaser.GameObjects.Text; t: number; vy: number; style?: string }
 interface Crate { img: Phaser.GameObjects.Image; t: number; color: number }
@@ -148,7 +148,7 @@ const hex = (css: string) => Number.parseInt(css.slice(1), 16);
 const RANGE_COLOR: Record<ClassId, number> = {
   pistol: 0xf2f2f2, bow: 0x7ddc5a, shotgun: 0xff9a3c, rifle: 0x4aa3ff, sniper: 0x7fe8ff, flamer: 0xff5a5a, grenade: 0xd8c46a,
   mg: 0xc0c8d0, drone: 0x4ad6c8, rail: 0x5a8cff, mortar: 0xb08850, tesla: 0x9a8aff,
-  chemist: 0x9aff5a, comms: 0x5ef0ff, banker: 0xffd23f, farmer: 0xe0bc50, engineer: 0xffc020, zoo: 0xc8b078, heli: 0x8ad0ff, plane: 0x8ad0ff,
+  cryo: 0x9fe8ff, chemist: 0x9aff5a, comms: 0x5ef0ff, banker: 0xffd23f, farmer: 0xe0bc50, engineer: 0xffc020, zoo: 0xc8b078, heli: 0x8ad0ff, plane: 0x8ad0ff,
 };
 
 const ULT_Z_TINT: Partial<Record<string, number>> = Object.fromEntries(M.COLOURS.map((c) => [c, Phaser.Display.Color.HexStringToColor(M.strainById(c).color).color]));

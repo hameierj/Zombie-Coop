@@ -11,7 +11,7 @@
 
 export type ClassId = 'pistol' | 'bow' | 'shotgun' | 'rifle' | 'sniper' | 'flamer' | 'grenade' | 'mg' | 'drone' | 'rail' | 'mortar' | 'tesla'
   // tower defense only (not in CLASSES, so the idle game never sees them)
-  | 'chemist' | 'comms' | 'banker' | 'farmer' | 'engineer' | 'zoo' | 'heli' | 'plane';
+  | 'chemist' | 'comms' | 'banker' | 'farmer' | 'engineer' | 'zoo' | 'heli' | 'plane' | 'cryo';
 /** A DNA colour. Each colour is named after the first zombie type of its family. */
 export type StrainId = 'shambler' | 'runner' | 'brute' | 'spitter' | 'bloater';
 export type ColourId = StrainId;
@@ -571,6 +571,10 @@ export const ULTS: Record<ClassId, [UltDef, UltDef]> = {
   engineer: [
     { name: 'Traps', gun: 'Trap Layer', tag: 'Traps', color: '#c0c6ce', desc: '', fx: { rate: 0.9 } },
     { name: 'Shredder', gun: 'Rivet Gun', tag: 'Grind', color: '#ff8a3c', desc: '', fx: { rate: 1.2 } },
+  ],
+  cryo: [
+    { name: 'Deep Freeze', gun: 'Cryo Cannon', tag: 'Freeze', color: '#9fe8ff', desc: '', fx: { rate: 0.9 } },
+    { name: 'Shatter', gun: 'Icicle Lance', tag: 'Heavy', color: '#d8f4ff', desc: '', fx: { rate: 1.2 } },
   ],
   zoo: [
     { name: 'Birds', gun: 'Falconer', tag: 'Reach', color: '#8ad0ff', desc: '', fx: { rate: 0.9 } },

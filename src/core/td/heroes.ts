@@ -230,6 +230,8 @@ function addMods(s: Stats, m: Mods) {
   if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect) };
 }
 /** A hero's stats at a level (and, for Father Mercy, on a path; Hell's souls bonus is added by the run). */
+/** How many times harder a level-20 hero hits than its levels and major upgrades alone would give. */
+export const HERO_POWER = 4;
 export function heroStats(id: HeroId, lv: number, path?: HeroPath): Stats {
   const d = heroDef(id);
   let s: Stats;
@@ -247,6 +249,10 @@ export function heroStats(id: HeroId, lv: number, path?: HeroPath): Stats {
     }
   }
   MAJOR_LEVELS.forEach((m, i) => { if (lv >= m) addMods(s, d.majors[i][1]); });
+  // a hero keeps up with fully upgraded soldiers (owner 2026-12-01): its damage and fire grow by up to HERO_POWER× by
+  // level 20, slowly at first and fastest at the end
+  const power = 1 + (HERO_POWER - 1) * ((Math.max(1, lv) - 1) / (HERO_MAX - 1)) ** 1.5;
+  s.dmg *= power; s.burn *= power;
   s.range = Math.min(id === 'ghost' ? 1 : 0.95, s.range); s.crit = Math.min(0.9, s.crit);
   return s;
 }

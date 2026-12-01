@@ -512,7 +512,7 @@ export function tdZombieIcon(kind: string, look: string, lv = 1): string {
 // ---------- soldiers (side view, facing right, kneeling) ----------
 export const HERO_W = 20;
 export const HERO_H = 26;
-export const CLASS_ORDER: ClassId[] = ['pistol', 'bow', 'shotgun', 'rifle', 'sniper', 'flamer', 'grenade', 'mg', 'drone', 'mortar', 'tesla', 'rail', 'chemist', 'comms', 'banker', 'farmer', 'engineer', 'zoo', 'heli', 'plane'];
+export const CLASS_ORDER: ClassId[] = ['pistol', 'bow', 'shotgun', 'rifle', 'sniper', 'flamer', 'grenade', 'mg', 'drone', 'mortar', 'tesla', 'rail', 'chemist', 'comms', 'banker', 'farmer', 'engineer', 'zoo', 'cryo', 'heli', 'plane'];
 /** Each unit type has its own outfit, headgear, skin tone and props, so they read apart at a glance. */
 interface HeroLook {
   skin: string; top: string; sleeves: string | null;   // null sleeves = bare arms
@@ -853,6 +853,12 @@ function drawClassGun(cls: ClassId): HTMLCanvasElement {
         part(ctx, 8.6, 6.6, 1.8, 4.4, 0.4, METAL_D);
         ctx.fillStyle = '#15151a'; ctx.fillRect(3.4, 4, 4, 0.6);
         ctx.strokeStyle = '#c8302a'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(3, 10.4); ctx.quadraticCurveTo(0.6, 11.6, 0.8, 8.4); ctx.stroke();
+        break;
+      case 'cryo':   // a freeze sprayer: a frosted tank, a hose and a wide white nozzle
+        part(ctx, 0.8, 4.2, 5.2, 4, 1.6, '#6ab8d8');
+        part(ctx, 1.6, 3.4, 3.4, 1.2, 0.5, '#d8f4ff');
+        part(ctx, 5.6, 5.2, 6.4, 1.6, 0.6, '#3a4a5a');
+        part(ctx, 11.6, 4.2, 3, 3.6, 0.8, '#e8f8ff');
         break;
       case 'zoo':   // a falconer's perch: a staff with a crossbar and a leather glove, a whistle on a cord
         part(ctx, 0.6, 5.5, 13, 1, 0.5, '#7a5230');
@@ -1482,6 +1488,11 @@ const OUTFITS: Record<ClassId, [Fit[], Fit[], Fit[]]> = {
     [{ gloves: '#7a5230' }, { quiver: '#8ad0ff' }, { top: '#5a8ab0', sleeves: '#5a8ab0', hat: 'cap', hatCol: '#3a6a90', face: 'goggles' }, { cape: '#3a6a90', pads: '#8ad0ff' }, { aura: '#8ad0ff', hat: 'horned', hatCol: '#3a6a90', horns: '#f2f2ee', coat: '#2a4a6a' }],
     [{ knee: '#c8a050' }, { pack: '#7a5a2a' }, { top: '#5a4a2a', sleeves: null, hat: 'bandana', hatCol: '#c8a050', pants: '#3a3020' }, { armor: '#3a3020', pads: '#c8a050' }, { aura: '#c8a050', hat: 'crown', hatCol: '#e8c048', hair: '#3a2a1a', cape: '#5a4a2a' }],
     [{ emblem: '#ff8a3c' }, { face: 'paint' }, { top: '#e8962a', sleeves: '#e8962a', plaid: '#2a1a10', hat: 'hood', hatCol: '#e8962a' }, { vest: '#2a1a10', mask: '#2a1a10' }, { aura: '#ff8a3c', cape: '#e8962a', face: 'skull', mask: NO }],
+  ],
+  cryo: [
+    [{ gloves: '#d8f4ff' }, { scarf: '#9fe8ff' }, { top: '#e8f4fa', sleeves: '#e8f4fa', hat: 'hood', hatCol: '#e8f4fa', face: 'goggles' }, { coat: '#c8e8f4', pads: '#9fe8ff' }, { aura: '#9fe8ff', hat: 'crown', hatCol: '#d8f4ff', cape: '#6ab8d8' }],
+    [{ knee: '#6ab8d8' }, { emblem: '#d8f4ff' }, { top: '#2a4a6a', sleeves: '#2a4a6a', hat: 'cap', hatCol: '#2a4a6a', face: 'goggles' }, { armor: '#3a6a90', pads: '#d8f4ff' }, { aura: '#d8f4ff', hat: 'horned', hatCol: '#3a6a90', horns: '#e8f8ff', coat: '#1c3048' }],
+    [{ pack: '#6ab8d8' }, { gloves: '#3a6a90' }, { top: '#5a8ab0', sleeves: '#5a8ab0', hat: 'hood', hatCol: '#5a8ab0' }, { cape: '#3a6a90', scarf: '#e8f8ff' }, { aura: '#9fe8ff', hat: 'crown', hatCol: '#9fe8ff', coat: '#2a4a6a' }],
   ],
   heli: [[], [], []],
   plane: [[], [], []],
