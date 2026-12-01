@@ -583,7 +583,7 @@ export class BattleScene extends Phaser.Scene {
       for (const o of run.s?.soldiers ?? []) {
         if (!isSpot(o.slot)) continue;
         const os = run.ownStats(o), a = os.aura, [ox, oy] = slotSpot(o.slot);
-        if (!a || !(a.rate > 1 || a.range > 0 || a.dmg > 0 || a.detect) || Math.hypot(ox - gmx, oy - gmy) > auraUnits(os)) continue;
+        if (!a || !(a.rate > 1 || a.range > 0 || a.dmg > 0 || (a.dmgx ?? 1) > 1 || a.detect) || Math.hypot(ox - gmx, oy - gmy) > auraUnits(os)) continue;
         const [sx2, sy2] = this.mzScreen(ox, oy);
         g.lineStyle(1.6 * px, 0xb77bff, 0.9).lineBetween(sx2, sy2, cx, cy); g.lineStyle(1.4 * px, 0xb77bff, 0.9).strokeCircle(sx2, sy2, SPOT_R * this.mz.k);
         boosted = true;

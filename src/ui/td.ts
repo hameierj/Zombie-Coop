@@ -44,6 +44,7 @@ function boostsHtml(u: Placed) {
     if (a.rate > 1) parts.push(`<span class="${a.rate >= bz.best.rate ? '' : 'beat'}">+${Math.round((a.rate - 1) * 100)}% fire rate</span>`);
     if (a.range > 0) parts.push(`<span class="${a.range >= bz.best.range ? '' : 'beat'}">+${Math.round(a.range * 100)} range</span>`);
     if (a.dmg > 0) parts.push(`<span class="${a.dmg >= bz.best.dmg ? '' : 'beat'}">+${+a.dmg.toFixed(1)} damage</span>`);
+    if (a.dmgx > 1) parts.push(`<span class="${a.dmgx >= bz.best.dmgx ? '' : 'beat'}">+${Math.round((a.dmgx - 1) * 100)}% damage</span>`);
     out.push(`<i class="bz-aura">📣 ${esc(who(a.src))}: ${parts.join(', ')}</i>`);
   }
   const rally = !u.hero ? scene()?.tdRallied(u.owner) ?? 0 : 0;
