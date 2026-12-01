@@ -268,6 +268,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   `Player.know`), and `run.knowOf(owner)` gives the perks for whatever that player owns: soldier stats (`knowMods`,
   `stats`, `boostsOf`), place and upgrade prices, sell value, starting cash, and their own share of kill cash and wave
   bonuses. Shared things (lives, boss leaks, Last Breath, life regen) use the host's perks (`run.know`).
+- **Knowledge rebalance** (owner 2026-12-01: maxed trees made a few units carry every map): every number in a unit
+  perk is halved toward nothing (`PERK_POWER` 0.5, `soften` in `knowledge.ts`), and stealth sight and armour breaking
+  come from perks only for the Rifleman (Night Vision Goggles, AP Rounds) and the Sniper (Thermal Scope); the other
+  units' perks of that kind were replaced. Insane is always 1 life: no starting-lives perks, no Last Breath.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
