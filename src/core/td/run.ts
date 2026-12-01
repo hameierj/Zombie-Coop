@@ -29,7 +29,7 @@ export const sectionSize = (players: number) => Math.floor(SLOTS / Math.max(1, p
 export const sectionOf = (slot: number, players: number) => { const k = Math.floor(slot / sectionSize(players)); return k < players ? k : -1; };
 /** Auto waves: each wave starts by itself after this many seconds, and all cash earned is worth AUTO_BONUS more. */
 export const AUTO_DELAY = 1.2, AUTO_BONUS = 0.1;
-export const SPEEDS = [1, 2, 4];
+export const SPEEDS = [1, 2, 4, 8, 16];   // 8× and 16× are for testing (owner 2026-12-01): each frame covers more time, so fights are a little less exact
 /** The front column of the rooftop reaches a little further up the road. */
 export const FRONT_RANGE = 0.04;
 /** Extra reach for a soldier up on a Watch Tower. */
