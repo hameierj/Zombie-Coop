@@ -29,7 +29,7 @@ export function mods(cls: ClassId, tiers: Tiers): Mods[] {
 /** A soldier's own stats (before auras from its neighbours). */
 export function baseStats(cls: ClassId, tiers: Tiers, extra: Mods[] = []): Stats {
   const d = soldierDef(cls);
-  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: 0, stun: 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, detect: !!d.detect, blast: !!d.blast, aura: d.aura ? { rate: d.aura.rate ?? 1, range: d.aura.range ?? 0, dmg: d.aura.dmg ?? 0, detect: !!d.aura.detect, dmgx: d.aura.dmgx ?? 1 } : null };
+  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: d.slow ?? 0, stun: d.stun ?? 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, detect: !!d.detect, blast: !!d.blast, aura: d.aura ? { rate: d.aura.rate ?? 1, range: d.aura.range ?? 0, dmg: d.aura.dmg ?? 0, detect: !!d.aura.detect, dmgx: d.aura.dmgx ?? 1 } : null };
   if (d.income) s.income = d.income;
   let dmgMul = 1;
   // the gun art follows the path that's furthest along (tier 3+)
