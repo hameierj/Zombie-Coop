@@ -573,28 +573,31 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // Banker: income, and it never fights. Savings = cash every wave; Interest = a share of what you hold; Loan Shark = zombies in its range pay more.
-  { cls: 'banker', level: 3, cost: 700, dmg: 0, rate: 1, range: 0.3, targets: 0, crit: 0, income: 40, passive: true, desc: "Pays you $40 at the end of every wave. Doesn't fight.",
+  // Banker: the economy unit. Its prices and payouts follow a well-known tower defense's farm economy (owner
+  // 2026-12-01): a $1,250 unit paying $80 a wave, a production path (120 / 160 / 320 / 1,500 / 6,000 a wave), a bank
+  // path ($230 a wave plus 15% interest up to a ceiling) and a market path (320 / 1,120 / 4,000 a wave, with bounties).
+  { cls: 'banker', level: 3, cost: 1250, dmg: 0, rate: 1, range: 0.3, targets: 0, crit: 0, income: 80, passive: true, desc: "Pays you $80 at the end of every wave. Doesn't fight.",
     paths: [
       { name: 'Savings', tiers: [
-        t('Piggy Bank', 350, '$30 more a wave.', { income: 30 }),
-        t('Savings Account', 800, '$70 more a wave.', { income: 70 }),
-        t('Branch Office', 2600, '$220 more a wave.', { income: 220, evo: 0 }),
-        t('Investment Bank', 8000, '$650 more a wave.', { income: 650, evo: 0 }),
-        t('Central Bank', 30000, '$2,600 more a wave.', { income: 2600, evo: 0 }),
+        t('Piggy Bank', 500, '$40 more a wave ($120).', { income: 40 }),
+        t('Savings Account', 600, '$40 more a wave ($160).', { income: 40 }),
+        t('Branch Office', 3000, '$160 more a wave ($320).', { income: 160, evo: 0 }),
+        t('Investment Bank', 19000, '$1,180 more a wave ($1,500).', { income: 1180, evo: 0 }),
+        t('Central Bank', 100000, '$4,500 more a wave ($6,000).', { income: 4500, evo: 0 }),
       ] },
       { name: 'Interest', tiers: [
-        t('Interest', 400, 'Pays 2% of your cash every wave (up to $150).', { interest: { pct: 0.02, cap: 150 } }),
-        t('Compound Interest', 900, '3% of your cash, up to $400.', { interest: { pct: 0.03, cap: 400 } }),
-        t('Hedge Fund', 3000, '5% of your cash, up to $1,200.', { interest: { pct: 0.05, cap: 1200 }, evo: 1 }),
-        t('Offshore Accounts', 9000, '7% of your cash, up to $4,000.', { interest: { pct: 0.07, cap: 4000 }, evo: 1 }),
-        t('Too Big to Fail', 28000, '10% of your cash, up to $15,000.', { interest: { pct: 0.1, cap: 15000 }, evo: 1 }),
+        t('Interest', 300, 'Pays 5% of your cash every wave (up to $50).', { interest: { pct: 0.05, cap: 50 } }),
+        t('Compound Interest', 800, '$20 more a wave; 8% of your cash, up to $150.', { income: 20, interest: { pct: 0.08, cap: 150 } }),
+        t('Hedge Fund', 3500, '$130 more a wave ($230); 15% of your cash, up to $1,050.', { income: 130, interest: { pct: 0.15, cap: 1050 }, evo: 1 }),
+        t('Offshore Accounts', 7500, '15% of your cash, up to $1,500.', { interest: { pct: 0.15, cap: 1500 }, evo: 1 }),
+        t('Too Big to Fail', 100000, '15% of your cash, up to $6,000.', { interest: { pct: 0.15, cap: 6000 }, evo: 1 }),
       ] },
       { name: 'Loan Shark', tiers: [
-        t('Protection Money', 300, 'Zombies in its range pay 10% more cash for every hit they take.', { bounty: 0.1 }),
-        t('Bigger Territory', 500, '+8% range.', { range: 0.08 }),
-        t('Debt Collector', 2200, 'They pay 30% more.', { bounty: 0.3 }),
-        t('Hostile Audit', 6500, 'They pay 50% more, and take 15% more damage from everyone.', { bounty: 0.5, mark: 0.15 }),
-        t('Golden Parachute', 22000, 'They pay double; +10% range.', { bounty: 1, range: 0.1 }),
+        t('Protection Money', 250, 'Zombies in its range pay 10% more cash for every hit they take.', { bounty: 0.1 }),
+        t('Bigger Territory', 200, '+8% range.', { range: 0.08 }),
+        t('Debt Collector', 2700, '$240 more a wave ($320); zombies pay 20% more.', { income: 240, bounty: 0.2 }),
+        t('Hostile Audit', 15000, '$800 more a wave ($1,120); zombies pay 30% more and take 15% more damage from everyone.', { income: 800, bounty: 0.3, mark: 0.15 }),
+        t('Golden Parachute', 60000, '$2,880 more a wave ($4,000); zombies pay 50% more; +10% range.', { income: 2880, bounty: 0.5, range: 0.1 }),
       ] },
     ] },
   // Comms Specialist: never fights; makes everyone in its range better. Recon = sight, range, marked zombies; Tempo = fire rate; Firepower = damage.
