@@ -172,6 +172,8 @@ export interface Mods {
   splash?: number; slow?: number; stun?: number; burn?: number; knock?: number; mark?: number; ap?: boolean; evo?: 0 | 1;
   /** Chance per hit to kill a zombie outright (never a boss); damage multiplier against bosses. Both take the max. */
   execute?: number; bossDmg?: number;
+  /** Seconds a hit stops a boss for (takes the max). The boss then can't be stopped this way for BOSS_STUN_REST seconds. */
+  bossStun?: number;
   /** Sees stealth zombies. Explosive (breaks armour; black zombies ignore it). */
   detect?: boolean; blast?: boolean;
   /** Boosts soldiers within AURA_SLOTS slots (this one included). */
@@ -197,6 +199,8 @@ export const FLYERS: Partial<Record<ClassId, { orbit: number; speed: number }>> 
 export interface ZoneDef { kind: ZoneKind; name: string; every: number; dur: number; r: number; dps?: number; dmg?: number; slow?: number; stun?: number; uses?: number; aimed?: boolean }
 /** How far from the soldier an aimed spot can be, as a multiple of its range (never less than MIN_AIM of the map). */
 export const AIM_REACH = 1.6, MIN_AIM = 0.45;
+/** After a boss stun (`Mods.bossStun`) wears off, the boss can't be stunned that way again for this long. */
+export const BOSS_STUN_REST = 6;
 export interface Tier { name: string; desc: string; cost: number; mods: Mods }
 export interface Path { name: string; tiers: [Tier, Tier, Tier, Tier, Tier] }
 export interface SoldierDef {
@@ -325,8 +329,8 @@ export const SOLDIERS: SoldierDef[] = [
         t('Full Metal Jacket', 300, '+2 damage and breaks armour.', { dmg: 2, ap: true }),
         t('Large Calibre', 1000, '+3 damage.', { dmg: 3 }),
         t('Deadly Precision', 2600, '+8 damage, double damage to big zombies. Every 8 s a called shot hits ×4.', { dmg: 8, bossDmg: 2, evo: 0, power: { every: 8, mult: 4 } }),
-        t('Maim', 5000, '+6 damage; knocks 25% of targets down (stunned). The called shot hits ×6.', { dmg: 6, stun: 0.25, evo: 0, power: { every: 8, mult: 6 } }),
-        t('Cripple', 22000, '+25 damage, triple damage to big zombies, and marks them (+30% damage taken). A ×8 called shot every 6 s.', { dmg: 25, bossDmg: 3, mark: 0.3, evo: 0, power: { every: 6, mult: 8 } }),
+        t('Maim', 5000, '+6 damage; knocks 25% of targets down (stunned), and stops even a boss for 1 second (then not again for 6). The called shot hits ×6.', { dmg: 6, stun: 0.25, bossStun: 1, evo: 0, power: { every: 8, mult: 6 } }),
+        t('Cripple', 22000, '+25 damage, triple damage to big zombies, and marks them (+30% damage taken). Stops a boss for 2.5 seconds (then not again for 6). A ×8 called shot every 6 s.', { dmg: 25, bossDmg: 3, mark: 0.3, bossStun: 2.5, evo: 0, power: { every: 6, mult: 8 } }),
       ] },
       { name: 'Marksman', tiers: [
         t('Fast Cycle', 300, 'Fires 40% faster.', { rate: 1.4 }),

@@ -237,6 +237,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   red ring and a bounty one a gold ring.
 - **Helpful tips** (on by default, `run.tipsOn`, toggle in the in-game menu): `waveTip` in `td.ts` warns between waves
   about what's coming (a new zombie kind this wave or in 5, stealth, regrowing, bosses).
+- **Quiet explosions** (owner 2026-12-01): in tower defense `explode` is a short flash, a ring, a few flames and
+  sparks, with no bright glow or hanging smoke, so zombies and their health bars stay visible under a blast.
+- **Boss stun** (`Mods.bossStun`, seconds; owner 2026-12-01): the Sniper's Maim (1 s) and Cripple (2.5 s) stop even a
+  boss; the boss then can't be stopped that way for `BOSS_STUN_REST` (6 s; `z.stunRest`), whoever shoots it.
 - **No screen shake** in tower defense (`shake` is a no-op there; only the Titan's footfalls force it).
 - **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
   are placed at `l` 0 and their lane is ignored when checking who's on them.
