@@ -29,6 +29,9 @@ const BOSS_KINDS = Object.keys(M.BOSSES) as M.BossKind[];
 /** One zombie in a co-op snapshot: id, look, road position (×1000), lane (×100), health left (×1000), flags
  * (1 boss, 2 armoured, 4/8 Feral/Alpha, 16 fog), full health, boss kind (index) or -1. */
 export type SnapZ = [number, string, number, number, number, number, number, number];
+/** Tower defense Iron Juggernaut: its health as a share of a normal boss's, and its armour pool as a share of that health
+ * (armour takes half damage, so the fight is TD_JUG_HP × (1 + 2 × TD_JUG_ARMOUR) = 1.05 normal bosses long). */
+const TD_JUG_HP = 0.7, TD_JUG_ARMOUR = 0.25;
 export interface Snap { ph: string; sp: number; w: { n: number; i: number; t: number; bo: boolean; bd: boolean }; z: SnapZ[]; ar?: [number, number][] }
 import { fmtInt, fmtLn } from '../core/format.ts';
 import * as sfx from '../audio/sfx.ts';
@@ -1114,9 +1117,12 @@ export class BattleScene extends Phaser.Scene {
       const h = M.hordeDef(def.boss!.kind), bd = M.BOSSES[h.boss], look = bd.look;
       const boss = this.makeZombie(look, 1, 0, true, true);
       if (this.mz) boss.path = Math.floor(Math.random() * this.mz.m.roads.length);
-      this.tdStats(boss, def.boss!.hp, Math.round(def.boss!.hp / 4), Math.ceil(run.diff.lives * 0.8));
+      // the Iron Juggernaut's armour is part of its toughness, not extra on top: less health, and plating worth a
+      // quarter of it that takes half damage, so the whole fight is about as long as any other boss of that wave
+      const jug = h.boss === 'juggernaut';
+      this.tdStats(boss, def.boss!.hp * (jug ? TD_JUG_HP : 1), Math.round(def.boss!.hp / 4), Math.ceil(run.diff.lives * 0.8));
       boss.bossKind = h.boss; boss.look = bd.look; boss.scale = bd.scale; boss.tint = bd.tint; boss.speed *= bd.speed;
-      if (h.boss === 'juggernaut') boss.armour = 0.6 / bd.hp;
+      if (jug) { boss.armour = TD_JUG_ARMOUR; boss.armourMax = TD_JUG_ARMOUR; }
       if (h.boss === 'leaper') { boss.hopT = 1.2; boss.air = 0; }
       if (h.boss === 'brood') boss.spawnT = 2.5;
       this.showBanner(bd.name.toUpperCase(), bd.desc.toUpperCase(), 'warn', 1800); this.cameras.main.flash(200, 255, 60, 60); sfx.hordeStart();
@@ -3007,7 +3013,7 @@ export class BattleScene extends Phaser.Scene {
       const bw = (z.boss ? 30 : 14) * px, top = y - this.lift(z) * px - 29 * sc * px;
       if (z.armour && z.armour > 0) {   // Iron Juggernaut's armour bar above its HP bar
         g.fillStyle(0x140c1c, 1).fillRect(x - bw / 2 - px, top - 5 * px, bw + 2 * px, 3 * px);
-        g.fillStyle(0xa8b4c8, 1).fillRect(x - bw / 2, top - 4 * px, Math.ceil((bw * Math.min(1, z.armour / (0.6 / M.BOSSES.juggernaut.hp))) / px) * px, 2 * px);
+        g.fillStyle(0xa8b4c8, 1).fillRect(x - bw / 2, top - 4 * px, Math.ceil((bw * Math.min(1, z.armour / (z.armourMax ?? 0.6 / M.BOSSES.juggernaut.hp))) / px) * px, 2 * px);
       }
       g.fillStyle(0x140c1c, 1).fillRect(x - bw / 2 - px, top - px, bw + 2 * px, 3 * px);
       g.fillStyle(z.horde ? 0xff4a4a : 0xe04848, 1).fillRect(x - bw / 2, top, Math.ceil((bw * Math.max(0, z.hp)) / px) * px, z.boss ? 2 * px : px);
@@ -3039,7 +3045,7 @@ export class BattleScene extends Phaser.Scene {
       bb.fillStyle(0xffffff, 0.25).fillRect(x0, y0, Math.round(w * hp), Math.max(1, Math.round(h * 0.35)));
       for (let i = 1; i < 10; i++) bb.fillStyle(0x140c1c, 0.5).fillRect(x0 + Math.round((w * i) / 10), y0, Math.max(1, Math.round(px * 0.4)), h);
       if (bossNow.armour && bossNow.armour > 0) {
-        const a = Math.min(1, bossNow.armour / (0.6 / M.BOSSES.juggernaut.hp));
+        const a = Math.min(1, bossNow.armour / (bossNow.armourMax ?? 0.6 / M.BOSSES.juggernaut.hp));
         bb.fillStyle(0x140c1c, 0.92).fillRect(x0 - px, y0 - 4 * px, w + 2 * px, 3 * px);
         bb.fillStyle(0xa8b4c8, 1).fillRect(x0, y0 - 3 * px, Math.round(w * a), px * 1.5);
       }
