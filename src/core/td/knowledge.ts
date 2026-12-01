@@ -91,7 +91,7 @@ const UNIT_PERKS: Record<string, { gear: Perk[]; training: Perk[]; tactics: Perk
   heli: { gear: [['🔫', 'Door Gun Mount', { rate: 1.1 }], ['🌙', 'Night Optics', { detect: true }], ['🛡️', 'Armour Plating', { dmgMul: 1.1 }]],
     training: [['🎓', 'Flight School', { range: 0.04 }], ['🌲', 'Nap of the Earth', { crit: 0.08 }], ['⏱️', 'Combat Hours', V(0.02)]],
     tactics: [['🌪️', 'Rotor Wash', { knock: 0.006 }], ['🔄', 'Circle the Zone', { targets: 1 }], ['🎇', 'Flare Pods', { slow: 0.1 }]], supply: ['⛽', 'Fuel Bladder', { range: 0.03 }] },
-  plane: { gear: [['⚙️', 'Tuned Engine', { rate: 1.1 }], ['🎥', 'Gun Camera', { crit: 0.08 }], ['🛢️', 'Drop Tanks', { range: 0.04 }]],
+  plane: { gear: [['⚙️', 'Tuned Engine', { rate: 1.1 }], ['🎥', 'Gun Camera', { crit: 0.08 }], ['🛢️', 'Drop Tanks', { rate: 1.06 }]],
     training: [['🎪', 'Barnstorming', { targets: 1 }], ['🌀', 'Dogfighting', { dmgMul: 1.12 }], ['🏅', 'Squadron Ace', V(0.02)]],
     tactics: [['➖', 'Strafing Pass', { rate: 1.08 }], ['⤵️', 'Dive Bombing', { splash: 0.02 }], ['🎨', 'Nose Art', { crit: 0.05, critx: 1 }]], supply: ['🧑‍🔧', 'Ground Crew', { rate: 1.06 }] },
 };

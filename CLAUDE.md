@@ -187,7 +187,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Flying units** (`FLYERS` in `data.ts`: Helicopter, Plane; owner 2026-11-29): what's placed and tapped is a base
   (`base-heli` helipad, `base-plane` hangar; the shooter's `body`). The aircraft (`Shooter.craft`) can't be tapped and
   goes anywhere on the map, fighting whatever is within its own range of where it is (`unitXY`, used by `inReach`).
-  The helicopter chases the zombie its targeting picks and comes home between waves. The plane flies a route
+  The Plane is the exception (owner 2026-12-01): it fires on zombies anywhere on the map, wherever it is on its route
+  (`inReach`; no range ring, and it has no range upgrades). The helicopter chases the zombie its targeting picks and comes home between waves. The plane flies a route
   (`Placed.route`, `run.setRoute`, `routePoint`): round its base, round the map, a figure 8 across, or a figure 8 up
   and down; the panel button cycles them and the selected plane's route is drawn. Scene: `tdFly`. Art: `vehicle()`
   in `art.ts` (airframe changes at tier 3 of a path; a stripe per tier). Boosts are measured from the base. No

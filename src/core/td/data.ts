@@ -694,7 +694,7 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // Plane: circles the spot you pick, strafing what it passes. Fighter = guns; Bomber = bombs; Cargo = a flying gun platform that pays.
-  { cls: 'plane', level: 6, cost: 1200, dmg: 2, rate: 2, range: 0.24, targets: 2, crit: 0, desc: 'You place its hangar; the plane flies a route you choose (round its base, round the map, or a figure of eight), strafing whatever it passes over.',
+  { cls: 'plane', level: 6, cost: 1200, dmg: 2, rate: 2, range: 0.24, targets: 2, crit: 0, desc: 'You place its hangar; the plane flies a route you choose (round its base, round the map, or a figure of eight), firing on zombies anywhere on the map.',
     paths: [
       { name: 'Fighter', tiers: [
         t('Twin Guns', 450, 'Fires 40% faster.', { rate: 1.4 }),
@@ -711,7 +711,7 @@ export const SOLDIERS: SoldierDef[] = [
         t('Flying Fortress', 36000, 'A 120-hit bomb every 3 s; +6 damage.', { dmg: 6, evo: 1, zone: { kind: 'bomb', name: 'Fortress raid', every: 3, dur: 0, r: 0.13, dmg: 120 } }),
       ] },
       { name: 'Cargo', tiers: [
-        t('Wider Circuit', 350, '+6% range.', { range: 0.06 }),
+        t('Wider Circuit', 350, 'Fires 10% faster.', { rate: 1.1 }),
         t('Air Drop', 900, 'Drops a crate worth $50 at the end of every wave.', { income: 50 }),
         t('Cargo Gunship', 3200, 'A fat cargo plane with guns out of the side: +2 damage, +4 pierce.', { dmg: 2, targets: 4 }),
         t('Supply Line', 8000, '$320 more a wave; ×1.5 fire rate.', { income: 320, rate: 1.5 }),
