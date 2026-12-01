@@ -1319,7 +1319,7 @@ export class BattleScene extends Phaser.Scene {
         // chase what its targeting asks for, anywhere on the map
         let best: Zombie | undefined, bv = -Infinity;
         for (const z of this.zombies) {
-          if (!z.alive || !z.wave || z.p >= 1 || !this.hittable(z) || !this.canSee(st, z)) continue;
+          if (!z.alive || !z.wave || z.p >= 1 || !this.hittable(z, u) || !this.canSee(st, z)) continue;
           const [zx, zy] = roadPoint(this.mz.m, z.path ?? 0, z.p, z.l), near = -Math.hypot(zx - f.x, zy - f.y);
           const order = u.target.startsWith('all-') ? u.target.slice(4) : u.target;
           const v = order === 'last' ? -z.p : order === 'strong' ? (z.boss ? 1e9 : this.tdLeft(z)) + z.p * 0.01 : order === 'close' ? near : z.p;
@@ -1446,7 +1446,7 @@ export class BattleScene extends Phaser.Scene {
       // 'all-' modes: a zombie that already carries this soldier's effect goes to the back of the queue
       const has = (z: Zombie) => (st.slow > 0 && (z.slowT ?? 0) > 0) || (st.burn > 0 && z.burn > 0.25) || (st.mark > 0 && (z.mark ?? 0) >= st.mark) || (st.stun > 0 && (z.stun ?? 0) > 0);
       for (const z of this.zombies) {
-        if (!z.alive || !this.inReach(u, st, z) || !this.hittable(z) || !this.canSee(st, z)) continue;
+        if (!z.alive || !this.inReach(u, st, z) || !this.hittable(z, u) || !this.canSee(st, z)) continue;
         let v: number;
         if (order === 'last') v = -z.p;
         else if (order === 'strong') v = (z.boss ? 1e9 : this.tdLeft(z)) + z.p * 0.01;
@@ -1463,7 +1463,7 @@ export class BattleScene extends Phaser.Scene {
       if ((s.burstLeft ?? 0) > 0) s.burstLeft = s.burstLeft! - per;
       else if (st.burst && (s.burstT ?? 1) <= 0) { s.burstT = st.burst.every; s.burstLeft = st.burst.shots; this.floatText('FAN FIRE', s.body.x, s.body.y - (HERO_H + 4) * this.px * this.crowd, true); }
       if (st.spin) s.spinUp = Math.min(1, (s.spinUp ?? 0) + 1 / drawn / 4);
-      const hits = [target, ...this.zombies.filter((z) => z.alive && z !== target && this.inReach(u, st, z) && this.hittable(z) && this.canSee(st, z))
+      const hits = [target, ...this.zombies.filter((z) => z.alive && z !== target && this.inReach(u, st, z) && this.hittable(z, u) && this.canSee(st, z))
         .sort((a, b) => this.dist(a, target!) - this.dist(b, target!)).slice(0, Math.max(0, Math.round(st.targets) - 1))
         .filter((z) => this.dist(z, target!) < 0.25)];
       this.shoot(s, u.cls, hits, st.evo, called ? { ...sfxs, big: true } : sfxs);
@@ -1909,7 +1909,9 @@ export class BattleScene extends Phaser.Scene {
   /** Leaper: how high it is in its leap (art px). */
   private lift(z: Zombie) { return z.air && z.air > 0 ? Math.sin(Math.PI * (1 - z.air / 0.8)) * 34 : 0; }
   /** Can the squad shoot this zombie right now? (not while a Leaper is in the air, or a Fog March zombie is hidden) */
-  private hittable(z: Zombie) { return !(z.air && z.air > 0) && !(z.fog && z.p < 0.5) && !z.under; }
+  /** Can it be shot right now? Not while it's in the air (the Leaper mid-jump), in the fog or underground. Aircraft
+   * (`by` a Helicopter or Plane) are up there with it, so they can hit a zombie in mid-air. */
+  private hittable(z: Zombie, by?: Placed) { return !(z.air && z.air > 0 && !(by && FLYERS[by.cls])) && !(z.fog && z.p < 0.5) && !z.under; }
   /** Leaper: crouch (can be shot), then a long leap (can't), averaging its walking speed. */
   private leap(z: Zombie, sp: number, dt: number) {
     const CROUCH = 1.6, AIR = 0.8;
