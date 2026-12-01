@@ -253,6 +253,7 @@ export function initTD() {
     dockSig = '';
   });
   window.setInterval(tick, 150);
+  tick();   // the hub (or the game) is up straight away, under the start screen
   // the jukebox: every song is yours from the start in this mode
   game.s.tracks = [...new Set([...(game.s.tracks ?? []), ...sfx.SOUNDTRACKS.map((t) => t.id).filter((id) => id !== 'classic')])];
   sfx.setSoundtrack(sfx.savedSoundtrack(), false);
@@ -444,7 +445,9 @@ function onClick(e: Event) {
 function tick() {
   // between games the hub shows (with the lobby on top while in a co-op room); a run that just ended keeps its end card up
   if (!titleUp()) friends.presence(myName(), coop.inRoom && !run.s ? coop.room?.code : undefined);
-  if (!titleUp() && !run.s) { renderHub(); if (!menuUp && coop.inRoom) showLobby(); } else hideHub();
+  // the hub is drawn behind the start screen too (owner 2026-12-01): otherwise the old single-lane battlefield showed
+  // through the start screen and for a moment after it closed
+  if (!run.s) { renderHub(); if (!titleUp() && !menuUp && coop.inRoom) showLobby(); } else hideHub();
   const sc = scene();
   if (gsel >= 0 && !run.gadgets.some((g) => g.id === gsel)) gsel = -1;
   if (sc) {
