@@ -13,6 +13,8 @@ import { SELL_BACK, AURA_SLOTS, AURA_MAX, type Mods } from './data.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
 export const TD = true;
+/** Dollars of wave income a soldier pays out for 1 soldier XP. */
+export const INCOME_XP = 5;
 /** The rooftop: 100 slots (5 across, 20 down). In co-op it's split into equal sections in slot order: 2 players 50
  * each, 3 players 33 each (the last slot unused), 4 players 25 each. */
 export const COLS = 5, ROWS = 20, SLOTS = COLS * ROWS;
@@ -296,7 +298,11 @@ export class Run {
       const st = this.ownStats(u), p = this.player(u.owner);
       if (!p || (!st.income && !st.interest)) continue;
       const pay = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, p.cash * st.interest.pct) : 0));
-      if (pay > 0) { p.cash += pay; u.earned = (u.earned ?? 0) + pay; this.emit('interest', { id: u.id, pay }); }
+      if (pay > 0) {
+        p.cash += pay; u.earned = (u.earned ?? 0) + pay; this.emit('interest', { id: u.id, pay });
+        // earning is this soldier's job, so it levels up by it: 1 XP for every $5 it pays out (INCOME_XP)
+        if (!u.hero && u.owner === this.me && !this.mode.sandbox) { const sxp = (this.profile.sxp ??= {}); sxp[u.cls] = (sxp[u.cls] ?? 0) + Math.ceil(pay / INCOME_XP); }
+      }
     }
     for (const h of s.soldiers) if (h.hero) {
       this.heroXp(h, heroWaveXp(n));
