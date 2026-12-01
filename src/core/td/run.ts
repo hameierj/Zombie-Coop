@@ -527,12 +527,12 @@ export class Run {
   /** Everything boosting a soldier: each aura in reach (its source and what it gives; only the strongest of each kind
    * counts), the front column's reach and Knowledge perks. For the panel and the rooftop markers. */
   boostsOf(u: Placed) {
-    const auras: { src: Placed; rate: number; range: number; dmg: number; dist: number }[] = [];
+    const auras: { src: Placed; rate: number; range: number; dmg: number; dmgx: number; dist: number }[] = [];
     for (const o of this.s?.soldiers ?? []) {
       const os = this.ownStats(o), a = os.aura, dist = o.id === u.id ? 0 : slotDist(o.slot, u.slot);
-      if (a && dist <= auraReach(os, o.slot) && (a.rate > 1 || a.range > 0 || a.dmg > 0)) auras.push({ src: o, rate: a.rate, range: a.range, dmg: a.dmg, dist });
+      if (a && dist <= auraReach(os, o.slot) && (a.rate > 1 || a.range > 0 || a.dmg > 0 || (a.dmgx ?? 1) > 1)) auras.push({ src: o, rate: a.rate, range: a.range, dmg: a.dmg, dmgx: a.dmgx ?? 1, dist });
     }
-    const best = { rate: Math.max(1, ...auras.map((a) => a.rate)), range: Math.max(0, ...auras.map((a) => a.range)), dmg: Math.max(0, ...auras.map((a) => a.dmg)) };
+    const best = { rate: Math.max(1, ...auras.map((a) => a.rate)), range: Math.max(0, ...auras.map((a) => a.range)), dmg: Math.max(0, ...auras.map((a) => a.dmg)), dmgx: Math.max(1, ...auras.map((a) => a.dmgx)) };
     const k = this.know, c = u.cls;
     const know = !u.hero && !!(k.dmg[c] || k.dmgMul[c] || k.rate[c] || k.range[c] || k.crit[c] || k.targets[c] || k.splash[c] || k.burn[c] || k.bossDmg[c] || this.knowMods(c, u.tiers).length);
     return { auras, best, front: u.slot < SLOTS && u.slot % COLS === COLS - 1, tower: towerOf(u.slot) >= 0, know };

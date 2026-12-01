@@ -264,6 +264,9 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     +0.05 (a slot-number bug, now fixed with `towerOf`).
   - Browser bot (scratchpad `mazebot.cjs`, buys detection and armour breaking as waves need them): Easy is won;
     Medium reaches about wave 41 on every map tested. It mostly loses lives to bosses and stealth packs.
+- **Balance pass (owner 2026-12-01):** Grenadier, Mortar, Shotgunner and Tesla raised (more base damage and bigger top
+  tiers), the Minigun trimmed (519 → about 370 DPS at full spin), and the Comms Specialist's Firepower is a share of the
+  soldier's own damage (`aura.dmgx`, 10/25/40/60%; applied after flat `aura.dmg` in `withAuras`), not a flat bonus.
 - **Balance:** `npx tsx tools/td-sim.ts [easy|medium]` (greedy bot; knobs BA/BB/BC wave budget, BM boss multiplier,
   TB slack seconds). In the browser a simple bot cleared Medium wave 31 with 19 lives (it lost 120 to the wave-20 boss).
 - **Test handles:** `ztd` (the run: `ztd.s`, `place(cls, slot)`, `upgrade(id, path)`, `sell(id)`),

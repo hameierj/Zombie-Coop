@@ -120,7 +120,7 @@ export function describe(m: Mods): string {
   if (m.income) o.push(`$${m.income} more at the end of every wave`);
   if (m.power) o.push(`every ${m.power.every} seconds one attack hits ×${m.power.mult}`);
   if (m.pzone) { const z = m.pzone; o.push(`every ${z.every} seconds leave ${z.name} where they're shooting (${z.dps ? `${z.dps} hits a second` : `${z.dmg} hits`})`); }
-  if (m.aura) { const a = m.aura, x: string[] = []; if (a.detect) x.push('see stealth zombies'); if (a.rate) x.push(`fire ${pct(a.rate - 1)} faster`); if (a.range) x.push(`get +${pct(a.range)} range`); if (a.dmg) x.push(`do +${a.dmg} damage`); o.push(`soldiers in range ${x.join(' and ')}`); }
+  if (m.aura) { const a = m.aura, x: string[] = []; if (a.detect) x.push('see stealth zombies'); if (a.rate) x.push(`fire ${pct(a.rate - 1)} faster`); if (a.range) x.push(`get +${pct(a.range)} range`); if (a.dmg) x.push(`do +${a.dmg} damage`); if (a.dmgx) x.push(`do ${pct(a.dmgx - 1)} more damage`); o.push(`soldiers in range ${x.join(' and ')}`); }
   if (m.vet) { const v = m.vet, x: string[] = []; if (v.dmg) x.push(`+${pct(v.dmg)} damage`); if (v.rate) x.push(`+${pct(v.rate)} attack speed`); if (v.range) x.push(`+${pct(v.range)} range`); if (v.income) x.push(`+$${v.income} a wave`); o.push(`get stronger for every wave they stay on the field: ${x.join(', ')} a wave, for up to ${v.cap} waves (place them early)`); }
   return o.join(', ');
 }

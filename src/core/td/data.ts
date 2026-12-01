@@ -175,7 +175,7 @@ export interface Mods {
   /** Sees stealth zombies. Explosive (breaks armour; black zombies ignore it). */
   detect?: boolean; blast?: boolean;
   /** Boosts soldiers within AURA_SLOTS slots (this one included). */
-  aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean };
+  aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean; dmgx?: number };
   /** Signature moves (the highest tier's wins). zone: something left on the road. burst: extra shots fired all at once
    * every few seconds. power: one much harder shot every few seconds. spin: fires up to this much faster the longer it
    * keeps firing. */
@@ -206,7 +206,7 @@ export interface SoldierDef {
   cost: number; dmg: number; rate: number; range: number; targets: number; crit: number;
   splash?: number; knock?: number; ap?: boolean; burn?: number; blast?: boolean; detect?: boolean; income?: number;
   /** Never attacks: its marks and bounties apply to every zombie in its range instead. A boost it gives from the start. */
-  passive?: boolean; aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean };
+  passive?: boolean; aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean; dmgx?: number };
   desc: string;
   /** Not playable yet (its paths come in a later update). */
   soon?: boolean;
@@ -269,28 +269,28 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // Shotgunner: very short range, a spread that hits a crowd. Incendiary = burning shells; Full Auto = rate; Breacher = slugs and stuns.
-  { cls: 'shotgun', level: 1, cost: 300, dmg: 1, rate: 0.9, range: 0.34, targets: 5, crit: 0, knock: 0.004, desc: 'Short range; every blast hits up to 5 zombies.',
+  { cls: 'shotgun', level: 1, cost: 300, dmg: 2, rate: 0.9, range: 0.38, targets: 5, crit: 0, knock: 0.004, desc: 'Short range; every blast hits up to 5 zombies.',
     paths: [
       { name: "Dragon's Breath", tiers: [
         t('Hot Shells', 200, 'Sets zombies on fire: 0.6 hits a second.', { burn: 0.6 }),
         t('Dragon Shells', 600, 'Hotter fire (1.2 a second), +3% range.', { burn: 1.2, range: 0.03 }),
         t("Dragon's Breath", 1700, 'Fire 2.5 a second, +3 pierce. Leaves the road burning where it shoots.', { burn: 2.5, targets: 3, evo: 0, zone: { kind: 'fire', name: 'Scorched road', every: 4, dur: 3, r: 0.05, dps: 2.5 } }),
-        t('Phosphor Rounds', 4800, 'Fire 5 a second (the road too); burning zombies take 15% more damage.', { burn: 5, mark: 0.15, evo: 0, zone: { kind: 'fire', name: 'Scorched road', every: 4, dur: 3.5, r: 0.055, dps: 5 } }),
-        t('Inferno Cannon', 19000, 'Fire 12 a second on the zombies and the road, and the flames spread to zombies nearby.', { burn: 12, splash: 0.06, evo: 0, zone: { kind: 'fire', name: 'Inferno', every: 3, dur: 4, r: 0.07, dps: 12 } }),
+        t('Phosphor Rounds', 4800, 'Fire 8 a second (5 on the road); burning zombies take 15% more damage.', { burn: 8, mark: 0.15, evo: 0, zone: { kind: 'fire', name: 'Scorched road', every: 4, dur: 3.5, r: 0.055, dps: 5 } }),
+        t('Inferno Cannon', 19000, 'Fire 20 a second on the zombies (12 on the road), +3 damage, and the flames spread to zombies nearby.', { burn: 20, dmg: 3, splash: 0.06, evo: 0, zone: { kind: 'fire', name: 'Inferno', every: 3, dur: 4, r: 0.07, dps: 12 } }),
       ] },
       { name: 'Full Auto', tiers: [
         t('Wide Choke', 150, '+2 pierce.', { targets: 2 }),
         t('Pump Action', 350, 'Fires 30% faster.', { rate: 1.3 }),
         t('Auto Shotgun', 1000, '×1.8 fire rate.', { rate: 1.8, evo: 1 }),
         t('Drum Mag', 3800, '×2 fire rate, +3 pierce.', { rate: 2, targets: 3, evo: 1 }),
-        t('Lead Hurricane', 18000, '×2.5 fire rate, +1 damage, +8 pierce.', { rate: 2.5, dmg: 1, targets: 8, evo: 1 }),
+        t('Lead Hurricane', 18000, '×2.5 fire rate, +2 damage, +8 pierce.', { rate: 2.5, dmg: 2, targets: 8, evo: 1 }),
       ] },
       { name: 'Breacher', tiers: [
         t('Slugs', 160, '+1 damage and breaks armour.', { dmg: 1, ap: true }),
         t('Breaching Rounds', 450, '+1 damage, shoves zombies back.', { dmg: 1, knock: 0.01 }),
         t('Flechettes', 1400, '+4 pierce and +6% range.', { targets: 4, range: 0.06 }),
-        t('Door Kicker', 4500, '+3 damage; stuns 20% of the zombies it hits.', { dmg: 3, stun: 0.2 }),
-        t('Siege Breaker', 20000, '+8 damage, triple damage to big zombies, huge knockback.', { dmg: 8, bossDmg: 3, knock: 0.03 }),
+        t('Door Kicker', 4500, '+4 damage; stuns 20% of the zombies it hits.', { dmg: 4, stun: 0.2 }),
+        t('Siege Breaker', 20000, '+14 damage, triple damage to big zombies, huge knockback.', { dmg: 14, bossDmg: 3, knock: 0.03 }),
       ] },
     ] },
   // Rifleman: the all-rounder. Battle Rifle = damage and armour; Cryo = slows and freezes; Squad Leader = boosts and spotting.
@@ -369,28 +369,28 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // Grenadier: explosions (break armour, but black zombies shrug them off). Thumper = bigger blasts; Auto Launcher = rate; Demolition = stuns and big zombies.
-  { cls: 'grenade', level: 4, cost: 525, dmg: 1, rate: 0.7, range: 0.42, targets: 1, crit: 0, splash: 0.07, blast: true, desc: 'Explosions hit a crowd and break armour (not black zombies).',
+  { cls: 'grenade', level: 4, cost: 525, dmg: 2, rate: 0.8, range: 0.42, targets: 1, crit: 0, splash: 0.07, blast: true, desc: 'Explosions hit a crowd and break armour (not black zombies).',
     paths: [
       { name: 'Thumper', tiers: [
         t('Bigger Bombs', 300, 'Bigger blasts.', { splash: 0.02 }),
-        t('Heavy Payload', 500, '+1 damage.', { dmg: 1 }),
+        t('Heavy Payload', 500, '+2 damage.', { dmg: 2 }),
         t('Cluster Bombs', 1500, 'Each blast scatters bomblets: bigger blasts, +2 targets.', { splash: 0.03, targets: 2, evo: 0 }),
-        t('Recursive Cluster', 4500, '+2 damage, even bigger blasts.', { dmg: 2, splash: 0.03, evo: 0 }),
-        t('Bomb Blitz', 26000, '+6 damage, huge blasts, double damage to big zombies.', { dmg: 6, splash: 0.05, bossDmg: 2, evo: 0 }),
+        t('Recursive Cluster', 4500, '+4 damage, even bigger blasts.', { dmg: 4, splash: 0.03, evo: 0 }),
+        t('Bomb Blitz', 26000, '+20 damage, huge blasts, double damage to big zombies.', { dmg: 20, splash: 0.05, bossDmg: 2, evo: 0 }),
       ] },
       { name: 'Auto Launcher', tiers: [
         t('Quick Load', 200, 'Fires 20% faster.', { rate: 1.2 }),
         t('Longer Range', 300, '+8% range.', { range: 0.08 }),
-        t('Auto Launcher', 1600, '×1.8 fire rate.', { rate: 1.8, evo: 1 }),
-        t('Incendiary Shells', 4000, 'Blasts set zombies on fire: 2 hits a second.', { burn: 2, evo: 1 }),
-        t('Barrage', 17000, '×2.5 fire rate, bigger blasts.', { rate: 2.5, splash: 0.03, evo: 1 }),
+        t('Auto Launcher', 1600, '×2 fire rate.', { rate: 2, evo: 1 }),
+        t('Incendiary Shells', 4000, '+1 damage; blasts set zombies on fire: 4 hits a second.', { dmg: 1, burn: 4, evo: 1 }),
+        t('Barrage', 17000, '×3 fire rate, +2 damage, bigger blasts.', { rate: 3, dmg: 2, splash: 0.03, evo: 1 }),
       ] },
       { name: 'Demolition', tiers: [
         t('Stun Grenades', 300, 'Stuns 15% of the zombies in a blast.', { stun: 0.15 }),
         t('Shockwave', 600, 'Blasts shove zombies back.', { knock: 0.01 }),
         t('Concussion Shells', 1800, 'Stuns 30% of the zombies in a blast. Tosses mines onto a spot you pick: 8 hits each to everything nearby.', { stun: 0.3, zone: { kind: 'mine', name: 'Minefield', every: 6, dur: 60, r: 0.08, dmg: 8, uses: 1, aimed: true } }),
-        t('Tank Buster', 3500, '+2 damage, triple damage to big zombies. Mines hit for 20.', { dmg: 2, bossDmg: 3, zone: { kind: 'mine', name: 'Minefield', every: 5, dur: 60, r: 0.09, dmg: 20, uses: 1, aimed: true } }),
-        t('Juggernaut Cracker', 22000, '+6 damage, six times the damage to big zombies. Mines hit for 60.', { dmg: 6, bossDmg: 6, zone: { kind: 'mine', name: 'Minefield', every: 4, dur: 60, r: 0.1, dmg: 60, uses: 1, aimed: true } }),
+        t('Tank Buster', 3500, '+3 damage, triple damage to big zombies. Mines hit for 20.', { dmg: 3, bossDmg: 3, zone: { kind: 'mine', name: 'Minefield', every: 5, dur: 60, r: 0.09, dmg: 20, uses: 1, aimed: true } }),
+        t('Juggernaut Cracker', 22000, '+12 damage, six times the damage to big zombies. Mines hit for 60.', { dmg: 12, bossDmg: 6, zone: { kind: 'mine', name: 'Minefield', every: 4, dur: 60, r: 0.1, dmg: 60, uses: 1, aimed: true } }),
       ] },
     ] },
   // Machine Gunner: a stream of bullets. Minigun = rate; Heavy MG = armour-piercing and explosive rounds; Suppression = slows, spotting.
@@ -400,8 +400,8 @@ export const SOLDIERS: SoldierDef[] = [
         t('Faster Spin', 400, 'Fires 30% faster.', { rate: 1.3 }),
         t('Twin Barrels', 800, 'Fires 40% faster.', { rate: 1.4 }),
         t('Minigun', 3000, '×1.8 fire rate. Spins up: fires up to 50% faster the longer it keeps shooting.', { rate: 1.8, evo: 0, spin: 0.5 }),
-        t('Bullet Hose', 6500, '×1.8 fire rate, +1 pierce. Spins up to 75% faster.', { rate: 1.8, targets: 1, evo: 0, spin: 0.75 }),
-        t('Death Machine', 30000, '×2.2 fire rate, +2 damage, +2 pierce. Spins up to twice as fast.', { rate: 2.2, dmg: 2, targets: 2, evo: 0, spin: 1 }),
+        t('Bullet Hose', 6500, '×1.8 fire rate, +1 pierce. Spins up to 60% faster.', { rate: 1.8, targets: 1, evo: 0, spin: 0.6 }),
+        t('Death Machine', 30000, '×1.8 fire rate, +2 damage, +2 pierce. Spins up to 75% faster.', { rate: 1.8, dmg: 2, targets: 2, evo: 0, spin: 0.75 }),
       ] },
       { name: 'Heavy MG', tiers: [
         t('AP Belt', 300, 'Breaks armour.', { ap: true }),
@@ -469,21 +469,21 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // Mortar: huge reach, explosive shells. Heavy Artillery = bigger shells; Rocket Barrage = rate and fire; Gas Shells = spotting and marks.
-  { cls: 'mortar', level: 7, cost: 750, dmg: 1, rate: 0.5, range: 0.9, targets: 1, crit: 0, splash: 0.09, blast: true, desc: 'Explosive shells from far away; break armour (not black zombies).',
+  { cls: 'mortar', level: 7, cost: 750, dmg: 3, rate: 0.6, range: 0.9, targets: 1, crit: 0, splash: 0.09, blast: true, desc: 'Explosive shells from far away; break armour (not black zombies).',
     paths: [
       { name: 'Heavy Artillery', tiers: [
         t('Bigger Blast', 400, 'Bigger blasts.', { splash: 0.03 }),
-        t('Heavy Shells', 600, '+1 damage.', { dmg: 1 }),
-        t('Artillery', 2500, '+2 damage, bigger blasts.', { dmg: 2, splash: 0.03, evo: 0 }),
+        t('Heavy Shells', 600, '+2 damage.', { dmg: 2 }),
+        t('Artillery', 2500, '+4 damage, bigger blasts.', { dmg: 4, splash: 0.03, evo: 0 }),
         t('Shell Shock', 8000, 'Stuns 30% of the zombies in a blast; bigger blasts.', { stun: 0.3, splash: 0.04, evo: 0 }),
-        t('Big Bertha', 32000, '+8 damage, huge blasts, double damage to big zombies.', { dmg: 8, splash: 0.06, bossDmg: 2, evo: 0 }),
+        t('Big Bertha', 32000, '+20 damage, huge blasts, double damage to big zombies.', { dmg: 20, splash: 0.06, bossDmg: 2, evo: 0 }),
       ] },
       { name: 'Rocket Barrage', tiers: [
         t('Rapid Reload', 400, 'Fires 30% faster.', { rate: 1.3 }),
         t('Twin Tubes', 800, 'Fires 50% faster.', { rate: 1.5 }),
         t('Barrage', 3200, '×2 fire rate.', { rate: 2, evo: 1 }),
-        t('Burning Shells', 6000, 'Shells set zombies on fire: 3 hits a second.', { burn: 3, evo: 1 }),
-        t('Rain of Fire', 24000, '×2.5 fire rate, fire 8 a second.', { rate: 2.5, burn: 8, evo: 1 }),
+        t('Burning Shells', 6000, '+1 damage; shells set zombies on fire: 5 hits a second.', { dmg: 1, burn: 5, evo: 1 }),
+        t('Rain of Fire', 24000, '×2.5 fire rate, +2 damage, fire 12 a second.', { rate: 2.5, dmg: 2, burn: 12, evo: 1 }),
       ] },
       { name: 'Gas Shells', tiers: [
         t('Signal Flare', 300, 'Sees stealth zombies.', { detect: true }),
@@ -494,28 +494,28 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
     ] },
   // Tesla: lightning that chains between zombies. Storm Caller = more chains; Arc Lancer = big bolts; Power Grid = slows, stuns, boosts.
-  { cls: 'tesla', level: 10, cost: 1000, dmg: 1, rate: 1.2, range: 0.4, targets: 4, crit: 0, desc: 'Lightning chains through 4 zombies.',
+  { cls: 'tesla', level: 10, cost: 1000, dmg: 2, rate: 1.2, range: 0.4, targets: 4, crit: 0, desc: 'Lightning chains through 4 zombies.',
     paths: [
       { name: 'Storm Caller', tiers: [
         t('Better Coils', 500, 'Chains to 2 more.', { targets: 2 }),
         t('Arc Lightning', 900, 'Chains to 3 more, 20% faster.', { targets: 3, rate: 1.2 }),
         t('Chain Storm', 3000, 'Chains to 6 more.', { targets: 6, evo: 0 }),
-        t('Thunderhead', 9000, '+2 damage, chains to 8 more.', { dmg: 2, targets: 8, evo: 0 }),
-        t('Zeus Engine', 35000, '+6 damage, chains to 20 more, ×1.5 fire rate.', { dmg: 6, targets: 20, rate: 1.5, evo: 0 }),
+        t('Thunderhead', 9000, '+3 damage, chains to 8 more.', { dmg: 3, targets: 8, evo: 0 }),
+        t('Zeus Engine', 30000, '+10 damage, chains to 20 more, ×2 fire rate.', { dmg: 10, targets: 20, rate: 2, evo: 0 }),
       ] },
       { name: 'Arc Lancer', tiers: [
         t('Higher Voltage', 600, '+1 damage.', { dmg: 1 }),
         t('Stun Arc', 1200, 'Stuns 20% of the zombies it hits.', { stun: 0.2 }),
-        t('Tesla Cannon', 4000, '+3 damage, double damage to big zombies.', { dmg: 3, bossDmg: 2, evo: 1 }),
-        t('Ball Lightning', 10000, 'Bolts burst in an area; +2 damage.', { splash: 0.06, dmg: 2, evo: 1 }),
-        t('Wrath', 40000, '+10 damage, triple damage to big zombies, stuns 30%.', { dmg: 10, bossDmg: 3, stun: 0.3, evo: 1 }),
+        t('Tesla Cannon', 4000, '+5 damage, double damage to big zombies.', { dmg: 5, bossDmg: 2, evo: 1 }),
+        t('Ball Lightning', 10000, 'Bolts burst in an area; +5 damage.', { splash: 0.06, dmg: 5, evo: 1 }),
+        t('Wrath', 32000, '+24 damage, triple damage to big zombies, stuns 30%.', { dmg: 24, bossDmg: 3, stun: 0.3, evo: 1 }),
       ] },
       { name: 'Power Grid', tiers: [
         t('Static Charge', 400, 'Slows zombies by 15%.', { slow: 0.15 }),
         t('Ion Field', 1000, '+8% range.', { range: 0.08 }),
         t('Pulse', 3000, 'Soldiers in its range fire 20% faster. Charges a shock field on a spot you pick: it zaps and stuns what walks through.', { aura: { rate: 1.2 }, zone: { kind: 'shock', name: 'Shock field', every: 7, dur: 4, r: 0.07, dps: 2, stun: 0.3, aimed: true } }),
         t('EMP Burst', 8000, 'Stuns 25%; marks zombies (+20% damage). The shock field zaps for 5 a second.', { stun: 0.25, mark: 0.2, zone: { kind: 'shock', name: 'Shock field', every: 7, dur: 4.5, r: 0.08, dps: 5, stun: 0.5, aimed: true } }),
-        t('Storm Tower', 30000, 'Soldiers in its range do +2 damage and fire 40% faster. A wide shock field zaps for 12 a second.', { aura: { dmg: 2, rate: 1.4 }, zone: { kind: 'shock', name: 'Storm field', every: 6, dur: 5, r: 0.1, dps: 12, stun: 0.6, aimed: true } }),
+        t('Storm Tower', 20000, 'Soldiers in its range do +2 damage and fire 40% faster. A wide shock field zaps for 12 a second.', { aura: { dmg: 2, rate: 1.4 }, zone: { kind: 'shock', name: 'Storm field', every: 6, dur: 5, r: 0.1, dps: 12, stun: 0.6, aimed: true } }),
       ] },
     ] },
   // Farmer: melee. Reaper = huge sweeps; Machinery = a tractor that runs crowds over; Homestead = slows, sight and a little income.
@@ -611,11 +611,11 @@ export const SOLDIERS: SoldierDef[] = [
         t('War Drums', 24000, 'They fire 70% faster.', { aura: { rate: 1.7 }, evo: 1 }),
       ] },
       { name: 'Firepower', tiers: [
-        t('Ammo Runner', 500, 'Soldiers in its range do +1 damage.', { aura: { dmg: 1 } }),
+        t('Ammo Runner', 500, 'Soldiers in its range do 10% more damage.', { aura: { dmgx: 1.1 } }),
         t('Signal Booster', 600, '+8% range.', { range: 0.08 }),
-        t('Fire Direction', 2600, 'They do +2 damage.', { aura: { dmg: 2 } }),
-        t('Heavy Ordnance', 7500, 'They do +3 damage.', { aura: { dmg: 3 } }),
-        t('Supreme Command', 26000, 'They do +5 damage and fire 20% faster.', { aura: { dmg: 5, rate: 1.2 } }),
+        t('Fire Direction', 2600, 'They do 25% more damage.', { aura: { dmgx: 1.25 } }),
+        t('Heavy Ordnance', 7500, 'They do 40% more damage.', { aura: { dmgx: 1.4 } }),
+        t('Supreme Command', 26000, 'They do 60% more damage and fire 20% faster.', { aura: { dmgx: 1.6, rate: 1.2 } }),
       ] },
     ] },
   // Engineer: builds things on the road. Traps = spike traps; Shredder = a grinder that drags zombies in; Sentry = a fast gun of its own.
