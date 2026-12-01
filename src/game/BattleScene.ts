@@ -588,7 +588,7 @@ export class BattleScene extends Phaser.Scene {
     if (gh.slot < 0) fy += 0;
     if (this.mz) {
       const [cx, cy] = gh.slot >= 0 ? this.mzScreen(...slotSpot(gh.slot)) : [gh.x, gh.y];
-      if (pend.range < 0.95 && !FLYERS[pend.cls]) { const r = pend.range * RANGE_UNITS * this.mz.k; g.fillStyle(col, 0.1).fillCircle(cx, cy, r); g.lineStyle(px, col, 0.7).strokeCircle(cx, cy, r); }
+      if (pend.range < 0.999 && !FLYERS[pend.cls]) { const r = pend.range * RANGE_UNITS * this.mz.k; g.fillStyle(col, 0.1).fillCircle(cx, cy, r); g.lineStyle(px, col, 0.7).strokeCircle(cx, cy, r); }
       g.fillStyle(col, 0.3).fillCircle(cx, cy, SPOT_R * this.mz.k);
       // boosts, before it's placed: a line from every soldier whose boost would reach it, and a mark on every soldier its own boost would reach
       const [gmx, gmy] = gh.slot >= 0 ? slotSpot(gh.slot) : this.mzMap(gh.x, gh.y);
@@ -676,7 +676,7 @@ export class BattleScene extends Phaser.Scene {
    * stretch around the tower (a bit more ahead of it than behind). */
   inReach(u: Placed, st: Stats, z: Zombie) {
     if (this.mz && isSpot(u.slot)) {
-      if (st.range >= 0.95 || (u.cls === 'plane' && !u.hero)) return z.p > 0.01;   // snipers and planes: the whole map
+      if (st.range >= 0.999 || (u.cls === 'plane' && !u.hero)) return z.p > 0.01;   // snipers (range 1) and planes: the whole map; anything else stops at 0.95, a big circle but not the whole map
       const [sx, sy] = this.unitXY(u), [zx, zy] = roadPoint(this.mz.m, z.path ?? 0, z.p, z.l);
       return Math.hypot(zx - sx, zy - sy) <= st.range * RANGE_UNITS;
     }
@@ -1031,7 +1031,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const st = run.stats(u);
-    if (st.range < 0.95 && !(u.cls === 'plane' && !u.hero)) { const r = st.range * RANGE_UNITS * m.k, [rx, ry] = this.mzScreen(...this.unitXY(u)); g.fillStyle(0xffd34d, 0.08).fillCircle(rx, ry, r); g.lineStyle(px, 0xffd34d, 0.6).strokeCircle(rx, ry, r); }
+    if (st.range < 0.999 && !(u.cls === 'plane' && !u.hero)) { const r = st.range * RANGE_UNITS * m.k, [rx, ry] = this.mzScreen(...this.unitXY(u)); g.fillStyle(0xffd34d, 0.08).fillCircle(rx, ry, r); g.lineStyle(px, 0xffd34d, 0.6).strokeCircle(rx, ry, r); }
     if (u.cls === 'plane') { g.lineStyle(1.2 * px, 0x8ad0ff, 0.7); for (let i = 0; i < 64; i += 2) { const [x0, y0] = this.mzScreen(...this.routePoint(u.route ?? 0, (i / 64) * 6.283, x, y)), [x1, y1] = this.mzScreen(...this.routePoint(u.route ?? 0, ((i + 1) / 64) * 6.283, x, y)); g.lineBetween(x0, y0, x1, y1); } }
     const own = run.ownStats(u);
     if (own.aura) { const ar = auraUnits(own); g.lineStyle(px * 0.8, 0xb77bff, 0.7).strokeCircle(cx, cy, ar * m.k); this.buffMarks(g, x, y, ar, u.id); }

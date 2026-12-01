@@ -236,7 +236,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   `ultReady` / `ultOwned` in `run.ts`; `ultCard` in `td.ts`): one last step for a fully upgraded soldier (a path at 5
   and a second at 2). Unlocked once per soldier type with that soldier's XP (6 × a tier 5 unlock), bought for 3 × its
   dearest tier 5 (at least $150,000), and each player can have one of each type on the map. The soldier's tiers become
-  5-5-5, `Placed.ult` is set and `ULT_MODS` (×2.5 damage, 25% faster, more range) go on top in `ownStats`. It stands in
+  5-5-5, `Placed.ult` is set and `ULT_MODS` (×2.5 damage, 25% faster, more range) go on top in `ownStats`; its range is the best
+  legal build's (`bestBuildRange`), not all three paths' range upgrades added up, plus perks and `ULT_MODS`. It stands in
   a gold ring. Sandbox has them all open. Co-op guests send `ult`.
 - **Set waves and boss packs** (owner 2026-12-01): `waveDef`'s line-up depends on the wave number alone, so it is the
   same on every map and difficulty (a difficulty only scales big-zombie and boss health). Boss waves send a pack
