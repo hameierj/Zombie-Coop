@@ -238,7 +238,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   dearest tier 5 (at least $150,000), and each player can have one of each type on the map. The soldier's tiers become
   5-5-5, `Placed.ult` is set and `ULT_MODS` (×2.5 damage, 25% faster, more range) go on top in `ownStats`; its range is the best
   legal build's (`bestBuildRange`), not all three paths' range upgrades added up, plus perks and `ULT_MODS`. It stands in
-  a gold ring. Sandbox has them all open. Co-op guests send `ult`.
+  a gold ring, and its soldier card in the dock gets a small 👑 in the top-right corner (`.tc-ult`). Sandbox has them all open. Co-op guests send `ult`.
 - **Set waves and boss packs** (owner 2026-12-01): `waveDef`'s line-up depends on the wave number alone, so it is the
   same on every map and difficulty (a difficulty only scales big-zombie and boss health). Boss waves send a pack
   (`bossPack`): the wave's own boss leads with half the boss health, and the bosses of up to four earlier boss waves
