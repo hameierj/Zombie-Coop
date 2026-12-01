@@ -115,6 +115,7 @@ export function describe(m: Mods): string {
   if (m.ap) o.push('break armour');
   if (m.execute) o.push(`kill ${pct(m.execute)} of what they hit outright`);
   if (m.bossDmg) o.push(`×${m.bossDmg} damage to big zombies and bosses`);
+  if (m.bossStun) o.push(`stop a boss for ${m.bossStun} seconds`);
   if (m.detect) o.push('see stealth zombies');
   if (m.bounty) o.push(`zombies pay ${pct(m.bounty)} more cash`);
   if (m.income) o.push(`$${m.income} more at the end of every wave`);

@@ -9,7 +9,7 @@ export type Tiers = [number, number, number];
 export interface Stats {
   dmg: number; rate: number; range: number; targets: number; crit: number; critx: number; splash: number;
   slow: number; stun: number; burn: number; knock: number; mark: number; ap: boolean; evo?: 0 | 1;
-  execute: number; bossDmg: number;
+  execute: number; bossDmg: number; bossStun?: number;
   /** Sees stealth zombies; explosive hits (break armour, black zombies ignore them). */
   detect: boolean; blast: boolean;
   aura: { rate: number; range: number; dmg: number; detect?: boolean; dmgx?: number } | null;
@@ -39,7 +39,7 @@ export function baseStats(cls: ClassId, tiers: Tiers, extra: Mods[] = []): Stats
     s.slow = Math.max(s.slow, m.slow ?? 0); s.stun = Math.max(s.stun, m.stun ?? 0); s.burn = Math.max(s.burn, m.burn ?? 0);
     s.knock = Math.max(s.knock, m.knock ?? 0); s.mark = Math.max(s.mark, m.mark ?? 0); if (m.ap) s.ap = true;
     s.execute = Math.max(s.execute, m.execute ?? 0); s.bossDmg = Math.max(s.bossDmg, m.bossDmg ?? 1);
-    if (m.detect) s.detect = true; if (m.blast) s.blast = true;
+    if (m.detect) s.detect = true; if (m.blast) s.blast = true; if (m.bossStun) s.bossStun = Math.max(s.bossStun ?? 0, m.bossStun);
     if (m.bounty) s.bounty = Math.max(s.bounty ?? 0, m.bounty); if (m.income) s.income = (s.income ?? 0) + m.income; if (m.interest && m.interest.pct >= (s.interest?.pct ?? 0)) s.interest = m.interest;
     if (m.zone) s.zone = m.zone; if (m.pzone) s.pzone = m.pzone; if (m.burst) s.burst = m.burst; if (m.power) s.power = m.power; if (m.spin) s.spin = Math.max(s.spin ?? 0, m.spin);
     if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect), dmgx: Math.max(s.aura?.dmgx ?? 1, m.aura.dmgx ?? 1) };

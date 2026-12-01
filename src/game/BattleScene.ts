@@ -16,7 +16,7 @@ import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
 import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist , TOWER_SLOT, towerOf, towerSlots , AURA_UNIT, auraUnits } from '../core/td/run.ts';
-import { ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, AURA_MAX, soldierDef, type ZoneDef } from '../core/td/data.ts';
+import { BOSS_STUN_REST, ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, AURA_MAX, soldierDef, type ZoneDef } from '../core/td/data.ts';
 import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze } from './mazeart.ts';
@@ -94,7 +94,7 @@ interface Zombie {
   zid?: number;
   hpMax?: number; slowT?: number; litT?: number; doomT?: number; pitT?: number;
   /** Maze maps with several roads: which road this zombie walks. */
-  path?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; mark?: number;
+  path?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; stunRest?: number; mark?: number;
   /** Zombie type id (data.ts ZTYPES); greens keep their level as health (hpMax levels, `hp` the share left). */
   kind?: string; camo?: boolean; regrow?: boolean; regrowT?: number; big?: boolean; mult?: number;
   /** Hits left over from the killing blow, passed to the first zombie it breaks into. */
@@ -1480,6 +1480,8 @@ export class BattleScene extends Phaser.Scene {
         if (st.knock && !z.boss && !z.big && !immune) z.p = Math.max(0, z.p - st.knock);
         if (st.slow && !frost) { z.slow = Math.max(z.slow, z.boss ? st.slow * 0.5 : st.slow); z.slowT = SLOW_HOLD; }
         if (st.stun && !frost && Math.random() < st.stun * (z.boss ? 0.25 : z.big ? 0.5 : 1)) z.stun = Math.max(z.stun ?? 0, z.boss ? 0.25 : 0.7);
+        // a shot that stops even a boss (the Sniper's Maim and Cripple): it then shrugs these off for BOSS_STUN_REST seconds, so it can't be held still
+        if (st.bossStun && z.boss && !((z.stunRest ?? 0) > 0)) { z.stun = Math.max(z.stun ?? 0, st.bossStun); z.stunRest = st.bossStun + BOSS_STUN_REST; const [bx, by] = this.zombieCenter(z); this.floatText('STUNNED', bx, by - 26 * this.px, true); this.burst(bx, by, 0xfff0a0, 10); }
         if (st.burn && !immune) { z.burn = Math.max(z.burn, 3); if (st.burn >= (z.burnDps ?? 0)) { z.burnDps = st.burn; z.burnBy = u.id; } }
         if (st.mark && !immune) z.mark = Math.max(z.mark ?? 0, st.mark);
         if (st.bounty && st.bounty >= (z.bounty ?? 0)) { z.bounty = st.bounty; z.bountyBy = u.id; }
@@ -1698,6 +1700,7 @@ export class BattleScene extends Phaser.Scene {
         if (z.bossKind === 'titan') z.slow = 0;
         const boost = (screamers.some((s) => s !== z && this.dist(z, s) < 0.16) ? 1.4 : 1) * (king && z.horde && !z.boss ? 1.35 : 1);
         let sp = z.speed * (1 - z.slow) * boost;
+        if (z.stunRest && z.stunRest > 0) z.stunRest -= dt;
         if (z.stun && z.stun > 0) { z.stun -= dt; sp = 0; }
         else if (z.kind === 'burrower') {   // digs under for a stretch (can't be hit, moves fast), then comes up further on
           z.digT = (z.digT ?? 2.2 + Math.random() * 1.4) - dt;
@@ -2649,6 +2652,18 @@ export class BattleScene extends Phaser.Scene {
   /** Fireball, smoke, sparks, debris, a shockwave, a scorch mark, a flash of light and a shake. */
   private explode(x: number, y: number, s = 1) {
     const px = this.px, R = Math.random;
+    if (TD) {
+      // tower defense (owner 2026-12-01): blasts go off all the time and on top of the zombies, so they're a quick
+      // flash, a ring, a few licks of fire and sparks; no bright glow or smoke hanging over the road
+      const k = Math.min(1.2, s);
+      this.light(x, y, 46 * k, 0xffaa50, 0.4, 0.14);
+      for (let i = 0; i < 6 * k; i++) { const a = R() * 6.283, v = (20 + R() * 55) * k * px; this.part('fire', x + (R() - 0.5) * 6 * k * px, y - R() * 4 * k * px, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 14 * px, life: 0.22 + R() * 0.2, s0: (5 + R() * 4) * k * px / 48, s1: (8 + R() * 6) * k * px / 48, damp: 3.6, rise: -14 * px, a: 0.7 }); }
+      for (let i = 0; i < 2 * k; i++) { const a = R() * 6.283, v = (10 + R() * 25) * k * px; this.part('smoke', x + (R() - 0.5) * 8 * k * px, y - R() * 6 * k * px, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5 - 8 * px, life: 0.5 + R() * 0.4, s0: (8 + R() * 5) * k * px / 56, s1: (16 + R() * 8) * k * px / 56, damp: 1.8, rise: -14 * px, v: Math.floor(R() * 3), a: 0.28 }); }
+      for (let i = 0; i < 10 * k; i++) { const a = R() * 6.283, v = (80 + R() * 200) * k * px; this.part('spark', x, y - 4 * px, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.55, vz: (30 + R() * 120) * px, life: 0.25 + R() * 0.35 }); }
+      this.rings.push({ x, y, t: 0, life: 0.34, r: 40 * s * px });
+      this.stampAt('fx-scorch', x, y, (0.7 * k * px) / 2, 0.6);
+      return;
+    }
     this.light(x, y, 110 * s, 0xffaa50, 1, 0.5);
     this.part('glow', x, y - 4 * px, { s0: 30 * s * px / 64, s1: 44 * s * px / 64, a: 1, life: 0.12, tint: 0xffffff });
     for (let i = 0; i < 22 * s; i++) { const a = R() * 6.283, v = (25 + R() * 90) * s * px; this.part('fire', x + (R() - 0.5) * 8 * s * px, y - R() * 6 * s * px, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 20 * px, life: 0.45 + R() * 0.5, s0: (9 + R() * 8) * s * px / 48, s1: (15 + R() * 13) * s * px / 48, damp: 3.2, rise: -18 * px }); }
