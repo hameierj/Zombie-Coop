@@ -15,6 +15,8 @@ import { SELL_BACK, AURA_SLOTS, AURA_MAX, type Mods } from './data.ts';
 export const TD = true;
 /** Dollars of wave income a soldier pays out for 1 soldier XP. */
 export const INCOME_XP = 5;
+/** Team share (maze maps): the part of a kill's soldier XP that each of your other kinds of soldier on the map also gets. */
+export const TEAM_XP = 0.25;
 /** The rooftop: 100 slots (5 across, 20 down). In co-op it's split into equal sections in slot order: 2 players 50
  * each, 3 players 33 each (the last slot unused), 4 players 25 each. */
 export const COLS = 5, ROWS = 20, SLOTS = COLS * ROWS;
@@ -266,6 +268,10 @@ export class Run {
     // soldier XP: on a maze map each soldier earns it for its own kills; on Rooftop Classic every kill is shared
     if (this.s.layout === 'maze') {
       if (u && u.owner === this.me) this.ownXp(u.cls);
+      // team share: every kill, by anyone or anything, also gives a quarter of its XP to each of your other kinds of soldier on the map
+      const mine = new Set<ClassId>();
+      for (const o of this.s.soldiers) if (!o.hero && o.owner === this.me && !(u && u.owner === this.me && o.cls === u.cls)) mine.add(o.cls);
+      for (const c of mine) this.ownXp(c, TEAM_XP);
       // support units never get a kill of their own: they earn XP (and count an assist) for every zombie that dies in
       // their range (`at`, whatever killed it), and for every kill by a soldier standing in their range
       const ks = u && isSpot(u.slot) ? slotSpot(u.slot) : null;
