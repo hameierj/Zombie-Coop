@@ -554,8 +554,10 @@ function shopHtml() {
     const help = `${name(d.cls)}: ${d.desc}`;
     if (!run.levelOk(d.cls) || d.soon) return `<div class="td-cardw" data-help="${esc(`${help} Unlocks at level ${d.level}.`)}"><button class="td-card soon" disabled><img class="px" src="${unitPic(d.cls)}" alt="${esc(name(d.cls))}"><span>🔒 Lv ${d.level}</span></button></div>`;
     if (banned) return `<div class="td-cardw" data-help="${esc(`${name(d.cls)} isn't allowed in ${run.mode.name}.`)}"><button class="td-card soon" disabled><img class="px" src="${unitPic(d.cls)}" alt="${esc(name(d.cls))}"><span>🚫</span></button></div>`;
-    return `<div class="td-cardw" data-help="${esc(`${help} Drag it onto the map.`)}"><button class="td-card ${can ? 'can' : ''} ${pending === d.cls ? 'on' : ''}" data-td="card" data-arg="${d.cls}" aria-label="${esc(name(d.cls))}, ${money(c)}">
-      <img class="px" src="${unitPic(d.cls)}" alt=""><span>${money(c)}</span></button></div>`;
+    // a crown in the corner once you have this soldier's Ultimate on the map (owner 2026-12-01)
+    const ult = run.ultOwned(d.cls), crown = ult ? `<i class="tc-ult" aria-hidden="true">👑</i>` : '';
+    return `<div class="td-cardw" data-help="${esc(`${help} Drag it onto the map.${ult ? ` Your ${ULTIMATES[d.cls].name} (its Ultimate) is on the map.` : ''}`)}"><button class="td-card ${can ? 'can' : ''} ${pending === d.cls ? 'on' : ''} ${ult ? 'maxed' : ''}" data-td="card" data-arg="${d.cls}" aria-label="${esc(name(d.cls))}, ${money(c)}${ult ? ', Ultimate on the map' : ''}">
+      ${crown}<img class="px" src="${unitPic(d.cls)}" alt=""><span>${money(c)}</span></button></div>`;
   }).join('');
 }
 /** Street gadgets and heroes are coming (docs/td-design.md); their tabs show what's on the way. */

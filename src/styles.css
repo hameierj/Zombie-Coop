@@ -2555,3 +2555,6 @@ body.td:not(:has(#app.wide)) .up-note { display: grid; place-items: center; text
 .uu-btn.locked { background: linear-gradient(90deg, rgba(255,211,77,.22) var(--p), #201c10 var(--p)); color: #c9b98a; }
 .uu-btn:disabled { pointer-events: none; }
 @media (max-height: 520px) { .up-ult { padding: 4px 6px; } .uu-t { display: none; } .uu-btn { min-height: 30px; } }
+/* a soldier whose Ultimate you have on the map: a small gold crown in the card's top-right corner */
+.td-card .tc-ult { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 13px; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0,0,0,.7)); pointer-events: none; }
+.td-card.maxed { border-color: #c9a84a; }
