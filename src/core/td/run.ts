@@ -15,6 +15,9 @@ import { SELL_BACK, AURA_SLOTS, AURA_MAX, type Mods } from './data.ts';
 export const TD = true;
 /** Dollars of wave income a soldier pays out for 1 soldier XP. */
 export const INCOME_XP = 5;
+/** The most passive income one player can make in a wave (owner 2026-12-01): everything soldiers and heroes pay at the
+ * end of the wave (income, interest) plus the extra cash from bounties during it. $200 on wave 0, +$40 a wave. */
+export const incomeCap = (wave: number) => 200 + 40 * wave;
 /** Team share (maze maps): the part of a kill's soldier XP that each of your other kinds of soldier on the map also gets. */
 export const TEAM_XP = 0.25;
 /** The rooftop: 100 slots (5 across, 20 down). In co-op it's split into equal sections in slot order: 2 players 50
@@ -80,6 +83,8 @@ export interface RunSave {
   space?: 'zones' | 'shared';
   /** Seconds of wave time so far (hero cooldowns run on it). */
   clock?: number;
+  /** Passive income taken so far in wave `w`, per player (see `incomeCap`). */
+  passive?: { w: number; by: Record<string, number> };
 }
 interface RunSaveV1 { v: 1; cash: number; kills: number; soldiers: Omit<Placed, 'owner'>[] }
 export interface Profile {
@@ -288,6 +293,19 @@ export class Run {
     } else this.shareXp();
     for (const h of this.s.soldiers) if (h.hero) this.heroXp(h, heroKillXp(this.s.wave));
   }
+  /** Passive income is capped per player per wave (`incomeCap`): how much of `amt` this player can still take in wave
+   * `wave`, counted as taken. */
+  takePassive(owner: string, amt: number, wave = this.s?.wave ?? 0) {
+    const s = this.s; if (!s || amt <= 0) return 0;
+    if (!s.passive || s.passive.w !== wave) s.passive = { w: wave, by: {} };
+    const used = s.passive.by[owner] ?? 0, ok = Math.max(0, Math.min(amt, incomeCap(wave) - used));
+    s.passive.by[owner] = used + ok;
+    return ok;
+  }
+  /** A bounty's extra cash for a hit, after the cap (counted against whoever owns the unit that set the bounty). */
+  bountyPay(id: number | undefined, amt: number) { const u = id === undefined ? undefined : this.soldier(id); return this.takePassive(u?.owner ?? this.me, amt); }
+  /** This wave's passive income so far and its cap, for a player. */
+  passiveInfo(by = this.me) { const s = this.s, w = s?.wave ?? 0; return { used: Math.floor(s?.passive && s.passive.w === w ? s.passive.by[by] ?? 0 : 0), cap: incomeCap(w) }; }
   /** Wave n is over (everything in it dead or through): the clear bonus, then the next wave is up. */
   waveCleared(n: number) {
     const s = this.s;
@@ -303,7 +321,7 @@ export class Run {
     if (!this.mode.noIncome) for (const u of s.soldiers) {
       const st = this.ownStats(u), p = this.player(u.owner);
       if (!p || (!st.income && !st.interest)) continue;
-      const pay = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, p.cash * st.interest.pct) : 0));
+      const pay = this.takePassive(u.owner, Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, p.cash * st.interest.pct) : 0)), n);
       if (pay > 0) {
         p.cash += pay; u.earned = (u.earned ?? 0) + pay; this.emit('interest', { id: u.id, pay });
         // earning is this soldier's job, so it levels up by it: 1 XP for every $5 it pays out (INCOME_XP)
@@ -312,7 +330,7 @@ export class Run {
     }
     for (const h of s.soldiers) if (h.hero) {
       this.heroXp(h, heroWaveXp(n));
-      if (h.hero === 'chad') { const p = this.player(h.owner), lv = this.heroLevel(h); if (p && !this.mode.noIncome) { const pay = Math.floor(Math.min(150 + 60 * lv, p.cash * (0.03 + 0.002 * lv))); if (pay > 0) { p.cash += pay; h.earned = (h.earned ?? 0) + pay; this.emit('interest', { id: h.id, pay }); } } }
+      if (h.hero === 'chad') { const p = this.player(h.owner), lv = this.heroLevel(h); if (p && !this.mode.noIncome) { const pay = this.takePassive(h.owner, Math.floor(Math.min(150 + 60 * lv, p.cash * (0.03 + 0.002 * lv))), n); if (pay > 0) { p.cash += pay; h.earned = (h.earned ?? 0) + pay; this.emit('interest', { id: h.id, pay }); } } }
     }
     this.record();
     const final = n === this.diff.waves && !s.won;

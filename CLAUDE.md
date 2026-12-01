@@ -217,6 +217,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Iron Juggernaut toughness** (owner 2026-12-01: it felt impossible on wave 120): its armour used to be a pool the
   size of its whole health at half damage, so it took three times the hits of any other boss. Now it has 70% of a
   normal boss's health and armour worth a quarter of that (`TD_JUG_HP`, `TD_JUG_ARMOUR`): about 1.05 bosses in all.
+- **Income cap** (owner 2026-12-01; `incomeCap`, `takePassive` in `run.ts`): each player's passive income is capped per
+  wave at $200 + $40 × wave: soldiers' and heroes' end-of-wave income and interest, plus the extra cash from bounties
+  during the wave (`bountyPay`). Kill cash, the wave bonus and ability payouts are not capped. The panel of an
+  income unit shows used / cap.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
