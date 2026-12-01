@@ -238,6 +238,11 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   dearest tier 5 (at least $150,000), and each player can have one of each type on the map. The soldier's tiers become
   5-5-5, `Placed.ult` is set and `ULT_MODS` (×2.5 damage, 25% faster, more range) go on top in `ownStats`. It stands in
   a gold ring. Sandbox has them all open. Co-op guests send `ult`.
+- **Set waves and boss packs** (owner 2026-12-01): `waveDef`'s line-up depends on the wave number alone, so it is the
+  same on every map and difficulty (a difficulty only scales big-zombie and boss health). Boss waves send a pack
+  (`bossPack`): the wave's own boss leads with half the boss health, and the bosses of up to four earlier boss waves
+  follow, sharing the other half (smaller, `z.share` also scales the lives they cost). The boss bar follows the
+  toughest one alive and shows `+N`.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;

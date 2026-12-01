@@ -99,7 +99,7 @@ interface Zombie {
   zid?: number;
   hpMax?: number; slowT?: number; litT?: number; doomT?: number; pitT?: number;
   /** Maze maps with several roads: which road this zombie walks. */
-  path?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; stunRest?: number; mark?: number;
+  path?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; stunRest?: number; mark?: number; share?: number;
   /** Zombie type id (data.ts ZTYPES); greens keep their level as health (hpMax levels, `hp` the share left). */
   kind?: string; camo?: boolean; regrow?: boolean; regrowT?: number; big?: boolean; mult?: number;
   /** Hits left over from the killing blow, passed to the first zombie it breaks into. */
@@ -1061,7 +1061,7 @@ export class BattleScene extends Phaser.Scene {
   /** Hits a zombie would cost if it got through now: what's left of it plus everything it breaks into. */
   private tdLeft(z: Zombie) {
     // a boss costs most of your lives, fewer the more it was worn down
-    if (z.boss) return Math.ceil((run.s?.maxLives ?? run.diff.lives) * 0.8 * (0.3 + 0.7 * Math.max(0, Math.min(1, z.hp))));
+    if (z.boss) return Math.ceil((run.s?.maxLives ?? run.diff.lives) * 0.8 * (z.share ?? 1) * (0.3 + 0.7 * Math.max(0, Math.min(1, z.hp))));
     const own = Math.ceil(Math.max(0, z.hp) * (z.hpMax ?? 1) - 1e-6), zt = ztype(z.kind ?? 'green');
     const kids = (zt.children ?? []).reduce((a, c) => a + c.n * rbe(c.k, c.lvl ?? 1, z.mult ?? 1), 0);
     const n = Math.max(1, own + kids);
@@ -1094,14 +1094,16 @@ export class BattleScene extends Phaser.Scene {
   tdSideOfRoad(p: number, l: number, path = 0) { return this.toScreen(p, l, path)[0] / Math.max(1, this.W); }
   /** The boss on the road (for the health bar at the top), or null. Co-op guests read the host's health. */
   tdBoss(): { name: string; frac: number; tint: number; armour?: number } | null {
-    const z = this.zombies.find((q) => q.alive && q.boss && q.wave);
-    if (!z) return null;
+    // several bosses can be out at once: the bar follows the toughest one still standing, and says how many more there are
+    const bs = this.zombies.filter((q) => q.alive && q.boss && q.wave);
+    if (!bs.length) return null;
+    const z = bs.reduce((a, q) => ((q.hpMax ?? 0) > (a.hpMax ?? 0) ? q : a));
     const bd = z.bossKind ? M.BOSSES[z.bossKind] : null;
     // armour (the Iron Juggernaut): a second bar that has to be worn down to nothing before its health moves
     const amax = z.armourMax ?? (z.bossKind === 'juggernaut' ? 0.6 / M.BOSSES.juggernaut.hp : 0);
     if (z.armour !== undefined && z.armour > 0 && !z.armourMax) z.armourMax = Math.max(amax, z.armour);
     const armour = z.armourMax ? Math.max(0, Math.min(1, (z.armour ?? 0) / z.armourMax)) : undefined;
-    return { name: bd?.name ?? 'Boss', frac: Math.max(0, Math.min(1, z.hp)), tint: z.tint ?? 0xff5a5a, armour };
+    return { name: `${bd?.name ?? 'Boss'}${bs.length > 1 ? ` +${bs.length - 1}` : ''}`, frac: Math.max(0, Math.min(1, z.hp)), tint: z.tint ?? 0xff5a5a, armour };
   }
   /** Live info for the UI. */
   tdInfo() {
@@ -1125,25 +1127,30 @@ export class BattleScene extends Phaser.Scene {
     }
     if (!w.bossOut && w.i >= def.spawns.length && w.t >= def.duration + 1) {
       w.bossOut = true;
-      const h = M.hordeDef(def.boss!.kind), bd = M.BOSSES[h.boss], look = bd.look;
-      const boss = this.makeZombie(look, 1, 0, true, true);
-      if (this.mz) boss.path = Math.floor(Math.random() * this.mz.m.roads.length);
-      // the Iron Juggernaut's armour is part of its toughness, not extra on top: less health, and plating worth a
-      // quarter of it that takes half damage, so the whole fight is about as long as any other boss of that wave
-      const jug = h.boss === 'juggernaut';
-      this.tdStats(boss, def.boss!.hp * (jug ? TD_JUG_HP : 1), Math.round(def.boss!.hp / 4), Math.ceil(run.diff.lives * 0.8));
-      boss.bossKind = h.boss; boss.look = bd.look; boss.scale = bd.scale; boss.tint = bd.tint; boss.speed *= bd.speed;
-      this.tdBossPace(boss, bd.speed);
-      if (jug) { boss.armour = TD_JUG_ARMOUR; boss.armourMax = TD_JUG_ARMOUR; }
-      if (h.boss === 'leaper') { boss.hopT = 1.2; boss.air = 0; }
-      if (h.boss === 'brood') boss.spawnT = 2.5;
-      this.showBanner(bd.name.toUpperCase(), bd.desc.toUpperCase(), 'warn', 1800); this.cameras.main.flash(200, 255, 60, 60); sfx.hordeStart();
-      this.zombies.push(boss);
+      // the wave's own boss leads; the bosses of earlier waves walk on behind it, each with its share of the health
+      def.boss!.pack.forEach((slot, i) => {
+        const h = M.hordeDef(slot.kind), bd = M.BOSSES[h.boss];
+        const boss = this.makeZombie(bd.look, 1, 0, true, true);
+        if (this.mz) boss.path = Math.floor(Math.random() * this.mz.m.roads.length);
+        // the Iron Juggernaut's armour is part of its toughness, not extra on top: less health, and plating worth a
+        // quarter of it that takes half damage, so the whole fight is about as long as any other boss of that wave
+        const jug = h.boss === 'juggernaut', hp = def.boss!.hp * slot.share;
+        this.tdStats(boss, hp * (jug ? TD_JUG_HP : 1), Math.round(hp / 4), Math.ceil(run.diff.lives * 0.8 * slot.share));
+        boss.bossKind = h.boss; boss.look = bd.look; boss.scale = bd.scale * (i ? 0.78 : 1); boss.tint = bd.tint; boss.speed *= bd.speed; boss.share = slot.share;
+        boss.p = -0.02 - i * 0.07;
+        this.tdBossPace(boss, bd.speed);
+        if (jug) { boss.armour = TD_JUG_ARMOUR; boss.armourMax = TD_JUG_ARMOUR; }
+        if (h.boss === 'leaper') { boss.hopT = 1.2 + i; boss.air = 0; }
+        if (h.boss === 'brood') boss.spawnT = 2.5;
+        this.zombies.push(boss);
+      });
+      const lead = M.BOSSES[M.hordeDef(def.boss!.pack[0].kind).boss], more = def.boss!.pack.length - 1;
+      this.showBanner(lead.name.toUpperCase(), more ? `AND ${more} MORE BOSS${more > 1 ? 'ES' : ''}` : lead.desc.toUpperCase(), 'warn', 1800); this.cameras.main.flash(200, 255, 60, 60); sfx.hordeStart();
     }
     if (w.i >= def.spawns.length && w.bossOut && !this.zombies.some((z) => z.alive && z.wave)) {
       const n = w.n, boss = !!def.boss;
       const tour = !run.s.map || run.s.map === 'tour';
-      if (boss && w.bossDown) { this.showBanner('BOSS DOWN!', `+$${100 + n}${tour ? ' · NEW BATTLEGROUND AHEAD' : ''}`, 'win', 1600); sfx.hordeWon(); this.newGround = tour; }
+      if (boss && w.bossDown) { this.showBanner(def.boss && def.boss.pack.length > 1 ? 'BOSSES DOWN!' : 'BOSS DOWN!', `+$${100 + n}${tour ? ' · NEW BATTLEGROUND AHEAD' : ''}`, 'win', 1600); sfx.hordeWon(); this.newGround = tour; }
       else this.showBanner(`WAVE ${n} CLEARED`, `+$${100 + n}`, 'win', 900);
       this.tdw.def = null;
       this.setPhase('break');
