@@ -28,7 +28,7 @@ const rememberRoom = (code: string | null) => { try { if (code) localStorage.set
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';   // no I/O, to avoid mix-ups when reading a code out
 export const newCode = () => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
 
-export interface Peer { id: string; name: string; at: number }
+export interface Peer { id: string; name: string; at: number; /** Knowledge perks this player has on (co-op: their own soldiers get them). */ know?: string[] }
 type Handler = (payload: any, from: string) => void;   // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export class Room {

@@ -106,6 +106,7 @@ class Coop {
   private newRoom() {
     this.room?.leave();
     const r = new Room(myName());
+    r.me.know = run.knowOn ? run.knowOwned : [];   // each player's own knowledge perks reach their own soldiers
     this.room = r;
     this.wasHost = false;
     this.hostFrom = ''; this.hostAt = 0;
@@ -128,7 +129,7 @@ class Coop {
   /** Host: everyone in the room starts. Sections go in join order. */
   begin() {
     if (!this.isHost || !this.room) return;
-    const ps = this.peers.slice(0, MAX_PLAYERS).map((p) => ({ id: p.id, name: p.name }));
+    const ps = this.peers.slice(0, MAX_PLAYERS).map((p) => ({ id: p.id, name: p.name, know: p.id === run.me ? (run.knowOn ? run.knowOwned : []) : p.know ?? [] }));
     run.start(this.lobby.diff, this.lobby.map, ps, this.room.code, this.lobby.mode ?? 'standard', this.lobby.space ?? 'zones');
     this.lobby = { ...this.lobby, started: true };
     this.room.send('lobby', this.lobby);

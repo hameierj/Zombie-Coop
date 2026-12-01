@@ -262,6 +262,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   time a wave is cleared, the run is copied into `s.retry` (JSON). After a loss the Overrun card offers ↺ Retry wave N,
   which puts that copy back: lives, cash, soldiers, tiers and gadgets as they were when that wave's break began, so
   everything bought, placed or sold since is undone. Kills and XP from the lost attempt stay earned. Not for co-op guests.
+- **Knowledge in co-op** (owner 2026-12-01): each player joins with their perk ids (`Peer.know` in presence, kept as
+  `Player.know`), and `run.knowOf(owner)` gives the perks for whatever that player owns: soldier stats (`knowMods`,
+  `stats`, `boostsOf`), place and upgrade prices, sell value, starting cash, and their own share of kill cash and wave
+  bonuses. Shared things (lives, boss leaks, Last Breath, life regen) use the host's perks (`run.know`).
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
