@@ -1192,7 +1192,7 @@ export class BattleScene extends Phaser.Scene {
       const [hx, hy] = this.slotFeet(h.slot);
       this.light(hx, hy - 14 * this.px, 16, h.path === 'hell' ? 0xff5030 : 0xfff0a0, 0.7, 0.3);
     }
-    run.killed(z.by);
+    run.killed(z.by, this.mz ? roadPoint(this.mz.m, z.path ?? 0, z.p, z.l) : undefined);
     if (z.boss) this.tdw.bossDown = true;
     // it breaks into the next zombies down the ladder; the leftover of the killing blow carries into the first one
     const zt = z.kind ? ztype(z.kind) : null;

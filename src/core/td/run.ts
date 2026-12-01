@@ -256,7 +256,7 @@ export class Run {
     this.emit('lost');
     return true;
   }
-  killed(soldierId?: number) {
+  killed(soldierId?: number, at?: [number, number]) {
     if (!this.s) return;
     this.s.kills++; this.profile.kills++;
     const u = this.s.soldiers.find((x) => x.id === soldierId);
@@ -264,13 +264,15 @@ export class Run {
     // soldier XP: on a maze map each soldier earns it for its own kills; on Rooftop Classic every kill is shared
     if (this.s.layout === 'maze') {
       if (u && u.owner === this.me) this.ownXp(u.cls);
-      // support units never get a kill of their own: they earn XP (and count an assist) for every kill by a soldier standing in their range
-      if (u && isSpot(u.slot)) {
-        const [kx, ky] = slotSpot(u.slot), paid = new Set<ClassId>();
+      // support units never get a kill of their own: they earn XP (and count an assist) for every zombie that dies in
+      // their range (`at`, whatever killed it), and for every kill by a soldier standing in their range
+      const ks = u && isSpot(u.slot) ? slotSpot(u.slot) : null;
+      if (ks || at) {
+        const paid = new Set<ClassId>();
         for (const o of this.s.soldiers) {
-          if (o.hero || o.id === u.id || !isSpot(o.slot) || !soldierDef(o.cls).passive) continue;
-          const [ox, oy] = slotSpot(o.slot);
-          if (Math.hypot(ox - kx, oy - ky) > this.ownStats(o).range * RANGE_UNITS) continue;
+          if (o.hero || o.id === u?.id || !isSpot(o.slot) || !soldierDef(o.cls).passive) continue;
+          const [ox, oy] = slotSpot(o.slot), r = this.ownStats(o).range * RANGE_UNITS;
+          if (!(ks && Math.hypot(ox - ks[0], oy - ks[1]) <= r) && !(at && Math.hypot(ox - at[0], oy - at[1]) <= r)) continue;
           o.kills++;
           if (o.owner === this.me && !paid.has(o.cls)) { paid.add(o.cls); this.ownXp(o.cls); }
         }
