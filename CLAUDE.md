@@ -122,7 +122,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - Pistoleer, Hunter, Shotgunner and Rifleman with full paths; the other 8 show "Soon".
   - Easy and Medium only.
   - A boss every 10 waves (six boss kinds in rotation, with battleground changes).
-- **Maze map list:** 23 maps in `MAZES` (`maze.ts`), each with a tier (Beginner/Intermediate/Advanced/Expert: tabs in
+- **Maze map list:** (Rooftop Classic, the straight one-lane map, is no longer offered in the pickers: owner 2026-12-01;
+  its code stays so old saves load.) 23 maps in `MAZES` (`maze.ts`), each with a tier (Beginner/Intermediate/Advanced/Expert: tabs in
   the map picker), a look (`LOOKS` in `mazeart.ts`: ground, road, props), a battle theme, 1–4 roads (`paths`; zombies
   take turns, `z.path`, sent in co-op snapshot flags bits 5–6) and no-build `blocks` (water, lava, rock, pillar…).
   Names and descriptions live in `MAPS` (`data.ts`). Original designs, only loosely inspired by other tower defense

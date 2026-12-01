@@ -1021,6 +1021,7 @@ function showSettings() {
 function showName() { menuKind = 'name'; openMenu(`<h2>Commander</h2><p class="sub">Level ${run.level} · ${run.xp.toLocaleString('en-US')} XP. Your name is what your squadmates see in co-op.</p>${nameBox()}<div class="td-mbtns"><button class="btn" data-td="main">Done</button></div>`); }
 function showMaps() {
   menuKind = 'maps';
+  if (!TIER_TABS.includes(mapTier)) mapTier = 'Beginner';
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="main" aria-label="Back">↩</button><h2>Maps</h2></div>
     <p class="sub">Pick a map when you start a game. Each one is its own battleground; City Tour moves to a new one after every boss.</p>
     ${tierTabs('maps-tier')}
@@ -1031,7 +1032,7 @@ function showMaps() {
 function showHelp() {
   menuKind = 'help';
   openMenu(`<h2>How to play</h2><div class="td-help">
-    <p><b>Build.</b> Drag a soldier card onto open ground beside the road: it drops where you let go, and its range circle shows while you move it. Dragging is the only way to place. On Rooftop Classic, drag onto a rooftop slot (or a Watch Tower); front-column slots reach a little further.</p>
+    <p><b>Build.</b> Drag a soldier card onto open ground beside the road: it drops where you let go, and its range circle shows while you move it. Dragging is the only way to place.</p>
     <p><b>Upgrade.</b> Tap a soldier: three paths of 5 tiers. Take one path to its ultimate and a second to tier 2.</p>
     <p><b>Zombies.</b> Every hit knocks levels off (a soldier's damage is how many levels one hit removes, its pierce how many zombies one shot passes through), and each level pays $1. Bigger zombies break into smaller ones. Red ones are armoured, Black ones ignore explosions, White ones can't be slowed, Purple ones ignore burns and effects, and stealth ones need a soldier that can see them. See 🧟 Zombies on the main screen.</p>
     <p><b>Survive.</b> Zombies that reach the barricade cost a life for every hit they had left. Every 10th wave brings a boss. Reach the final wave for a medal, then keep going.</p>
@@ -1091,10 +1092,11 @@ let pick: { for: 'solo' | 'lobby'; map: MapId; diff: DiffId } = { for: 'solo', m
 const MEDAL_TAG: Record<DiffId, string> = { easy: 'E', medium: 'M', hard: 'H', harder: 'H+', hardest: 'H³', insane: '!' };
 const medalsOn = (map: MapId, d?: DiffId) => run.wins.filter((k) => { const [m, dd] = k.split(':'); return m === map && (!d || dd === d); });
 const partySide = () => pick.for === 'lobby' && coop.peers.length ? `<div class="td-party">${coop.peers.map((p, i) => `<div style="--pc:${PLAYER_COLORS[i] ?? '#888'}"><i></i><b>${esc(p.name)}</b></div>`).join('')}</div>` : '';
-/** The map lists show one level at a time: Beginner, Intermediate, Advanced, Expert, or Classic (the rooftop). */
+/** The map lists show one level at a time: Beginner, Intermediate, Advanced or Expert. Rooftop Classic (the straight
+ * one-lane map) is no longer offered (owner 2026-12-01); old saves on it still load. */
 let mapTier = 'Beginner';
 const tierOf = (id: string) => mazeDef(id)?.tier ?? 'Classic';
-const TIER_TABS = [...TIERS, 'Classic'];
+const TIER_TABS: string[] = [...TIERS];
 const tierTabs = (act: string) => `<div class="mp-tiers">${TIER_TABS.map((t) => `<button class="${mapTier === t ? 'on' : ''} t-${t.toLowerCase()}" data-td="${act}" data-arg="${t}">${t}<em>${MAPS.filter((m) => tierOf(m.id) === t).length}</em></button>`).join('')}</div>`;
 function showMapPick() {
   menuKind = 'pick';
