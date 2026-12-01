@@ -32,6 +32,8 @@ export type SnapZ = [number, string, number, number, number, number, number, num
 /** Tower defense Iron Juggernaut: its health as a share of a normal boss's, and its armour pool as a share of that health
  * (armour takes half damage, so the fight is TD_JUG_HP × (1 + 2 × TD_JUG_ARMOUR) = 1.05 normal bosses long). */
 const TD_JUG_HP = 0.7, TD_JUG_ARMOUR = 0.25;
+/** The least time a boss with speed factor 1 spends walking a maze road (see `tdBossPace`). */
+const TD_BOSS_SECONDS = 90;
 export interface Snap { ph: string; sp: number; w: { n: number; i: number; t: number; bo: boolean; bd: boolean }; z: SnapZ[]; ar?: [number, number][] }
 import { fmtInt, fmtLn } from '../core/format.ts';
 import * as sfx from '../audio/sfx.ts';
@@ -273,6 +275,14 @@ export class BattleScene extends Phaser.Scene {
   /** One straight-road unit of road position on road `path` (gadget sizes, blasts): 1 on the rooftop map. */
   private pU(path = 0) { return this.mz ? 1000 / (this.mz.m.roads[path] ?? this.mz.m.roads[0]).len : 1; }
   /** Road position per second for a zombie of speed 1 on its road (a longer road takes longer to walk). */
+  /** A boss is on the road for at least TD_BOSS_SECONDS (divided by its own speed factor) whatever the map: on a short
+   * road it walks slower, so a boss fight is the same length on an Expert map as on a long Beginner one. Long roads keep
+   * their longer walk. */
+  private tdBossPace(z: Zombie, factor: number) {
+    if (!this.mz) return;
+    const pk = this.pK(z.path ?? 0), want = TD_BOSS_SECONDS / factor;
+    if (1 / (z.speed * pk) < want) z.speed = 1 / (pk * want);
+  }
   private pK(path = 0) { return this.mz ? MAZE_WALK / (this.mz.m.roads[path] ?? this.mz.m.roads[0]).len : 1; }
   /** Map point → screen pixel. */
   mzScreen(x: number, y: number): [number, number] { const m = this.mz!; return m.rot ? [m.ox + y * m.k, m.oy + x * m.k] : [m.ox + x * m.k, m.oy + y * m.k]; }
@@ -1122,6 +1132,7 @@ export class BattleScene extends Phaser.Scene {
       const jug = h.boss === 'juggernaut';
       this.tdStats(boss, def.boss!.hp * (jug ? TD_JUG_HP : 1), Math.round(def.boss!.hp / 4), Math.ceil(run.diff.lives * 0.8));
       boss.bossKind = h.boss; boss.look = bd.look; boss.scale = bd.scale; boss.tint = bd.tint; boss.speed *= bd.speed;
+      this.tdBossPace(boss, bd.speed);
       if (jug) { boss.armour = TD_JUG_ARMOUR; boss.armourMax = TD_JUG_ARMOUR; }
       if (h.boss === 'leaper') { boss.hopT = 1.2; boss.air = 0; }
       if (h.boss === 'brood') boss.spawnT = 2.5;
@@ -1541,7 +1552,7 @@ export class BattleScene extends Phaser.Scene {
         if (boss) {
           q = this.makeZombie(look as ZombieId, 1, 0, true, true);
           q.look = look as ZombieId; q.wave = true; q.horde = true; q.lives = Math.ceil(run.diff.lives * 0.8);
-          if (kind) { const bd = M.BOSSES[kind]; q.bossKind = kind; q.scale = bd.scale; q.tint = bd.tint; q.speed *= bd.speed; if (kind === 'leaper') { q.hopT = 1.2; q.air = 0; } }
+          if (kind) { const bd = M.BOSSES[kind]; q.bossKind = kind; q.scale = bd.scale; q.tint = bd.tint; q.speed *= bd.speed; q.path = (flags >> 5) & 3; this.tdBossPace(q, bd.speed); if (kind === 'leaper') { q.hopT = 1.2; q.air = 0; } }
           this.zombies.push(q);
         } else q = this.tdSpawn(look, Math.round(hpMax * hp / 1000) || 1, { p: p / 1000, l: l / 100, path: (flags >> 5) & 3 }, !!(flags & 2), !!(flags & 4), 1);
         q.zid = id; q.announced = true; q.fog = !!(flags & 16); q.armoured = !!(flags & 8);
