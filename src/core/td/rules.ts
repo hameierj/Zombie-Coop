@@ -53,6 +53,19 @@ export function baseStats(cls: ClassId, tiers: Tiers, extra: Mods[] = []): Stats
   s.crit = Math.min(0.9, s.crit);
   return s;
 }
+/** The longest reach any legal build of this soldier has (one path at 5, a second at 2). An Ultimate has all three paths
+ * at 5, but their range upgrades don't stack past this (owner 2026-12-01: The Old Guard looked like it had global range);
+ * it gets ULT_MODS' range on top instead. */
+const bestRange = new Map<ClassId, number>();
+export function bestBuildRange(cls: ClassId) {
+  let r = bestRange.get(cls);
+  if (r === undefined) {
+    r = 0;
+    for (const [a, b] of [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]]) { const t: Tiers = [0, 0, 0]; t[a] = 5; t[b] = 2; r = Math.max(r, baseStats(cls, t).range); }
+    bestRange.set(cls, r);
+  }
+  return r;
+}
 /** Stats with the auras of soldiers nearby (`near` = their stats and distance in slots). */
 export function withAuras(s: Stats, near: { stats: Stats; dist: number; reach?: number }[], cls: ClassId): Stats {
   const out = { ...s };

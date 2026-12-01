@@ -10,6 +10,7 @@ import { MAZE_SLOT, RANGE_UNITS, isSpot, slotSpot, maze as mazeOf, spotFree, zon
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
 import { SELL_BACK, AURA_SLOTS, AURA_MAX, ULT_MODS, ultCost, ultXp, type Mods } from './data.ts';
+import { bestBuildRange } from './rules.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
 export const TD = true;
@@ -510,7 +511,15 @@ export class Run {
     const u = this.soldier(id); if (u && u.owner === by && TARGETING.includes(t)) { u.target = t; this.save(); this.emit('change'); }
   }
   /** A soldier's or hero's own stats (before neighbours' auras). */
-  ownStats(u: Placed) { return u.hero ? heroStats(u.hero, this.heroLevel(u), u.path) : baseStats(u.cls, u.tiers, [...this.knowMods(u.cls, u.tiers, Math.max(0, (this.s?.wave ?? 0) - (u.w0 ?? this.s?.wave ?? 0))), ...(u.ult ? [ULT_MODS] : [])]); }
+  ownStats(u: Placed) {
+    if (u.hero) return heroStats(u.hero, this.heroLevel(u), u.path);
+    const extra = this.knowMods(u.cls, u.tiers, Math.max(0, (this.s?.wave ?? 0) - (u.w0 ?? this.s?.wave ?? 0)));
+    if (!u.ult) return baseStats(u.cls, u.tiers, extra);
+    // an Ultimate: every path at 5, but only the best build's range (plus perks and ULT_MODS), not all three paths' added up
+    const s = baseStats(u.cls, u.tiers, [...extra, ULT_MODS]), plain = baseStats(u.cls, u.tiers);
+    s.range = Math.min(s.range, s.range - plain.range + bestBuildRange(u.cls));
+    return s;
+  }
   /** Knowledge perks this soldier qualifies for with the tiers it has. */
   knowMods(cls: ClassId, tiers: Tiers, waves = 0): Mods[] {
     const l = this.know.mods[cls]; if (!l) return [];
