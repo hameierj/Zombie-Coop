@@ -257,7 +257,8 @@ export class Run {
     const mine = this.knowOn ? this.knowOwned : [];
     const kOf = (p: { id: string; know?: string[] }) => knowEffects(room ? (p.id === this.me ? mine : p.know ?? []) : mine);
     const k = kOf({ id: this.me });
-    const lives = md.lives ?? d.lives + k.startLives;
+    // Insane is one life, whatever the knowledge tree says (owner 2026-12-01)
+    const lives = md.lives ?? (diff === 'insane' ? 1 : d.lives + k.startLives);
     this.profile.autoWave = false;   // every new game starts with AUTO off
     this.s = { v: 2, diff, map, mode, wave: 1, lives, maxLives: lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room, layout: map === 'rooftop' ? 'roof' : 'maze', space,
       players: players.map((p, i) => ({ id: p.id, name: p.name, cash: (md.startCash ?? START_CASH) + (md.startCash ? 0 : kOf(p).startCash), section: i, kills: 0, ...(room ? { know: p.id === this.me ? mine : p.know ?? [] } : {}) })) };
@@ -305,7 +306,7 @@ export class Run {
     if (boss && k.bossLives) n = Math.max(1, Math.round(n * (1 - k.bossLives)));
     if (!boss) { const bag = s.gadgets?.find((g) => g.kind === 'sandbag' && (g.uses ?? 0) > 0); if (bag) { bag.uses!--; this.emit('sandbag', bag); this.emit('change'); return false; } }
     s.lives = Math.max(0, s.lives - n);
-    if (s.lives <= 0 && k.lastBreath && !s.breath) { s.breath = true; s.lives = 1; this.emit('lives', n); this.emit('last-breath'); return false; }
+    if (s.lives <= 0 && k.lastBreath && !s.breath && s.diff !== 'insane') { s.breath = true; s.lives = 1; this.emit('lives', n); this.emit('last-breath'); return false; }
     this.emit('lives', n);
     if (s.lives > 0) return false;
     s.over = true;

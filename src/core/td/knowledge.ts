@@ -37,10 +37,10 @@ const UNIT_PERKS: Record<string, { gear: Perk[]; training: Perk[]; tactics: Perk
   pistol: { gear: [['🔘', 'Hollow Points', { dmgMul: 1.15 }], ['🔄', 'Speed Loader', { rate: 1.1 }], ['🔴', 'Laser Pointer', { range: 0.05, crit: 0.05 }]],
     training: [['🎯', 'Gun Range', { crit: 0.08 }], ['🤲', 'Quick Hands', { rate: 1.08 }], ['🏙️', 'Street Smarts', V(0.02)]],
     tactics: [['✌️', 'Double Tap', { targets: 1 }], ['🧱', 'Covering Fire', { slow: 0.1 }], ['🍀', 'Lucky Shot', { execute: 0.02 }]], supply: ['🧷', 'Back-up Piece', { rate: 1.06 }] },
-  bow: { gear: [['🏹', 'Carbon Arrows', { range: 0.06 }], ['🔺', 'Broadheads', { dmgMul: 1.15 }], ['👃', 'Scent Tracker', { detect: true }]],
+  bow: { gear: [['🏹', 'Carbon Arrows', { range: 0.06 }], ['🔺', 'Broadheads', { dmgMul: 1.15 }], ['🎯', 'Tracker\'s Eye', { crit: 0.08 }]],
     training: [['🦌', 'Bow Hunter', { crit: 0.1 }], ['😮‍💨', 'Steady Breath', { range: 0.04, critx: 1 }], ['🥾', 'Seasoned Tracker', V(0.015, 15, { range: 0.004 })]],
     tactics: [['🩸', 'Bleed Out', { burn: 0.5 }], ['📌', 'Pin Down', { slow: 0.15 }], ['🏆', 'Trophy Hunter', { bossDmg: 1.5 }]], supply: ['🪶', 'Hand-Fletched', { targets: 1 }] },
-  shotgun: { gear: [['🔧', 'Choke Tube', { range: 0.04 }], ['🧨', 'Magnum Shells', { dmgMul: 1.15 }], ['🚪', 'Door Breacher', { knock: 0.008, ap: true }]],
+  shotgun: { gear: [['🔧', 'Choke Tube', { range: 0.04 }], ['🧨', 'Magnum Shells', { dmgMul: 1.15 }], ['🚪', 'Door Breacher', { knock: 0.008 }]],
     training: [['🥏', 'Trap Shooting', { targets: 1 }], ['⏫', 'Fast Pump', { rate: 1.1 }], ['🍺', 'Bar Bouncer', V(0.02)]],
     tactics: [['👊', 'Point Blank', { crit: 0.1 }], ['😵', 'Shock and Awe', { stun: 0.08 }], ['🧹', 'Clean Sweep', { splash: 0.02 }]], supply: ['🎽', 'Shell Belt', { rate: 1.06 }] },
   rifle: { gear: [['🥽', 'Night Vision Goggles', { detect: true }], ['🛡️', 'AP Rounds', { ap: true }], ['💣', 'Grenade Launcher', { pzone: { kind: 'bomb', name: 'an underslung grenade', every: 7, dur: 0, r: 0.07, dmg: 5 } }]],
@@ -55,25 +55,25 @@ const UNIT_PERKS: Record<string, { gear: Perk[]; training: Perk[]; tactics: Perk
   grenade: { gear: [['🧩', 'Fragmentation Sleeve', { splash: 0.02 }], ['🧨', 'HE Filler', { dmgMul: 1.15 }], ['⏲️', 'Airburst Fuse', { targets: 2 }]],
     training: [['🤾', 'Lob Practice', { range: 0.06 }], ['🤲', 'Fast Hands', { rate: 1.1 }], ['⛏️', 'Sapper School', V(0.02)]],
     tactics: [['💡', 'Flashbangs', { stun: 0.1 }], ['🍳', 'Cook Off', { crit: 0.1 }], ['⛓️', 'Daisy Chain', { pzone: { kind: 'mine', name: 'a mine', every: 9, dur: 40, r: 0.07, dmg: 6, uses: 1 } }]], supply: ['🎽', 'Bandolier', { rate: 1.06 }] },
-  mg: { gear: [['📦', 'Belt Box', { rate: 1.1 }], ['🦵', 'Tripod', { range: 0.05 }], ['✨', 'Tracer Mix', { detect: true }]],
+  mg: { gear: [['📦', 'Belt Box', { rate: 1.1 }], ['🦵', 'Tripod', { range: 0.05 }], ['✨', 'Tracer Mix', { crit: 0.06 }]],
     training: [['☝️', 'Trigger Discipline', { crit: 0.06 }], ['🔁', 'Barrel Swap', { dmgMul: 1.12 }], ['🐕', 'Old War Dog', V(0, 20, { rate: 0.015 })]],
     tactics: [['🎯', 'Beaten Zone', { splash: 0.015 }], ['🚶', 'Walking Fire', { targets: 1 }], ['⛔', 'Suppression', { slow: 0.12 }]], supply: ['⛓️', 'Linked Belts', { rate: 1.06 }] },
-  drone: { gear: [['📷', 'HD Camera', { detect: true }], ['🔋', 'Bigger Battery', { range: 0.06 }], ['🌀', 'Carbon Props', { rate: 1.1 }]],
+  drone: { gear: [['📷', 'HD Camera', { range: 0.05 }], ['🔋', 'Bigger Battery', { range: 0.06 }], ['🌀', 'Carbon Props', { rate: 1.1 }]],
     training: [['🎮', 'Sim Hours', { crit: 0.08 }], ['🧭', 'Autopilot', { targets: 1 }], ['📒', 'Flight Log', V(0.02)]],
     tactics: [['🔒', 'Target Lock', { mark: 0.08 }], ['🐝', 'Swarm Logic', { dmgMul: 1.12 }], ['📴', 'EMP Charge', { stun: 0.06 }]], supply: ['🔌', 'Hot-Swap Packs', { rate: 1.06 }] },
-  rail: { gear: [['🧊', 'Superconductors', { rate: 1.1 }], ['🔩', 'Tungsten Slugs', { dmgMul: 1.12 }], ['🖥️', 'Targeting Computer', { crit: 0.1, detect: true }]],
+  rail: { gear: [['🧊', 'Superconductors', { rate: 1.1 }], ['🔩', 'Tungsten Slugs', { dmgMul: 1.12 }], ['🖥️', 'Targeting Computer', { crit: 0.1 }]],
     training: [['📏', 'Calibration', { range: 0.05 }], ['⚡', 'Power Management', { targets: 2 }], ['🧪', 'Field Trials', V(0.02)]],
     tactics: [['🧲', 'Magnetic Wake', { slow: 0.12 }], ['🔆', 'Overcharge Shot', { power: { every: 8, mult: 3 } }], ['💢', 'Spalling', { splash: 0.02 }]], supply: ['➰', 'Spare Coils', { rate: 1.06 }] },
-  mortar: { gear: [['🧱', 'Base Plate', { rate: 1.1 }], ['📡', 'Proximity Fuse', { splash: 0.02 }], ['🎆', 'Illumination Rounds', { detect: true }]],
+  mortar: { gear: [['🧱', 'Base Plate', { rate: 1.1 }], ['📡', 'Proximity Fuse', { splash: 0.02 }], ['🎆', 'Illumination Rounds', { mark: 0.1 }]],
     training: [['📐', 'Fire Tables', { crit: 0.1 }], ['👥', 'Crew Drill', { rate: 1.08 }], ['🎯', 'Ranging Shots', V(0.02)]],
     tactics: [['☁️', 'Airburst', { targets: 2 }], ['🌫️', 'White Smoke', { slow: 0.15 }], ['🏚️', 'Bunker Buster', { bossDmg: 1.5 }]], supply: ['📦', 'Ammo Crate', { dmgMul: 1.1 }] },
   tesla: { gear: [['🔋', 'Bigger Capacitors', { dmgMul: 1.12 }], ['🧵', 'Copper Windings', { targets: 1 }], ['📍', 'Grounding Rod', { range: 0.05 }]],
     training: [['📓', 'Lab Notes', { rate: 1.1 }], ['⚡', 'Static Build-Up', { power: { every: 7, mult: 3 } }], ['🧑‍🔬', 'Mad Science', V(0.02)]],
-    tactics: [['😬', 'Tingle', { slow: 0.12 }], ['💫', 'Short Circuit', { stun: 0.08 }], ['👁️', 'Faraday Sense', { detect: true }]], supply: ['🥾', 'Rubber Boots', { rate: 1.06 }] },
+    tactics: [['😬', 'Tingle', { slow: 0.12 }], ['💫', 'Short Circuit', { stun: 0.08 }], ['🔋', 'Capacitor Bank', { rate: 1.08 }]], supply: ['🥾', 'Rubber Boots', { rate: 1.06 }] },
   farmer: { gear: [['🪨', 'Whetstone', { dmgMul: 1.15 }], ['📏', 'Longer Handle', { range: 0.03 }], ['🥾', 'Steel-Toe Boots', { knock: 0.008 }]],
     training: [['🐓', 'Early Riser', { rate: 1.1 }], ['🏚️', 'Barn Raised', { targets: 1 }], ['🍂', 'Many Seasons', V(0.02, 20)]],
     tactics: [['🐀', 'Pest Control', { execute: 0.02 }], ['🎃', 'Scarecrow Stare', { slow: 0.12 }], ['🎪', 'Harvest Festival', { income: 25 }]], supply: ['🥚', 'Egg Money', { income: 10 }] },
-  chemist: { gear: [['⚗️', 'Bigger Beakers', { splash: 0.02 }], ['🧪', 'Catalyst', { dmgMul: 1.15 }], ['🥽', 'Safety Goggles', { detect: true }]],
+  chemist: { gear: [['⚗️', 'Bigger Beakers', { splash: 0.02 }], ['🧪', 'Catalyst', { dmgMul: 1.15 }], ['🧤', 'Lab Gloves', { rate: 1.08 }]],
     training: [['🔬', 'Lab Technique', { rate: 1.1 }], ['💧', 'Titration', { crit: 0.1 }], ['📄', 'Peer Review', V(0.02)]],
     tactics: [['🤧', 'Irritant', { slow: 0.12 }], ['🏷️', 'Reagent Grade', { mark: 0.08 }], ['🪙', 'Lead into Gold', { bounty: 0.08 }]], supply: ['🧫', 'Bulk Glassware', { range: 0.04 }] },
   banker: { gear: [['🧮', 'Abacus', { income: 10 }], ['📒', 'Ledger', { income: 20 }], ['🔐', 'Safe', { income: 30 }]],
@@ -84,14 +84,14 @@ const UNIT_PERKS: Record<string, { gear: Perk[]; training: Perk[]; tactics: Perk
     tactics: [['📝', 'Spot Reports', { mark: 0.06 }], ['🗼', 'Relay Station', { range: 0.05 }], ['🎯', 'Fire Control', { aura: { dmg: 1 } }]], supply: ['🔋', 'Spare Batteries', { range: 0.03 }] },
   engineer: { gear: [['🔨', 'Framing Nails', { dmgMul: 1.15 }], ['💨', 'Air Hose', { rate: 1.1 }], ['📏', 'Laser Level', { range: 0.05, crit: 0.05 }]],
     training: [['🧰', 'Apprenticeship', { targets: 1 }], ['📘', 'Blueprints', { range: 0.04 }], ['🏗️', 'Master Builder', V(0.02)]],
-    tactics: [['📌', 'Nail Pouch', { pzone: { kind: 'trap', name: 'a scatter of nails', every: 8, dur: 30, r: 0.03, dmg: 3, stun: 0.3, uses: 3 } }], ['🪢', 'Tripwire', { stun: 0.08 }], ['🎭', 'Welding Mask', { ap: true }]], supply: ['🗑️', 'Scrap Bin', { income: 10 }] },
+    tactics: [['📌', 'Nail Pouch', { pzone: { kind: 'trap', name: 'a scatter of nails', every: 8, dur: 30, r: 0.03, dmg: 3, stun: 0.3, uses: 3 } }], ['🪢', 'Tripwire', { stun: 0.08 }], ['🔩', 'Hardened Bits', { dmgMul: 1.1 }]], supply: ['🗑️', 'Scrap Bin', { income: 10 }] },
   zoo: { gear: [['🧤', 'Leather Gauntlet', { rate: 1.1 }], ['📯', 'Dog Whistle', { range: 0.06 }], ['🥩', 'Raw Steak', { dmgMul: 1.15 }]],
     training: [['🐾', 'Animal Handler', { crit: 0.08 }], ['🍖', 'Feeding Time', { rate: 1.08 }], ['❤️', 'Old Friends', V(0.02)]],
-    tactics: [['🐺', 'Pack Tactics', { targets: 1 }], ['🦷', 'Pin the Prey', { stun: 0.08 }], ['👃', 'Keen Noses', { detect: true }]], supply: ['🎟️', 'Gift Shop', { income: 15 }] },
-  heli: { gear: [['🔫', 'Door Gun Mount', { rate: 1.1 }], ['🌙', 'Night Optics', { detect: true }], ['🛡️', 'Armour Plating', { dmgMul: 1.1 }]],
+    tactics: [['🐺', 'Pack Tactics', { targets: 1 }], ['🦷', 'Pin the Prey', { stun: 0.08 }], ['👃', 'Keen Noses', { crit: 0.08 }]], supply: ['🎟️', 'Gift Shop', { income: 15 }] },
+  heli: { gear: [['🔫', 'Door Gun Mount', { rate: 1.1 }], ['🔦', 'Searchlight Mount', { range: 0.05 }], ['🛡️', 'Armour Plating', { dmgMul: 1.1 }]],
     training: [['🎓', 'Flight School', { range: 0.04 }], ['🌲', 'Nap of the Earth', { crit: 0.08 }], ['⏱️', 'Combat Hours', V(0.02)]],
     tactics: [['🌪️', 'Rotor Wash', { knock: 0.006 }], ['🔄', 'Circle the Zone', { targets: 1 }], ['🎇', 'Flare Pods', { slow: 0.1 }]], supply: ['⛽', 'Fuel Bladder', { range: 0.03 }] },
-  cryo: { gear: [['🧊', 'Insulated Tank', { targets: 2 }], ['❄️', 'Liquid Nitrogen', { dmgMul: 1.15 }], ['🥽', 'Frost Goggles', { detect: true }]],
+  cryo: { gear: [['🧊', 'Insulated Tank', { targets: 2 }], ['❄️', 'Liquid Nitrogen', { dmgMul: 1.15 }], ['🌫️', 'Cold Snap', { slow: 0.1 }]],
     training: [['🧤', 'Cold Hands', { rate: 1.1 }], ['🎿', 'Arctic Survival', V(0.02)], ['🌬️', 'Steady Spray', { range: 0.04 }]],
     tactics: [['🧱', 'Black Ice', { mark: 0.1 }], ['💎', 'Ice Pick', { crit: 0.1 }], ['🏔️', 'Avalanche', { splash: 0.02 }]], supply: ['🧴', 'Spare Canister', { rate: 1.06 }] },
   plane: { gear: [['⚙️', 'Tuned Engine', { rate: 1.1 }], ['🎥', 'Gun Camera', { crit: 0.08 }], ['🛢️', 'Drop Tanks', { rate: 1.06 }]],
@@ -99,6 +99,16 @@ const UNIT_PERKS: Record<string, { gear: Perk[]; training: Perk[]; tactics: Perk
     tactics: [['➖', 'Strafing Pass', { rate: 1.08 }], ['⤵️', 'Dive Bombing', { splash: 0.02 }], ['🎨', 'Nose Art', { crit: 0.05, critx: 1 }]], supply: ['🧑‍🔧', 'Ground Crew', { rate: 1.06 }] },
 };
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
+/** How strong unit perks are (owner 2026-12-01: maxed trees roughly doubled a soldier and made a few units carry every
+ * map). Every number in a perk is scaled toward nothing by this much: a +15% damage perk gives +7.5%. */
+export const PERK_POWER = 0.5;
+function soften(m: Mods): Mods {
+  const k = PERK_POWER, mul = (x?: number) => (x === undefined ? undefined : 1 + (x - 1) * k), add = (x?: number) => (x === undefined ? undefined : x * k);
+  const o: Mods = { ...m, dmgMul: mul(m.dmgMul), rate: mul(m.rate), bossDmg: mul(m.bossDmg), range: add(m.range), crit: add(m.crit), critx: add(m.critx), splash: add(m.splash), slow: add(m.slow), stun: add(m.stun), burn: add(m.burn), mark: add(m.mark), execute: add(m.execute), knock: add(m.knock) };
+  if (m.vet) o.vet = { ...m.vet, dmg: add(m.vet.dmg), rate: add(m.vet.rate), range: add(m.vet.range) };
+  for (const key of Object.keys(o) as (keyof Mods)[]) if (o[key] === undefined) delete o[key];
+  return o;
+}
 /** What a set of mods does, in words. */
 export function describe(m: Mods): string {
   const o: string[] = [];
@@ -132,12 +142,12 @@ function unitTree(c: ClassId): KnowNode[] {
   const nm = UNIT_NAMES[c], pl = nm.endsWith('man') ? `${nm.slice(0, -3)}men` : `${nm}s`, perks = UNIT_PERKS[c], out: KnowNode[] = [];
   if (!perks) return out;
   const give = (mod: Mods) => (e: KnowEffects) => { (e.mods[c] ??= []).push({ need: [0, 0, 0], mod }); };
-  const chain = (ch: number, key: string, list: Perk[]) => list.forEach(([icon, name, mod], i) => out.push({ id: `${c}-${key}${i}`, cat: c, chain: ch, step: i as 0 | 1 | 2, icon, name, desc: `${pl} ${describe(mod)}.`, apply: give(mod) }));
+  const chain = (ch: number, key: string, list: Perk[]) => list.map(([icon, name, mod]) => [icon, name, soften(mod)] as Perk).forEach(([icon, name, mod], i) => out.push({ id: `${c}-${key}${i}`, cat: c, chain: ch, step: i as 0 | 1 | 2, icon, name, desc: `${pl} ${describe(mod)}.`, apply: give(mod) }));
   chain(0, 'g', perks.gear); chain(1, 't', perks.training); chain(2, 'k', perks.tactics);
   // Supply: the two discounts (one-offs), then one more perk of the soldier's own
   out.push({ id: `${c}-s0`, cat: c, chain: 3, step: 0, icon: '🏷️', name: 'Recruiting Deal', desc: `${pl} cost 15% less to place.`, apply: (e) => mul(e.price, c, 0.85) });
   out.push({ id: `${c}-s1`, cat: c, chain: 3, step: 1, icon: '🧰', name: 'Spare Parts', desc: `${nm} upgrades cost 15% less.`, apply: (e) => mul(e.upgrade, c, 0.85) });
-  const [si, sn, sm] = perks.supply;
+  const [si, sn, sm0] = perks.supply, sm = soften(sm0);
   out.push({ id: `${c}-s2`, cat: c, chain: 3, step: 2, icon: si, name: sn, desc: `${pl} ${describe(sm)}.`, apply: give(sm) });
   return out;
 }
