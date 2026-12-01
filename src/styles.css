@@ -2539,3 +2539,4 @@ body.td:not(:has(#app.wide)) .up-note { display: grid; place-items: center; text
   .up-btn > .up-cost { font-size: 13px; }
   .up-note { padding: 4px 8px; } .up-note b, .up-note span { display: inline; } .up-note b::after { content: ' · '; }
 }
+.bz i.bz-sig.capped { background: #33161a; border-color: #ff7a6a; color: #ffc4bc; }

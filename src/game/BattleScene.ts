@@ -1155,7 +1155,7 @@ export class BattleScene extends Phaser.Scene {
     z.over = Math.max(0, eff - z.hp * max);
     if (z.regrow) z.regrowT = 0;   // regrowing waits until it hasn't been hit for a while
     this.damage(z, eff / max, label ? (eff >= 100 ? fmtInt(eff) : eff >= 10 ? eff.toFixed(0) : eff.toFixed(1).replace(/\.0$/, '')) : '', crit);
-    if (!z.boss) { const after = z.alive ? Math.ceil(z.hp * max - 1e-6) : 0; if (before > after) { this.tdPay((before - after) * (1 + (z.bounty ?? 0))); if (z.bounty) run.credit(z.bountyBy, (before - after) * z.bounty); } }
+    if (!z.boss) { const after = z.alive ? Math.ceil(z.hp * max - 1e-6) : 0; if (before > after) { const extra = z.bounty ? run.bountyPay(z.bountyBy, (before - after) * z.bounty) : 0; this.tdPay(before - after + extra); if (extra) run.credit(z.bountyBy, extra); } }
     if (z.alive && z.kind === 'green') this.tdGreenLook(z);
   }
   /** Cash for levels knocked off (Hostile Takeover doubles it). */
