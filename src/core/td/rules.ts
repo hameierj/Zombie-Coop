@@ -114,6 +114,11 @@ export function hpClimb(n: number) {
 /** Boss health in hits: a small share of a wave's hits early on, growing to BOSS_MULT× by wave 60. */
 export const bossHp = (n: number) => BOSS_MULT * (0.25 + 0.75 * Math.min(1, n / 60) ** 1.6) * waveBudget(n);
 export const BOSS_MULT = env('BM', 1.2);
+/** Kill cash falls off late, as in a well-known tower defense (owner 2026-12-01): the share of $1 a hit that wave n
+ * pays. Applies to every hit's cash, bounty extras and boss payouts. */
+export const cashRate = (n: number) => (n <= 50 ? 1 : n <= 60 ? 0.5 : n <= 85 ? 0.2 : n <= 100 ? 0.1 : 0.05);
+/** A boss pays this share of its health when it dies (before `cashRate`). */
+export const BOSS_CASH = 1 / 8;
 export const SPAWN_SECONDS = (n: number) => Math.min(32, 14 + 0.3 * n);
 /** One spawn group's kinds at wave n: greens by level, the colours, Bloaters, the big zombies. */
 interface Pick { type: string; lvl?: number; hits: number; from: number }
