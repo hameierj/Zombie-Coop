@@ -199,7 +199,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Pure support units** (owner 2026-11-29): Banker and Comms Specialist never attack (`SoldierDef.passive`; `tdField`
   in the scene). Their marks and bounties apply to every zombie in their range. The Comms unit has a boost from the
   start (`SoldierDef.aura`).
-  They earn soldier XP (and count an assist) for every kill by a soldier standing in their range (`run.killed`).
+  They earn soldier XP (and count an assist) for every zombie that dies in their range, whatever killed it, and for
+  every kill by a soldier standing in their range (`run.killed(by, at)`).
 - **Slide to place** (owner 2026-11-30): a soldier let go over the map where it can't stand stays there, red
   (`nudging` in `td.ts`, `tdNudge` / `tdGhostPeek` / `tdGhostSet` in the scene). A finger put down anywhere then moves
   it by however far it slides, so the thumb isn't on top of it; letting go on a clear spot places it, and the prompt
