@@ -243,6 +243,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   (`bossPack`): the wave's own boss leads with half the boss health, and the bosses of up to four earlier boss waves
   follow, sharing the other half (smaller, `z.share` also scales the lives they cost). The boss bar follows the
   toughest one alive and shows `+N`.
+- **Late-wave crowds** (owner 2026-12-01): `waveDef` buys zombies at their plain toughness, so late waves are packs of
+  Brutes and Juggernauts (up to 6 / 4 together) with the odd Abomination, not one or two giants; a kind too big for
+  five to fit in the wave is rare. Ordinary zombies get `MOB_CLIMB` (0.6, as a power) of the late health climb; bosses
+  get all of it.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
