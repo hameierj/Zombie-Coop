@@ -102,8 +102,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     `right: var(--dock-w)` is invalid and the panel falls back to the left edge.
   - While an ability is being aimed the panel is hidden and `#tdaimmsg` shows AIM YOUR … mid-map; picking a spot or
     tapping off the road (cancel) brings the panel back.
-  - Each path row shows what's owned on the left and the next upgrade button on the right. Targeting is ◀ name ▶.
-    Sell is at the bottom.
+  - Panel layout (owner 2026-12-01, `upFrame` / `soldierPanel`): picture, name and stat chips (DPS, kills, XP); then
+    targeting ◀ name ▶ and Sell on one line; then the boost chips; then a card per path (`.up-path`: path name, pips,
+    the tier owned) whose button shows the next tier's picture, name, what it does (sentence + chips + DPS change) and
+    its price. A closed path says why. Upright phones stand the three paths side by side (no sentence: long press).
   - A long press on anything with `data-help` shows that text above it (`#tdtip`). A long press never buys.
   - A double tap on a soldier card (`doubleTap`) opens its upgrade tree (`showInfo`), and on a hero card, the hero's
     page. The tree has ◀ ▶ through the soldiers, a portrait card, and a 3 × 5 grid of round tier badges. Tapping a tier

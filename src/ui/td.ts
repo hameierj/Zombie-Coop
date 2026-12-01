@@ -584,10 +584,10 @@ function heroesHtml() {
 const heroPic = (id: HeroId, lv = 1) => (id === 'chad' ? armedIcon(heroDef(id).look, undefined, true) : gearIcon(heroDef(id).look, heroTiers(id, lv), undefined) ?? armedIcon(heroDef(id).look));
 /** The panel's frame: name and ✕, the picture with targeting arrows and a stats line, the body, and Sell. */
 function upFrame(o: { title: string; pic: string; picAct?: string; u?: Placed; stat: string; extra?: string; body: string; sell?: string }) {
-  const u = o.u, tgt = u ? `<div class="up-tgt"><button data-td="tgt-prev" aria-label="Previous target">◀</button><button class="up-tname" data-td="target" data-help="${esc(TARGET_DESC[u.target])}">${TARGET_NAME[u.target]}</button><button data-td="tgt-next" aria-label="Next target">▶</button></div>` : '';
-  return `<div class="up"><div class="up-head"><b>${o.title}</b><button class="up-x" data-td="${u ? 'close' : 'gclose'}" aria-label="Close">✕</button></div>
-    <div class="up-card"><button class="up-pic" ${o.picAct ?? ''}>${o.pic}</button>${tgt}<span class="up-stat">${o.stat}</span>${o.extra ?? ''}</div>
-    <div class="up-rows">${o.body}</div>${o.sell ?? ''}</div>`;
+  const u = o.u, tgt = u ? `<div class="up-tgt"><button data-td="tgt-prev" aria-label="Previous target">◀</button><button class="up-tname" data-td="target" data-help="${esc(TARGET_DESC[u.target])}">🎯 ${TARGET_NAME[u.target]}</button><button data-td="tgt-next" aria-label="Next target">▶</button></div>` : '';
+  return `<div class="up"><div class="up-head"><button class="up-pic" ${o.picAct ?? ''}>${o.pic}</button><div class="up-id"><b>${o.title}</b><span class="up-stat">${o.stat}</span>${o.extra ?? ''}</div><button class="up-x" data-td="${u ? 'close' : 'gclose'}" aria-label="Close">✕</button></div>
+    ${tgt || o.sell ? `<div class="up-ctl">${tgt}${o.sell ?? ''}</div>` : ''}
+    <div class="up-rows">${o.body}</div></div>`;
 }
 const sellFoot = (value: number, act: string, arg = '') => `<div class="up-foot"><span>${money(value)}</span><button class="up-sell" data-td="${act}" ${arg ? `data-arg="${arg}"` : ''}>Sell</button></div>`;
 /** The hero panel: level and XP, abilities with cooldowns, Father Mercy's path choice. */
@@ -639,7 +639,7 @@ function panelTick(sc: Scene | null | undefined) {
     panelKey = p.key;
     // a side that doesn't cover the soldier (in real pixels: the panel is a good part of the field's width); if both do,
     // or neither, the side with more room
-    const f = document.getElementById('field')?.getBoundingClientRect(), fw = f?.width ?? 1, x = p.at * fw, pw = Math.min(360, Math.max(236, window.innerWidth * 0.3)) + 16;
+    const f = document.getElementById('field')?.getBoundingClientRect(), fw = f?.width ?? 1, x = p.at * fw, pw = Math.min(380, Math.max(260, window.innerWidth * 0.3)) + 16;
     const leftOk = x > pw, rightOk = fw - x > pw, right = rightOk && !leftOk ? true : leftOk && !rightOk ? false : p.at < 0.5;
     el.classList.toggle('left', !right); el.classList.toggle('right', right); document.body.classList.toggle('upg-r', right);
   }
@@ -750,27 +750,30 @@ function targetPicker(u: Placed) {
 }
 function soldierPanel(u: Placed) {
   const d = soldierDef(u.cls), xp = run.soldierXp(u.cls), mine = u.owner === run.me, st = run.stats(u);
-  const owner = run.coop && !mine ? ` · ${esc(run.player(u.owner)?.name ?? '')}'s` : '';
+  const owner = run.coop && !mine ? `<i>${esc(run.player(u.owner)?.name ?? '')}'s</i>` : '';
+  const stat = `${d.passive ? `<i data-help="Kills by soldiers in its range, and zombies that died in its range.">🤝 <b>${u.kills.toLocaleString('en-US')}</b> assists</i>`
+    : `<i data-help="Damage per second against one zombie, with boosts from soldiers nearby.">⚔ <b>${fmtDps(dpsOf(st))}</b> DPS</i><i>💀 <b>${u.kills.toLocaleString('en-US')}</b></i>`}${mine && !run.mode.sandbox ? `<i data-help="${esc(`${name(u.cls)} XP: spend it to unlock tiers.`)}">⭐ <b>${short(xp)}</b> XP</i>` : ''}${owner}`;
   const frame = (body: string) => upFrame({ title: esc(name(u.cls)), pic: `<img class="px" src="${unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
-    stat: `${d.passive ? `🤝 ${u.kills.toLocaleString('en-US')} assists` : `⚔ ${fmtDps(dpsOf(st))} · ${u.kills.toLocaleString('en-US')} kills`}${mine && !run.mode.sandbox ? ` · ⭐${short(xp)}` : ''}${owner}`,
-    body, sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'sell') : '' });
+    stat, body, sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'sell') : '' });
   if (targetPick) return frame(targetPicker(u));
   const rows = d.paths!.map((p, i) => {
     const tier = u.tiers[i], pips = [0, 1, 2, 3, 4].map((k) => `<i class="${k < tier ? 'on' : ''}"></i>`).join('');
     const rule = canUpgrade(u.tiers, i), nt = p.tiers[Math.min(tier, 4)], prev = tier ? p.tiers[tier - 1] : null;
+    // the button: the soldier as it will look, the tier's name, what it does in words and as chips, and what it costs
+    const chips = `<span class="fx-chips">${tierFx(nt.mods).slice(0, 4).map((x) => `<i style="--fc:${x.col}">${x.img ? `<img class="px" src="${x.icon}" alt="">` : x.icon}${x.txt}</i>`).join('')}${d.passive ? '' : dpsDelta(u, i)}</span>`;
+    const button = (cls: string, attrs: string, cost: string) => `<button class="up-btn ${cls}" ${attrs}>${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><em>${esc(nt.desc)}</em>${chips}<span class="up-cost">${cost}</span></button>`;
     let btn: string, help = `${nt.name}: ${nt.desc}`;
-    if (tier >= 5) { btn = `<button class="up-btn done" disabled><b>Maxed</b></button>`; help = `${p.name} is maxed.`; }
-    else if (!rule.ok) { btn = `<button class="up-btn locked" disabled>${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><span>🔒</span></button>`; help += ` (${rule.why})`; }
+    if (tier >= 5) { btn = `<div class="up-note done">★ Maxed out</div>`; help = `${p.name} is maxed.`; }
+    else if (!rule.ok) { btn = `<div class="up-note"><b>🔒 Closed</b><span>${esc(rule.why === 'Two paths already chosen' ? 'Only two paths can be opened' : rule.why === 'Another path is past tier 2' ? 'Only one path can go past tier 2' : rule.why ?? '')}</span></div>`; help += ` (${rule.why})`; }
     else if (!run.tierOpen(u.cls, i, tier)) {
       const c = unlockXp(u.cls, tier), ready = mine && xp >= c && run.tierOpen(u.cls, i, tier - 1);
       help += ready ? ` Unlock it for ${c.toLocaleString('en-US')} XP.` : ` Needs ${c.toLocaleString('en-US')} ${name(u.cls)} XP (${run.maze ? 'earned by its own kills' : 'every kill is shared between your kinds of soldier'}).`;
-      btn = ready ? `<button class="up-btn unlock" data-td="unlock-here" data-arg="${u.cls}:${i}:${tier}">${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><span>⭐ Unlock</span></button>`
-        : `<button class="up-btn locked xp" disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%">${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><span>⭐${short(xp)}/${short(c)}</span></button>`;
-    } else { const c = run.upgradeCost(u, i), can = run.canAfford(c) && mine; btn = `<button class="up-btn ${can ? 'can' : ''} ${tier === 4 ? 'ult' : ''}" data-td="up" data-arg="${i}" ${can ? '' : 'disabled'}>${fitPic(u.cls, u.tiers, i)}<b>${esc(nt.name)}</b><span>${money(c)}</span></button>`; }
-    const have = prev ? `${tierPic(u.cls, prev.mods)}<b>${esc(prev.name)}</b>` : `<em>Not upgraded</em>`;
-    return `<div class="up-row ${rule.ok || tier ? '' : 'shut'}"><div class="up-have" data-help="${esc(prev ? `${prev.name}: ${prev.desc}` : `${p.name}: not upgraded yet.`)}">${have}<span class="up-pips">${pips}</span></div><div class="up-next" data-help="${esc(help)}">${btn}</div></div>`;
+      btn = ready ? button('unlock', `data-td="unlock-here" data-arg="${u.cls}:${i}:${tier}"`, `⭐ Unlock<small>${short(c)} XP</small>`)
+        : button('locked xp', `disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%"`, `🔒<small>⭐ ${short(xp)}/${short(c)}</small>`);
+    } else { const c = run.upgradeCost(u, i), can = run.canAfford(c) && mine; btn = button(`${can ? 'can' : 'poor'} ${tier === 4 ? 'ult' : ''}`, `data-td="up" data-arg="${i}" ${can ? '' : 'disabled'}`, money(c)); }
+    return `<div class="up-path ${rule.ok || tier ? '' : 'shut'}"><div class="up-ph" data-help="${esc(prev ? `${prev.name}: ${prev.desc}` : `${p.name}: not upgraded yet.`)}"><b>${esc(p.name)}</b><span class="up-pips">${pips}</span><em>${prev ? esc(prev.name) : 'Not upgraded'}</em></div><div class="up-next" data-help="${esc(help)}">${btn}</div></div>`;
   }).join('');
-  return frame(`${sigHtml(u, st, mine)}${boostsHtml(u)}${rows}`);
+  return frame(`${sigHtml(u, st, mine)}${boostsHtml(u)}<div class="up-paths">${rows}</div>`);
 }
 
 // ---------- menus ----------
