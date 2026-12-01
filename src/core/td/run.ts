@@ -16,8 +16,9 @@ export const TD = true;
 /** Dollars of wave income a soldier pays out for 1 soldier XP. */
 export const INCOME_XP = 5;
 /** The most passive income one player can make in a wave (owner 2026-12-01): everything soldiers and heroes pay at the
- * end of the wave (income, interest) plus the extra cash from bounties during it. $200 on wave 0, +$40 a wave. */
-export const incomeCap = (wave: number) => 200 + 40 * wave;
+ * end of the wave (income, interest) plus the extra cash from bounties during it. A backstop against stacking, not the
+ * main limit (that is what income upgrades cost): $500, +$100 a wave. */
+export const incomeCap = (wave: number) => 500 + 100 * wave;
 /** Team share (maze maps): the part of a kill's soldier XP that each of your other kinds of soldier on the map also gets. */
 export const TEAM_XP = 0.25;
 /** The rooftop: 100 slots (5 across, 20 down). In co-op it's split into equal sections in slot order: 2 players 50
