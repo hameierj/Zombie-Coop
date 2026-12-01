@@ -123,6 +123,8 @@ function picks(n: number, hpMult: number): Pick[] {
   for (const z of ZTYPES) if (z.id !== 'green' && n >= z.from) out.push({ type: z.id, hits: rbe(z.id, 1, hpMult), from: z.from });
   return out;
 }
+/** How much of the late-game health climb ordinary big zombies get (as a power of it): bosses get all of it. */
+export const MOB_CLIMB = env('MC', 0.6);
 /** Wave n: groups of zombies (newer kinds weighted up, kinds far too weak for the wave dropped), set by n alone. */
 export function waveDef(n: number, diff: DiffDef, mutations = false): WaveDef {
   const r = rng(n * 7919 + 13);
@@ -131,10 +133,15 @@ export function waveDef(n: number, diff: DiffDef, mutations = false): WaveDef {
   const boss = n % 10 === 0;
   // which zombies come, and in what order, depends on the wave number alone (owner 2026-12-01): the same line-up on
   // every map and every difficulty. A difficulty only changes how tough the big ones and the bosses are (`climb`).
+  // The budget buys zombies at their plain toughness, so late waves are crowds of big zombies (owner 2026-12-01), not
+  // one or two enormous ones; the late-game health climb then makes each of them tougher (`MOB_CLIMB` of the climb
+  // the bosses get).
   let budget = waveBudget(n) * (boss ? 0.6 : 1);
-  const all = picks(n, hpClimb(n));
+  const all = picks(n, 1), mob = climb ** MOB_CLIMB;
   const pool = all.filter((p, i) => p.hits >= waveBudget(n) / 260 || i >= all.length - 3);
-  const weight = (p: Pick) => 1 + (pool.indexOf(p) + 1) ** 1.3 * (p.from >= n - 6 ? 1.6 : 1);
+  // a kind so big that only a handful fit in the wave is rare: the wave is a crowd of the kinds below it, with the
+  // odd giant among them
+  const weight = (p: Pick) => (1 + (pool.indexOf(p) + 1) ** 1.3 * (p.from >= n - 6 ? 1.6 : 1)) * (p.hits > waveBudget(n) / 5 ? 0.12 : 1);
   const tw = pool.reduce((a, p) => a + weight(p), 0);
   const pick = () => { let x = r() * tw; for (const p of pool) if ((x -= weight(p)) < 0) return p; return pool[pool.length - 1]; };
   const camoFrom = mutations ? 6 : CAMO.from, regrowFrom = mutations ? 8 : REGROW.from, m = mutations ? 3 : 1;
@@ -142,7 +149,9 @@ export function waveDef(n: number, diff: DiffDef, mutations = false): WaveDef {
   while (budget > 0) {
     // a group of the same kind, close together
     const p = pick(), big = ztype(p.type).big;
-    const size = big ? 1 : Math.max(1, Math.min(14, Math.round((3 + r() * 8) * Math.min(1, budget / (p.hits * 6)))));
+    // big zombies come in packs too: up to 6 Brutes or 4 Juggernauts together (an Abomination walks alone)
+    const size = big ? Math.max(1, Math.min(p.hits > 8000 ? 1 : p.hits > 1500 ? 4 : 6, Math.round((1 + r() * 5) * Math.min(1, budget / (p.hits * 3)))))
+      : Math.max(1, Math.min(14, Math.round((3 + r() * 8) * Math.min(1, budget / (p.hits * 6)))));
     // a kind of zombie is never stealthy or regrowing in its first 6 waves: players meet it plain first
     const fresh = !mutations && n < p.from + 6;
     const camo = !big && !fresh && n >= camoFrom && (mutations || !ztype(p.type).armour || n >= 35) && r() < Math.min(0.3, (CAMO.chance + (n - camoFrom) * 0.003) * m);
@@ -153,7 +162,7 @@ export function waveDef(n: number, diff: DiffDef, mutations = false): WaveDef {
   // groups in order, spread over the wave's spawn time
   const dur = SPAWN_SECONDS(n);
   list.forEach((sp, i) => { sp.at = (i / list.length) * dur; });
-  return { n, spawns: list, boss: boss ? { hp: bossHp(n) * climb, kind: n / 10, pack: bossPack(n) } : undefined, duration: dur, hpMult: climb };
+  return { n, spawns: list, boss: boss ? { hp: bossHp(n) * climb, kind: n / 10, pack: bossPack(n) } : undefined, duration: dur, hpMult: mob };
 }
 /** A spawn's hits (its own shell: a green's level, a Bloater's 10, a big zombie's pool) and everything inside it. */
 export function spawnStats(s: Spawn, mult: number) {
