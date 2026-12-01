@@ -21,7 +21,7 @@ import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze } from './mazeart.ts';
 import { gearBody, gearGun, gearVehicle } from './gear.ts';
-import { waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
+import { BOSS_CASH, cashRate, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
 /** Every zombie gets an id, so co-op guests can match the host's snapshots to the zombies they draw. */
 let zidSeq = 0;
@@ -1135,7 +1135,7 @@ export class BattleScene extends Phaser.Scene {
         // the Iron Juggernaut's armour is part of its toughness, not extra on top: less health, and plating worth a
         // quarter of it that takes half damage, so the whole fight is about as long as any other boss of that wave
         const jug = h.boss === 'juggernaut', hp = def.boss!.hp * slot.share;
-        this.tdStats(boss, hp * (jug ? TD_JUG_HP : 1), Math.round(hp / 4), Math.ceil(run.diff.lives * 0.8 * slot.share));
+        this.tdStats(boss, hp * (jug ? TD_JUG_HP : 1), Math.round(hp * BOSS_CASH * cashRate(def.n)), Math.ceil(run.diff.lives * 0.8 * slot.share));
         boss.bossKind = h.boss; boss.look = bd.look; boss.scale = bd.scale * (i ? 0.78 : 1); boss.tint = bd.tint; boss.speed *= bd.speed; boss.share = slot.share;
         boss.p = -0.02 - i * 0.07;
         this.tdBossPace(boss, bd.speed);
@@ -1178,7 +1178,7 @@ export class BattleScene extends Phaser.Scene {
     if (z.alive && z.kind === 'green') this.tdGreenLook(z);
   }
   /** Cash for levels knocked off (Hostile Takeover doubles it). */
-  private tdPay(n: number) { run.gain(n * (this.takeover > (run.s?.clock ?? 0) ? 2 : 1)); }
+  private tdPay(n: number) { run.gain(n * cashRate(run.s?.wave ?? 1) * (this.takeover > (run.s?.clock ?? 0) ? 2 : 1)); }
   /** A hit that does nothing (armour, blast-proof): a small grey "clank" now and then. */
   private clank(z: Zombie, label: boolean) {
     if (!label || this.textCd > 0 || fxLevel >= 3) return;
@@ -1586,7 +1586,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.phase === 'wave' && run.s) {
       const def = this.tdDef(w.n || run.s.wave);
       this.tdw = { ...w, n: w.n || run.s.wave, def };
-      for (const q of this.zombies) if (q.alive && q.wave && q.boss) q.cash = Math.round((def.boss?.hp ?? 1000) / 40);
+      for (const q of this.zombies) if (q.alive && q.wave && q.boss) q.cash = Math.round((def.boss?.hp ?? 1000) * BOSS_CASH * cashRate(def.n) * (q.share ?? 1));
     }
     log('event', `co-op: took over as host (wave ${run.s?.wave}, ${this.zombies.filter((q) => q.alive).length} zombies)`);
   }

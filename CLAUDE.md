@@ -253,6 +253,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Tier 5 prices** were doubled (owner 2026-12-01), except the income tiers already matched to a farm economy.
 - **Hero power** (`HERO_POWER` = 4 in `heroes.ts`): a hero's damage and fire are multiplied by up to 4 by level 20
   (((lv-1)/19)^1.5 of the way there), on top of its levels and major upgrades.
+- **Late-game cash** (owner 2026-12-01: income was far above a well-known tower defense's): every hit pays
+  `cashRate(wave)` of $1 (100% to wave 50, 50% to 60, 20% to 85, 10% to 100, 5% after), bounty extras included, and a
+  boss pays `BOSS_CASH` (1/8) of its health times the same rate (was 1/4, no falloff). Totals earned (Hardest, no income
+  units): about $30k by wave 40, $91k by 60, $144k by 80, $256k by 100, $409k by 120 (1.5-1.8× that game's).
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
