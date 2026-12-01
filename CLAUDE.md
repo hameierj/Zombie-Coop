@@ -225,6 +225,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   Savings pays 120 / 160 / 320 / 1,500 / 6,000 a wave for $500 / 600 / 3,000 / 19,000 / 100,000; Interest is the bank
   ($230 a wave plus 15% of your cash up to $1,050, then $1,500, then $6,000); Loan Shark is the market (320 / 1,120 /
   4,000 a wave for $2,700 / 15,000 / 60,000, plus smaller bounties than before).
+- **Other income** (owner 2026-12-01, the same game's other income towers): Farmer Homestead pays 50 / 200 / 500 / 800
+  a wave (a trading ship: $2,300, $5,500, $23,000 for tiers 3 to 5); Helicopter Support drops a crate worth 1,550 then
+  4,500 a wave ($9,500, $30,000); Plane Cargo a supply drop worth 1,100 then 3,000; Chemist Alchemy has no wage, but
+  zombies it hits pay double from tier 4 ($2,750).
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;

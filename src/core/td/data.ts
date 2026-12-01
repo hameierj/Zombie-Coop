@@ -541,10 +541,10 @@ export const SOLDIERS: SoldierDef[] = [
       ] },
       { name: 'Homestead', tiers: [
         t('Scarecrow', 200, 'Zombies it hits lose their nerve: slowed by 20%.', { slow: 0.2 }),
-        t('Farm Stand', 500, 'Sells produce: $25 at the end of every wave.', { income: 25 }),
-        t('Guard Dogs', 1500, 'Sees stealth zombies, stuns 20%, +4% reach.', { detect: true, stun: 0.2, range: 0.04 }),
-        t('Market Garden', 4000, '$160 more a wave; slows by 40%.', { income: 160, slow: 0.4 }),
-        t('Agri-Empire', 15000, '$700 more a wave; soldiers in its range do +1 damage.', { income: 700, aura: { dmg: 1 } }),
+        t('Farm Stand', 500, 'Sells produce: $50 at the end of every wave.', { income: 50 }),
+        t('Guard Dogs', 2300, '$150 more a wave ($200). Sees stealth zombies, stuns 20%, +4% reach.', { income: 150, detect: true, stun: 0.2, range: 0.04 }),
+        t('Market Garden', 5500, '$300 more a wave ($500); slows by 40%.', { income: 300, slow: 0.4 }),
+        t('Agri-Empire', 23000, '$300 more a wave ($800); soldiers in its range do +1 damage.', { income: 300, aura: { dmg: 1 } }),
       ] },
     ] },
   // Chemist: splashing flasks, all utility. Corrosion = zombies take more damage; Gel = slows and freezes; Alchemy = more cash.
@@ -567,9 +567,9 @@ export const SOLDIERS: SoldierDef[] = [
       { name: 'Alchemy', tiers: [
         t('Gold Dust', 300, 'Splashed zombies pay 10% more cash for every hit they take.', { bounty: 0.1 }),
         t('Longer Arm', 400, '+8% range, throws 20% faster.', { range: 0.08, rate: 1.2 }),
-        t('Transmutation', 2000, 'Splashed zombies pay 30% more.', { bounty: 0.3 }),
-        t('Midas Flask', 6000, 'They pay 60% more; +2 damage.', { bounty: 0.6, dmg: 2 }),
-        t("Philosopher's Stone", 24000, 'They pay double, and it makes $600 at the end of every wave.', { bounty: 1, income: 600 }),
+        t('Transmutation', 1000, 'Splashed zombies pay 30% more.', { bounty: 0.3 }),
+        t('Midas Flask', 2750, 'They pay double; +2 damage.', { bounty: 1, dmg: 2 }),
+        t("Philosopher's Stone", 24000, 'They pay double; +8 damage, a bigger splash and 30% faster throws.', { bounty: 1, dmg: 8, splash: 0.03, rate: 1.3 }),
       ] },
     ] },
   // Banker: income, and it never fights. Savings = cash every wave; Interest = a share of what you hold; Loan Shark = zombies in its range pay more.
@@ -689,8 +689,8 @@ export const SOLDIERS: SoldierDef[] = [
         t('Searchlight', 400, 'Sees stealth zombies.', { detect: true }),
         t('Supply Drop', 900, 'Drops a crate worth $40 at the end of every wave.', { income: 40 }),
         t('Command Chopper', 3000, 'A big twin-rotor: soldiers in range of its pad fire 20% faster with +8% range.', { aura: { rate: 1.2, range: 0.08, detect: true }, evo: 1 }),
-        t('Air Lift', 8000, '$300 more a wave; soldiers in range of its pad do +1 damage.', { income: 300, aura: { dmg: 1 }, evo: 1 }),
-        t('Sky Fortress', 28000, '$900 more a wave; they fire 40% faster and do +2 damage.', { income: 900, aura: { rate: 1.4, dmg: 2 }, evo: 1 }),
+        t('Air Lift', 9500, 'A supply crate every wave: $1,510 more ($1,550); soldiers in range of its pad do +1 damage.', { income: 1510, aura: { dmg: 1 }, evo: 1 }),
+        t('Sky Fortress', 30000, 'A bigger crate: $2,950 more a wave ($4,500); they fire 40% faster and do +2 damage.', { income: 2950, aura: { rate: 1.4, dmg: 2 }, evo: 1 }),
       ] },
       { name: 'Pursuit', tiers: [
         t('Bigger Fuel Tank', 350, '+6% range.', { range: 0.06 }),
@@ -721,8 +721,8 @@ export const SOLDIERS: SoldierDef[] = [
         t('Wider Circuit', 350, 'Fires 10% faster.', { rate: 1.1 }),
         t('Air Drop', 900, 'Drops a crate worth $50 at the end of every wave.', { income: 50 }),
         t('Cargo Gunship', 3200, 'A fat cargo plane with guns out of the side: +2 damage, +4 pierce.', { dmg: 2, targets: 4 }),
-        t('Supply Line', 8000, '$320 more a wave; ×1.5 fire rate.', { income: 320, rate: 1.5 }),
-        t('Sky Battleship', 30000, '+10 damage, ×2 fire rate, +6 pierce.', { dmg: 10, rate: 2, targets: 6 }),
+        t('Supply Line', 7600, 'A supply drop every wave: $1,050 more ($1,100); ×1.5 fire rate.', { income: 1050, rate: 1.5 }),
+        t('Sky Battleship', 30000, '+10 damage, ×2 fire rate, +6 pierce; $1,900 more a wave ($3,000).', { dmg: 10, rate: 2, targets: 6, income: 1900 }),
       ] },
     ] },
 ];
