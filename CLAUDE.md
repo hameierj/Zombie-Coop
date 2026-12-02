@@ -273,6 +273,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   perk is halved toward nothing (`PERK_POWER` 0.5, `soften` in `knowledge.ts`), and stealth sight and armour breaking
   come from perks only for the Rifleman (Night Vision Goggles, AP Rounds) and the Sniper (Thermal Scope); the other
   units' perks of that kind were replaced. Insane is always 1 life: no starting-lives perks, no Last Breath.
+- **Move your save** (owner 2026-12-02; `src/ui/transfer.ts`, Settings → Get / Load save code): every `zombie-coop-` key
+  except device-only ones (`SKIP`: log, alive, fps-stable, room, online, the idle save) packed as JSON, gzipped, base64
+  (`ZC1z:`…). Loading replaces this device's `zombie-coop-` keys and reloads. It carries the player id and secret, so
+  friends follow; never touches `zombie-idle-*`.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;

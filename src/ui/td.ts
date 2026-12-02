@@ -25,6 +25,7 @@ import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
 import { graphics, setGraphics, showFps, setShowFps, type Graphics } from '../core/prefs.ts';
 import { fpsMeter } from './ui.ts';
+import * as transfer from './transfer.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -389,6 +390,13 @@ function onClick(e: Event) {
     case 'vote': { const [kind, target] = arg.split(':'); coop.vote(kind as 'kick' | 'split', target); sfx.click(); break; }
     case 'song': sfx.setSoundtrack(arg as sfx.SoundtrackId); if (!sfx.soundPrefs().music) sfx.setMusic(true); sfx.click(); if (menuReopen) menuReopen(); break;
     case 'settings': showSettings(); break;
+    case 'xfer-out': void showXferOut(); break;
+    case 'xfer-in': showXferIn(); break;
+    case 'xfer-load': void xferLoad(); break;
+    case 'xfer-copy': { const t = $('#td-xfer') as HTMLTextAreaElement | null; if (!t) break;
+      const done = () => { sfx.buy(); const b = $('[data-td="xfer-copy"]'); if (b) b.textContent = '✓ Copied'; };
+      navigator.clipboard?.writeText(t.value).then(done, () => { t.focus(); t.select(); t.setSelectionRange(0, t.value.length); document.execCommand('copy') && done(); }) ?? (t.select(), document.execCommand('copy') && done()); break; }
+    case 'xfer-share': { const t = $('#td-xfer') as HTMLTextAreaElement | null; if (t) navigator.share({ title: 'Zombie Co-op save', text: t.value }).catch(() => { /* cancelled */ }); break; }
     case 'hcard': { const h = arg as HeroId; if (!run.heroOk(h)) { sfx.denied(); break; } hPending = null; pending = null; gPending = null; sel = -1; if (doubleTap(`h:${h}`)) { showHeroes(h); break; } flashNote(`Drag ${heroDef(h).name} onto the map to place them`); sfx.click(); break; }
     case 'hpath': { const [id, path] = arg.split(':'); run.heroPath(Number(id), path as 'heaven' | 'hell'); sfx.allocate(); break; }
     case 'ability': { const [id, k] = arg.split(':'); if (run.useAbility(Number(id), Number(k) as 0 | 1)) sfx.allocate(); else sfx.denied(); break; }
@@ -1016,7 +1024,43 @@ function showSettings() {
     <section class="st-sec"><h4>Help</h4>
       <button class="st-row" data-td="help"><span>❓</span><div><b>How to play</b></div><i>›</i></button>
       <button class="st-row" data-action="report"><span>🐞</span><div><b>Report a problem</b><small>Sends a log of what the game was doing</small></div><i>›</i></button></section>
+    <section class="st-sec"><h4>Move your save</h4>
+      <button class="st-row" data-td="xfer-out"><span>📤</span><div><b>Get save code</b><small>Copy your progress to move it to another device</small></div><i>›</i></button>
+      <button class="st-row" data-td="xfer-in"><span>📥</span><div><b>Load save code</b><small>Replace this device's progress with a code from another</small></div><i>›</i></button></section>
     <section class="st-sec danger"><h4>Danger zone</h4><button class="st-row" data-td="erase"><span>🗑️</span><div><b>Erase progress</b><small>Level, XP, unlocks, knowledge and records. Can't be undone.</small></div><i>›</i></button></section>`);
+}
+/** Move a save between devices (owner 2026-12-02): show this device's code, or take one in. */
+async function showXferOut() {
+  menuKind = 'xfer'; openMenu('<h2>Save code</h2><p class="sub">Packing your save…</p>');
+  let code = '';
+  try { code = await transfer.exportCode(); } catch (e) { log('error', 'save export: ' + (e as Error).message); }
+  if (menuKind !== 'xfer') return;
+  const share = typeof navigator.share === 'function';
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="settings" aria-label="Back">↩</button><h2>Save code</h2></div>
+    ${code ? `<p class="sub">Send this code to your other device (Messages, Notes, email…), then open <b>Settings → Load save code</b> there and paste it.
+      It holds your whole profile, so keep it to yourself.</p>
+    <textarea id="td-xfer" class="td-xfer" readonly rows="6">${esc(code)}</textarea>
+    <div class="td-mbtns"><button class="btn" data-td="xfer-copy">📋 Copy</button>${share ? '<button class="btn" data-td="xfer-share">📤 Share</button>' : ''}</div>
+    <p class="sub small">The code is a snapshot: progress made after you copy it isn't in it. A game in progress comes along too.</p>`
+    : '<p class="sub">Couldn\'t make a save code on this browser.</p>'}`);
+}
+function showXferIn(msg = '') {
+  menuKind = 'xfer';
+  openMenu(`<div class="td-pickhead"><button class="td-back" data-td="settings" aria-label="Back">↩</button><h2>Load save code</h2></div>
+    <p class="sub">Paste the code from your other device. <b>This replaces all progress on this device</b> (level, XP, unlocks, knowledge, medals, a game in progress).</p>
+    <textarea id="td-xfer" class="td-xfer" rows="6" placeholder="Paste your save code here" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    ${msg ? `<p class="sub td-xerr">${esc(msg)}</p>` : ''}
+    <div class="td-mbtns"><button class="btn" data-td="xfer-load">Load save</button></div>`);
+}
+async function xferLoad() {
+  const code = ($('#td-xfer') as HTMLTextAreaElement | null)?.value ?? '';
+  if (!code.trim()) { showXferIn('Paste a code first.'); return; }
+  let got: Awaited<ReturnType<typeof transfer.readCode>>;
+  try { got = await transfer.readCode(code); } catch (e) { sfx.denied(); showXferIn((e as Error).message); return; }
+  const when = got.at ? new Date(got.at).toLocaleString() : 'an unknown time', what = transfer.describe(got.keys);
+  if (!confirm(`Load the save from ${when}${what ? ` (${what})` : ''}?\n\nEverything on this device is replaced. This can't be undone.`)) return;
+  try { if (coop.inRoom) coop.leave(); transfer.applyKeys(got.keys); } catch (e) { showXferIn('Couldn\'t save on this device: ' + (e as Error).message); return; }
+  log('info', 'save loaded from a code'); location.reload();
 }
 function showName() { menuKind = 'name'; openMenu(`<h2>Commander</h2><p class="sub">Level ${run.level} · ${run.xp.toLocaleString('en-US')} XP. Your name is what your squadmates see in co-op.</p>${nameBox()}<div class="td-mbtns"><button class="btn" data-td="main">Done</button></div>`); }
 function showMaps() {
