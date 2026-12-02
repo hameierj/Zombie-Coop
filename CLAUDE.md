@@ -342,6 +342,15 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Test handles:** `ztd` (the run: `ztd.s`, `place(cls, slot)`, `upgrade(id, path)`, `sell(id)`),
   `zscene.tdStartWave()`, `zscene.tdInfo()`, `zscene.slotFeet(slot)`, `zgame.emit('td-slot', slot)`.
 
+## Art with Gemini (owner 2026-12-02, in progress)
+- Plan: replace the code-drawn pictures with Gemini-generated art, starting with the Rifleman (`rifle`). First a style
+  test of the base unit (a few looks for the owner to pick), then each path's 5 tiers made as edits of the tier before
+  (so the outfit builds up like `OUTFITS`), then each tier's gun as its own piece. Backgrounds removed with PIL; the
+  pictures go on the dock card, upgrade panel and upgrade tree first; the battlefield keeps code-drawn sprites for now.
+- `python3 tools/gemini-art.py OUT.png "prompt" [ref.png ...]` (model `GMODEL`, default `gemini-2.5-flash-image`).
+  The key is the owner's, in the Default environment's variables (`GEMINI_API_KEY`, or `Value`); a session only sees it
+  if it started after the key was saved. Never print, log or commit it. About 4 cents an image.
+
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
 and prestige code is still there but unreachable. Model and balance numbers: `src/core/waves.ts`.
