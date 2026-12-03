@@ -2664,3 +2664,10 @@ body.td:not(:has(#app.wide)) .up-btn > img.tp-gun[src*="art/"] { max-width: 56px
   .tt-pdesc { font-size: 11.5px; }
 }
 #tdmodal .td-mcard.wide.tt { width: 100%; max-width: none; height: 100%; }
+/* Upgrade panel pictures as big as the dock cards' (owner 2026-12-03: "match the right side sizing"). */
+body.td #app.wide ~ * .up-pic, body.td:has(#app.wide) .up-pic { width: 104px; height: 104px; }
+body.td:has(#app.wide) .up-pic img[src*="art/"] { max-width: 100px; height: 100px; max-height: 100px; }
+body.td:has(#app.wide) .up-btn { min-height: 104px; }
+body.td:has(#app.wide) .up-btn > img.tp-gun[src*="art/"] { max-width: 96px; height: 96px; }
+body.td:has(#app.wide) .up-btn > b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.up-id { overflow: visible; } .up-stat { min-width: 0; }
