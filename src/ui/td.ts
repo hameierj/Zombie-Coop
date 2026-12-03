@@ -1208,16 +1208,20 @@ function showInfo(cls: ClassId) {
       <span class="tt-ic">${fitPic(cls, [0, 0, 0], p, k + 1)}${unlocked ? '' : `<i class="tt-lock">${canBuy ? '⭐' : '🔒'}</i>`}</span><b>${esc(t.name)}</b>${unlocked ? '' : `<em>${short(unlockXp(cls, k))} XP</em>`}</button>`;
   };
   // the bubble under the row of the tapped tier, pointing at its column
+  const actOf = (p: number, k: number) => {
+    const unlocked = run.tierOpen(cls, p, k), prevOpen = run.tierOpen(cls, p, k - 1), c = unlockXp(cls, k);
+    return unlocked ? '<span class="good">✅ Unlocked</span>'
+      : `<button class="btn sm ${xp >= c && prevOpen ? '' : 'ghost'}" data-td="unlock" data-arg="${cls}:${p}:${k}" ${xp >= c && prevOpen ? '' : 'disabled'}>${prevOpen ? `⭐ Unlock · ${c.toLocaleString('en-US')} XP` : `Unlock ${esc(d.paths![p].tiers[k - 1].name)} first`}</button>`;
+  };
+  // narrow screens: a bubble under the tapped tier's row; wide ones show the same in the big portrait on the left
   const bubble = (p: number) => {
     if (!sel || sel[0] !== p || !selT) return '';
-    const [, k] = sel, unlocked = run.tierOpen(cls, p, k), prevOpen = run.tierOpen(cls, p, k - 1), c = unlockXp(cls, k);
-    const act = unlocked ? '<span class="good">✅ Unlocked</span>'
-      : `<button class="btn sm ${xp >= c && prevOpen ? '' : 'ghost'}" data-td="unlock" data-arg="${cls}:${p}:${k}" ${xp >= c && prevOpen ? '' : 'disabled'}>${prevOpen ? `⭐ Unlock · ${c.toLocaleString('en-US')} XP` : `Unlock ${esc(d.paths![p].tiers[k - 1].name)} first`}</button>`;
-    return `<div class="tt-bubble" style="--col:${k}"><p><b>${esc(selT.name)}${k === 4 ? ' · Ultimate' : ''}</b> ${esc(selT.desc)}</p>${fxChips(selT.mods, 6)}<div class="tt-bact"><small>${money(price(selT.cost, diff))} in a game</small>${act}</div></div>`;
+    const [, k] = sel;
+    return `<div class="tt-bubble" style="--col:${k}"><p><b>${esc(selT.name)}${k === 4 ? ' · Ultimate' : ''}</b> ${esc(selT.desc)}</p>${fxChips(selT.mods, 6)}<div class="tt-bact"><small>${money(price(selT.cost, diff))} in a game</small>${actOf(p, k)}</div></div>`;
   };
   const grid = d.paths ? d.paths.map((p, i) => `<div class="tt-row" data-help="${esc(p.name)}">${[0, 1, 2, 3, 4].map((k) => tile(i, k)).join('')}</div>${bubble(i)}`).join('') : '';
   const portrait = selT
-    ? `<span class="tp-big">${fitPic(cls, [0, 0, 0], sel![0], sel![1] + 1)}</span><b>${esc(selT.name)}</b><span class="${run.tierOpen(cls, sel![0], sel![1]) ? 'good' : 'muted'}">${run.tierOpen(cls, sel![0], sel![1]) ? 'Unlocked' : 'Locked'}</span><small>In-game cost ${money(price(selT.cost, diff))}</small>`
+    ? `<span class="tp-big">${fitPic(cls, [0, 0, 0], sel![0], sel![1] + 1)}</span><b>${esc(selT.name)}</b><span class="${run.tierOpen(cls, sel![0], sel![1]) ? 'good' : 'muted'}">${run.tierOpen(cls, sel![0], sel![1]) ? 'Unlocked' : 'Locked'}</span><small>In-game cost ${money(price(selT.cost, diff))}</small><div class="tt-pdesc"><p>${esc(selT.desc)}</p>${fxChips(selT.mods, 6)}${run.tierOpen(cls, sel![0], sel![1]) ? '' : `<div class="tt-bact">${actOf(sel![0], sel![1])}</div>`}</div>`
     : `<img class="px tp-unit" src="${unitPic(cls)}" alt=""><b>${esc(name(cls))}</b><span class="${open ? 'good' : 'muted'}">${open ? 'Unlocked' : `🔒 Account level ${d.level}`}</span><small>In-game cost ${money(price(d.cost, diff))}</small>`;
   openMenu(`<div class="tt-head"><button class="td-back" data-td="info-close" aria-label="Back">↩</button>
       <button class="tt-arrow" data-td="info" data-arg="${prev}" aria-label="Previous soldier">◀</button>
