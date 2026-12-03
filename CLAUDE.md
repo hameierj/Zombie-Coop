@@ -277,6 +277,9 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   except device-only ones (`SKIP`: log, alive, fps-stable, room, online, the idle save) packed as JSON, gzipped, base64
   (`ZC1z:`…). Loading replaces this device's `zombie-coop-` keys and reloads. It carries the player id and secret, so
   friends follow; never touches `zombie-idle-*`.
+  Reading is forgiving (`cleanCode`, owner 2026-12-03: a full paste was refused): the code is found by its `ZC1z:` tag
+  anywhere in the paste, line breaks, invisible characters, quotes and words added after it are dropped, and the share
+  sheet sends the code alone (a title used to land on a line before it). A refused paste is logged with its length.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
