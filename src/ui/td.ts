@@ -8,6 +8,7 @@ import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT
 import { ULTIMATES, ultXp, FLYERS, ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl, zombieIcon, tdZombieIcon } from '../game/art.ts';
+import { artSrc, unitArt, heroArt, zombieArt } from '../game/artlib.ts';
 import { gearIcon } from '../game/gear.ts';
 import { mapPreview, zonePreview } from '../game/mapart.ts';
 import { mazeDef, isSpot, TIERS } from '../core/td/maze.ts';
@@ -582,8 +583,8 @@ function gadgetsHtml() {
   return GADGET_DEFS.filter((d) => !(d.id === 'tower' && run.maze)).map((d) => {
     const ok = run.gadgetOk(d.id), c = run.gadgetCost(d.id), have = run.gadgetCount(d.id), full = have >= d.max, can = ok && !full && run.canAfford(c);
     const help = `${d.name}: ${d.desc}`;
-    if (!ok) return `<div class="td-cardw" data-help="${esc(`${help} Unlocks at level ${d.level}.`)}"><button class="td-card soon gd" disabled><span class="gd-ic">${d.icon}</span><span>🔒 Lv ${d.level}</span></button></div>`;
-    return `<div class="td-cardw" data-help="${esc(`${help} Tap it, then tap the road. ${have}/${d.max} out.`)}"><button class="td-card gd ${can ? 'can' : ''} ${gPending === d.id ? 'on' : ''}" data-td="gcard" data-arg="${d.id}" aria-label="${esc(d.name)}, ${money(c)}"><span class="gd-ic">${d.icon}</span><span>${full ? `${have}/${d.max}` : money(c)}</span>${have && !full ? `<em class="td-cxp">${have}/${d.max}</em>` : ''}</button></div>`;
+    if (!ok) return `<div class="td-cardw" data-help="${esc(`${help} Unlocks at level ${d.level}.`)}"><button class="td-card soon gd" disabled><span class="gd-ic">${gPic(d)}</span><span>🔒 Lv ${d.level}</span></button></div>`;
+    return `<div class="td-cardw" data-help="${esc(`${help} Tap it, then tap the road. ${have}/${d.max} out.`)}"><button class="td-card gd ${can ? 'can' : ''} ${gPending === d.id ? 'on' : ''}" data-td="gcard" data-arg="${d.id}" aria-label="${esc(d.name)}, ${money(c)}"><span class="gd-ic">${gPic(d)}</span><span>${full ? `${have}/${d.max}` : money(c)}</span>${have && !full ? `<em class="td-cxp">${have}/${d.max}</em>` : ''}</button></div>`;
   }).join('');
 }
 function heroesHtml() {
@@ -597,7 +598,7 @@ function heroesHtml() {
   }).join('');
 }
 /** A hero's picture at a level: it wears the costume of that level (a new step at 5, 10, 15 and 20). */
-const heroPic = (id: HeroId, lv = 1) => (id === 'chad' ? armedIcon(heroDef(id).look, undefined, true) : gearIcon(heroDef(id).look, heroTiers(id, lv), undefined) ?? armedIcon(heroDef(id).look));
+const heroPic = (id: HeroId, lv = 1) => artSrc(heroArt(id, lv)) ?? (id === 'chad' ? armedIcon(heroDef(id).look, undefined, true) : gearIcon(heroDef(id).look, heroTiers(id, lv), undefined) ?? armedIcon(heroDef(id).look));
 /** The panel's frame: name and ✕, the picture with targeting arrows and a stats line, the body, and Sell. */
 function upFrame(o: { title: string; pic: string; picAct?: string; u?: Placed; stat: string; extra?: string; body: string; sell?: string }) {
   const u = o.u, tgt = u ? `<div class="up-tgt"><button data-td="tgt-prev" aria-label="Previous target">◀</button><button class="up-tname" data-td="target" data-help="${esc(TARGET_DESC[u.target])}">🎯 ${TARGET_NAME[u.target]}</button><button data-td="tgt-next" aria-label="Next target">▶</button></div>` : '';
@@ -633,7 +634,7 @@ function gadgetPanel(g: NonNullable<typeof run.gadgets>[number]) {
   const d = gadgetDef(g.kind), mine = g.owner === run.me, who = run.coop && !mine ? run.player(g.owner)?.name : '';
   const state = g.kind === 'tower' ? `${towerSlots(g.id).filter((x) => run.soldierAt(x)).length}/2 soldiers` : g.kind === 'junk' ? `${Math.ceil(g.uses ?? 0)} hits left` : g.kind === 'wire' ? `${g.uses} zombies left` : g.kind === 'sandbag' ? `${g.uses}/5 leaks left this wave` : g.kind === 'oil' ? ((g.fire ?? 0) > 0 ? '🔥 Burning' : (g.fire ?? 0) < 0 ? 'Cooling down' : 'Ready to burn') : '';
   const value = run.gadgetSellValue(g) + (g.kind === 'tower' ? towerSlots(g.id).reduce((a, x) => { const u = run.soldierAt(x); return a + (u ? run.sellValue(u) : 0); }, 0) : 0);
-  return upFrame({ title: esc(d.name), pic: `<span class="gd-big">${d.icon}</span>`, stat: esc(state || (who ? `${who}'s` : 'On the road')),
+  return upFrame({ title: esc(d.name), pic: `<span class="gd-big">${gPic(d)}</span>`, stat: esc(state || (who ? `${who}'s` : 'On the road')),
     body: `<p class="up-desc">${esc(d.desc)}${g.kind === 'tower' ? ' Drag soldiers onto the tower.' : ''}</p>`, sell: mine && !run.mode.noSell ? sellFoot(value, 'gsell') : '' });
 }
 /** Which panel is open (a soldier, a hero or a gadget), its HTML, and where on the battlefield it is (0 left … 1 right). */
@@ -738,8 +739,10 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
   if (st.spin) out.push(`<i class="bz-sig" data-help="Spin-up: fires up to ${Math.round(st.spin * 100)}% faster the longer it keeps shooting.">🌀 Spin-up +${Math.round(st.spin * 100)}%</i>`);
   return out.length ? `<div class="bz">${out.join('')}</div>` : '';
 }
+/** A gadget's painted picture (its emoji until the art exists). */
+const gPic = (d: { id: string; icon: string }) => { const src = artSrc(`g/${d.id}`); return src ? `<img class="art" src="${src}" alt="">` : d.icon; };
 /** A soldier's picture with the gun of its furthest path. */
-const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined);
+const unitPic = (cls: ClassId, tiers?: [number, number, number]) => artSrc(unitArt(cls, tiers ?? [0, 0, 0])) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
 function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane', cryo: 'Cryo Trooper' } as Record<ClassId, string>)[cls]; }
 /** Damage per second against one zombie: shots (crits averaged in) plus burn. */
 const dpsOf = (st: Stats) => dps(st) + st.burn;
@@ -929,7 +932,7 @@ function showRoster() {
 function showZombies() {
   menuKind = 'soon';
   const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-  const pic = (look: string, tint: number, kind = 'old') => `<i class="zg-pic" style="--zc:${hex(tint)}55"><img src="${kind === 'old' ? zombieIcon(look as Parameters<typeof zombieIcon>[0]) : tdZombieIcon(kind, look, 3)}" alt=""></i>`;
+  const pic = (look: string, tint: number, kind = 'old') => `<i class="zg-pic" style="--zc:${hex(tint)}55"><img src="${artSrc(zombieArt(kind, 3)) ?? (kind === 'old' ? zombieIcon(look as Parameters<typeof zombieIcon>[0]) : tdZombieIcon(kind, look, 3))}" alt=""></i>`;
   const items: [string, string, string][] = ZTYPES.map((z) => [pic(z.look, z.tint, z.id), `${z.name} · wave ${z.from}+ · ${z.id === 'green' ? '1–5' : rbe(z.id)} hits`, z.desc]);
   items.push(['👻', `Stealth · wave ${CAMO.from}+`, "Any zombie can be a stealth one (see-through). Only soldiers that can see stealth will aim at it, but explosions still hit it. A Floodlight shows it to everyone."]);
   items.push(['🌸', `Regrowing · wave ${REGROW.from}+`, 'Pulses pink. A green that goes 2.5 seconds without being hit grows back a level, up to level 5. Finish them off quickly.']);
