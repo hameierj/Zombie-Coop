@@ -2671,3 +2671,7 @@ body.td:has(#app.wide) .up-btn { min-height: 104px; }
 body.td:has(#app.wide) .up-btn > img.tp-gun[src*="art/"] { max-width: 96px; height: 96px; }
 body.td:has(#app.wide) .up-btn > b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .up-id { overflow: visible; } .up-stat { min-width: 0; }
+/* Main-menu soldier and hero roster: big pictures (owner 2026-12-03). */
+.td-rgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.td-rcard img[src*="art/"] { height: clamp(120px, 24vh, 190px); max-width: 100%; }
+.td-cats img[src*="art/"] { width: 76px; height: 76px; }
