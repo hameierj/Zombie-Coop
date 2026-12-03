@@ -378,6 +378,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - UI (`td.ts`): dock cards, upgrade panel and tree, hero pages, zombie guide and gadget cards use `artSrc`.
   - Sizes (owner 2026-12-03: bigger everywhere): `ART_SOLDIER` 1.45, aircraft 1.5× `VEH_W`; the CSS block at the end of
     `styles.css` sizes painted `img[src*="art/"]` by height (they are upright figures, the old icons were wide guns).
+    Dock cards (owner 2026-12-03, ~50% bigger): the picture fills the card and the price is laid over its foot on a
+    dark fade; landscape card rows are 108px.
 
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
