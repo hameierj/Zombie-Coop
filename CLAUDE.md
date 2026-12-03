@@ -315,7 +315,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **No screen shake** in tower defense (`shake` is a no-op there; only the Titan's footfalls force it).
 - **Single file:** on maze maps zombies walk down the middle of the road (`tdSpawn` sets `l` ≈ 0), so road gadgets
   are placed at `l` 0 and their lane is ignored when checking who's on them.
-- **Burrower** (`ZTYPES`, wave 13+): digs under for 1.5 s at a time (`z.under`: can't be hit, moves faster, drawn as
+- **Burrower** (`ZTYPES`, wave 13+): digs under for 0.4 s at a time (was 1.5 s; shortened by the owner 2026-12-03) (`z.under`: can't be hit, moves faster, drawn as
   a mound), then walks 3.4 s.
 - **Soldier XP** (1 + wave/10 a kill): on maze maps each soldier earns it for its own kills (`ownXp`), and every kill
   (anyone's, or a gadget's) also gives a quarter (`TEAM_XP`, owner 2026-12-01) to each of your other kinds on the map; on Rooftop
