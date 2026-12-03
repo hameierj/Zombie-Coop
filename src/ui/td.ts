@@ -396,7 +396,7 @@ function onClick(e: Event) {
     case 'xfer-copy': { const t = $('#td-xfer') as HTMLTextAreaElement | null; if (!t) break;
       const done = () => { sfx.buy(); const b = $('[data-td="xfer-copy"]'); if (b) b.textContent = '✓ Copied'; };
       navigator.clipboard?.writeText(t.value).then(done, () => { t.focus(); t.select(); t.setSelectionRange(0, t.value.length); document.execCommand('copy') && done(); }) ?? (t.select(), document.execCommand('copy') && done()); break; }
-    case 'xfer-share': { const t = $('#td-xfer') as HTMLTextAreaElement | null; if (t) navigator.share({ title: 'Zombie Co-op save', text: t.value }).catch(() => { /* cancelled */ }); break; }
+    case 'xfer-share': { const t = $('#td-xfer') as HTMLTextAreaElement | null; if (t) navigator.share({ text: t.value }).catch(() => { /* cancelled */ }); break; }
     case 'hcard': { const h = arg as HeroId; if (!run.heroOk(h)) { sfx.denied(); break; } hPending = null; pending = null; gPending = null; sel = -1; if (doubleTap(`h:${h}`)) { showHeroes(h); break; } flashNote(`Drag ${heroDef(h).name} onto the map to place them`); sfx.click(); break; }
     case 'hpath': { const [id, path] = arg.split(':'); run.heroPath(Number(id), path as 'heaven' | 'hell'); sfx.allocate(); break; }
     case 'ability': { const [id, k] = arg.split(':'); if (run.useAbility(Number(id), Number(k) as 0 | 1)) sfx.allocate(); else sfx.denied(); break; }
@@ -1056,7 +1056,7 @@ async function xferLoad() {
   const code = ($('#td-xfer') as HTMLTextAreaElement | null)?.value ?? '';
   if (!code.trim()) { showXferIn('Paste a code first.'); return; }
   let got: Awaited<ReturnType<typeof transfer.readCode>>;
-  try { got = await transfer.readCode(code); } catch (e) { sfx.denied(); showXferIn((e as Error).message); return; }
+  try { got = await transfer.readCode(code); } catch (e) { log('warn', `save code refused: ${code.length} chars pasted, starts ${JSON.stringify(code.trim().slice(0, 8))}: ${(e as Error).message}`); sfx.denied(); showXferIn((e as Error).message); return; }
   const when = got.at ? new Date(got.at).toLocaleString() : 'an unknown time', what = transfer.describe(got.keys);
   if (!confirm(`Load the save from ${when}${what ? ` (${what})` : ''}?\n\nEverything on this device is replaced. This can't be undone.`)) return;
   try { if (coop.inRoom) coop.leave(); transfer.applyKeys(got.keys); } catch (e) { showXferIn('Couldn\'t save on this device: ' + (e as Error).message); return; }
