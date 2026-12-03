@@ -809,6 +809,8 @@ function soldierPanel(u: Placed) {
       btn = ready ? button('unlock', `data-td="unlock-here" data-arg="${u.cls}:${i}:${tier}"`, `⭐ Unlock<small>${short(c)} XP</small>`)
         : button('locked xp', `disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%"`, `🔒<small>⭐ ${short(xp)}/${short(c)}</small>`);
     } else { const c = run.upgradeCost(u, i), can = run.canAfford(c) && mine; btn = button(`${can ? 'can' : 'poor'} ${tier === 4 ? 'ult' : ''}`, `data-td="up" data-arg="${i}" ${can ? '' : 'disabled'}`, money(c)); }
+    // maxed or closed: one short line (owner 2026-12-03: a simpler panel), with the reason on a long press
+    if (tier >= 5 || !rule.ok) return `<div class="up-path mini ${tier >= 5 ? 'max' : 'shut'}" data-help="${esc(help)}"><b>${esc(p.name)}</b><span class="up-pips">${pips}</span><em>${tier >= 5 ? '★ Maxed' : `🔒 ${tier ? esc(prev!.name) : 'Closed'}`}</em></div>`;
     return `<div class="up-path ${rule.ok || tier ? '' : 'shut'}"><div class="up-ph" data-help="${esc(prev ? `${prev.name}: ${prev.desc}` : `${p.name}: not upgraded yet.`)}"><b>${esc(p.name)}</b><span class="up-pips">${pips}</span><em>${prev ? esc(prev.name) : 'Not upgraded'}</em></div><div class="up-next" data-help="${esc(help)}">${btn}</div></div>`;
   }).join('');
   return frame(`${sigHtml(u, st, mine)}${boostsHtml(u)}${ultCard(u, mine)}<div class="up-paths">${rows}</div>`);
