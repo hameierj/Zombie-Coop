@@ -19,8 +19,9 @@ import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , sl
 import { BOSS_STUN_REST, ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, AURA_MAX, soldierDef, type ZoneDef } from '../core/td/data.ts';
 import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
-import { drawMaze } from './mazeart.ts';
+import { drawMaze, mazeArtReady } from './mazeart.ts';
 import { gearBody, gearGun, gearVehicle } from './gear.ts';
+import { artCanvas, artImg, artMeta, onArt, preloadArt, unitArt, heroArt, zombieArt, refHeight, type ArtMeta } from './artlib.ts';
 import { BOSS_CASH, cashRate, waveDef, type Stats, type WaveDef } from '../core/td/rules.ts';
 
 /** Every zombie gets an id, so co-op guests can match the host's snapshots to the zombies they draw. */
@@ -39,7 +40,7 @@ import { fmtInt, fmtLn } from '../core/format.ts';
 import * as sfx from '../audio/sfx.ts';
 import { drawCity } from './city.ts';
 import { fxTextures } from './fxtex.ts';
-import { buildArt, type GroundTheme, GUN_H, GUN_W, HERO_GRIP, HERO_H, HERO_W, RARITY_TRIM, RES, ZOMBIE_FRAMES, TD_ZOMBIE_FRAMES, tdZombie } from './art.ts';
+import { buildArt, type GroundTheme, GUN_H, GUN_W, HERO_GRIP, HERO_H, HERO_W, RARITY_TRIM, RES, VEH_W, ZOMBIE_FRAMES, ZOMBIE_H, TD_ZOMBIE_FRAMES, tdZombie } from './art.ts';
 
 const C = M.CONFIG;
 const FONT = '"Lilita One", system-ui, sans-serif';
@@ -49,6 +50,18 @@ const MAX_TEXTS = 36;
 const NUM_FONT = '"Saira Condensed", "Arial Narrow", sans-serif';
 /** A Sniper headshot on a boss (which can't be killed outright) hits for this many times the shot's damage. */
 const BOSS_HEADSHOT = 10;
+/** Painted soldiers and zombies are drawn this much taller than the code-drawn ones were (the art reads better a bit bigger). */
+const ART_SOLDIER = 1.18, ART_ZOMBIE = 1.12;
+/** Every zombie and boss picture, loaded when the battle starts so nothing pops in mid-wave. */
+const ZOMBIE_ART = [1, 2, 3, 4, 5].map((l) => `z/green${l}`).concat(['yellow', 'burrower', 'red', 'black', 'white', 'purple', 'grey', 'bloater', 'brute', 'juggernaut', 'abomination'].map((k) => `z/${k}`),
+  ['exploder', 'leaper', 'titan', 'brood', 'screamer', 'juggernaut'].map((k) => `boss/${k}`));
+/** Shared textures re-skinned with painted art: texture key → [art, how much of the canvas it fills]. */
+const SKINS: Record<string, [string, number]> = {
+  muzzle: ['fx/muzzle', 1.1], boom: ['fx/boom', 1], arrow: ['p/arrow', 1], grenade: ['p/grenade', 1], shell: ['p/shell', 1], coin: ['p/coin', 1.2],
+  'drone-bot': ['p/drone', 1.1], 'pet-bird': ['p/eagle', 1.15], 'pet-ape': ['p/ape', 1.15], 'pet-cat': ['p/tiger', 1.15], shard: ['p/shard', 1],
+  'fx-fire1': ['fx/flame', 1], 'fx-fire2': ['fx/flame', 0.9], 'fx-fire3': ['fx/flame', 0.8], 'fx-spark': ['fx/spark', 1],
+  'fx-smoke0': ['fx/smoke', 1], 'fx-smoke1': ['fx/smoke', 1], 'fx-smoke2': ['fx/smoke', 1], 'fx-gas': ['fx/gas', 1],
+};
 const MAX_PARTS = 700;
 /** Safety caps for soft lights and flame puffs (drawn at half resolution, so these are generous). */
 const MAX_GLOWS = 90;
@@ -81,6 +94,8 @@ const BOSS_PAY = 10;          // seconds of a swamped shredder before offering a
 
 type Phase = 'stream' | 'intro' | 'horde' | 'end' | 'break' | 'wave' | 'over';
 interface Zombie {
+  /** Maze maps: walking toward the right of the screen (which way it faces). */
+  goRight?: boolean;
   strain: ZombieId; variety: VarietyId; special: SpecialId | null; announced: boolean; tier: number; lnHp: number; hp: number; p: number; l: number; speed: number; horde: boolean; boss: boolean; atWall: boolean; slow: number; burn: number; vuln?: number; ult?: boolean;
   shredded?: boolean;  // killed by the shredder: no DNA (only the squad's kills pay)
   flash: number; phase: number; alive: boolean; sprite?: Phaser.GameObjects.Sprite;
@@ -117,7 +132,9 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
   /** Where its stream or beam is pointed, which of two guns fires next, and a shot counter. */
   tx?: number; ty?: number; alt?: boolean; n?: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
-  wait?: number; run?: number; hop?: number }
+  wait?: number; run?: number; hop?: number;
+  /** Painted art: where the gun's tip is on screen this frame (shots and flashes start there). */
+  tip?: [number, number] }
 /** The light a coloured fire throws. */
 const HUE_LIGHT: Record<string, number> = { '': 0xff9a40, b: 0x4a9aff, w: 0xbfe0ff, g: 0x8aff5a };
 /** How a soldier's upgrades change the look of its shots: fire colour, a cutting beam, the colour of its tracers, frost or embers where they land. */
@@ -220,9 +237,31 @@ export class BattleScene extends Phaser.Scene {
 
   constructor() { super('battle'); }
 
+  /** Painted versions of the small shared pictures (muzzle flash, explosion, arrow, coin, the Zoo Keeper's animals,
+   * smoke…): each is drawn into the existing texture's canvas, so every sprite using it changes and keeps its size. */
+  private skinned = new Set<string>();
+  private skinTextures() {
+    if (!this.textures) return;
+    for (const [key, [p, fill]] of Object.entries(SKINS)) {
+      if (this.skinned.has(key) || !this.textures.exists(key)) continue;
+      const im = artImg(p);
+      if (!im) continue;
+      this.skinned.add(key);
+      const tex = this.textures.get(key) as Phaser.Textures.CanvasTexture, src = tex.getSourceImage() as HTMLCanvasElement;
+      if (!(src instanceof HTMLCanvasElement) || !tex.refresh) continue;
+      const g = src.getContext('2d')!, k = Math.min(src.width / im.naturalWidth, src.height / im.naturalHeight) * fill;
+      g.clearRect(0, 0, src.width, src.height); g.imageSmoothingQuality = 'high';
+      g.drawImage(im, (src.width - im.naturalWidth * k) / 2, (src.height - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
+      tex.refresh();
+    }
+  }
+
   create() {
     for (const [key, canvas] of Object.entries(buildArt().canvases)) if (!this.textures.exists(key)) this.textures.addCanvas(key, canvas);
     for (const [key, canvas] of Object.entries(fxTextures())) if (!this.textures.exists(key)) this.textures.addCanvas(key, canvas);
+    this.skinTextures();
+    onArt((p) => { this.skinTextures(); if (this.ready && (p.startsWith('map/') || p.startsWith('prop/') || p.startsWith('b/'))) this.relayout(); });
+    preloadArt(ZOMBIE_ART);
     this.stamp = this.make.image({ key: 'fx-blood0', add: false });
     this.shadows = this.add.graphics().setDepth(1.5);
     this.dusk = this.add.rectangle(0, 0, 8, 8, GRADE.street).setOrigin(0, 0).setDepth(8500).setBlendMode(Phaser.BlendModes.MULTIPLY);
@@ -303,7 +342,7 @@ export class BattleScene extends Phaser.Scene {
       this.mz = { m: maze, k, rot, ox: Math.round((this.W - (rot ? MH : MW) * k) / 2), oy: Math.round((this.H - (rot ? MW : MH) * k) / 2) };
     } else this.mz = null;
     for (const o of [this.housing, this.teeth, this.capTop, this.capBot]) o.setVisible(!this.mz);
-    const key = this.mz ? `maze-${maze!.def.id}-${theme}-${this.W}x${this.H}` : `ground-${theme}-${this.AW}x${this.AH}@${px.toFixed(3)}`;
+    const key = this.mz ? `maze-${maze!.def.id}-${theme}-${this.W}x${this.H}-${mazeArtReady(maze!, run.s?.map === 'tour' ? theme : undefined) ? 'art' : 'code'}` : `ground-${theme}-${this.AW}x${this.AH}@${px.toFixed(3)}`;
     if (key !== this.groundKey) {
       if (!this.textures.exists(key)) this.textures.addCanvas(key, this.mz ? drawMaze(maze!, this.W, this.H, this.mz, run.s?.map === 'tour' ? theme : undefined) : drawCity({ w: this.AW, h: this.AH, roadTop, roadBot, bunkerRight: bunkerRight - 1 }, px, theme));
       const old = this.groundKey;
@@ -610,6 +649,14 @@ export class BattleScene extends Phaser.Scene {
     this.ghostImg.setTexture(FLYERS[pend.cls] ? `base-${pend.cls}` : `hero-${pend.cls}-0`).setPosition(fx, fy).setScale(sc).setVisible(true).setAlpha(gh.ok ? 0.9 : 0.55).setTint(gh.ok ? 0xffffff : 0xff8080);
     this.ghostGun!.setTexture(`gun-${pend.cls}`).setPosition(fx + (HERO_GRIP.x - HERO_W / 2) * px * fit, fy - (HERO_H - HERO_GRIP.y) * px * fit).setScale(sc).setVisible(true).setAlpha(gh.ok ? 0.9 : 0.55);
     if (FLYERS[pend.cls]) this.ghostGun!.setVisible(false);
+    // painted art: the whole figure (or the helipad / hangar)
+    const gp = FLYERS[pend.cls] ? `u/${pend.cls}/pad` : unitArt(pend.cls, [0, 0, 0]);
+    const ga = gp ? this.artTex(gp, HERO_H * RES * sc * (FLYERS[pend.cls] ? 0.9 : ART_SOLDIER)) : null;
+    if (ga) {
+      const k = (HERO_H * RES * sc * (FLYERS[pend.cls] ? 0.9 : ART_SOLDIER)) / (FLYERS[pend.cls] ? ga.m[1] : refHeight(gp!)) * (ga.m[1] / ga.h);
+      this.ghostImg.setTexture(ga.key).setOrigin(ga.m[2], ga.m[3]).setScale(k);
+      this.ghostGun!.setVisible(false);
+    } else this.ghostImg.setOrigin(0.5, 1);
   }
   private tdInit() {
     this.phase = 'break';
@@ -682,6 +729,13 @@ export class BattleScene extends Phaser.Scene {
     }
     if (u.slot >= TOWER_SLOT) { const g = run.gadgets.find((x) => x.id === towerOf(u.slot)); return !!g && z.p >= g.p - st.range * 0.6 && z.p <= g.p + st.range * 0.4; }
     return z.p >= Math.max(0.02, 1 - st.range);
+  }
+  /** A painted picture as a texture about `h` screen pixels tall (null until it has loaded). */
+  private artTex(p: string, h: number): { key: string; m: ArtMeta; w: number; h: number } | null {
+    const m = artMeta(p), c = m && artCanvas(p, Math.max(16, h));
+    if (!m || !c) return null;
+    if (!this.textures.exists(c.key)) this.textures.addCanvas(c.key, c.canvas);
+    return { key: c.key, m, w: c.canvas.width, h: c.canvas.height };
   }
   /** The soldier's body with its upgrade gear (every tier bought adds something), made the first time it's needed. */
   private gearTex(cls: ClassId, tiers: readonly number[], frame: number) {
@@ -822,12 +876,26 @@ export class BattleScene extends Phaser.Scene {
   private wireHit = new Map<number, Set<Zombie>>();
   /** Selected gadget (the UI highlights it). */
   tdGsel = -1;
+  private gadgetPics = new Map<number, Phaser.GameObjects.Image>();
+  /** A gadget's painted picture on the road (false until it has loaded). `left` fades a worn-down junk pile. */
+  private gadgetArt(id: number, kind: string, cx: number, cy: number, rx: number, ry: number, left: number) {
+    const px = this.px, stands = kind === 'tower' || kind === 'light';
+    const w = kind === 'tower' ? 46 * px : kind === 'light' ? 18 * px : kind === 'mine' ? 13 * px : Math.max(rx, ry, 9 * px) * 2.1;
+    const m = artMeta(`g/${kind}`), a = m ? this.artTex(`g/${kind}`, (w * m[1]) / m[0]) : null;
+    if (!a) return false;
+    let im = this.gadgetPics.get(id);
+    if (!im) { im = this.add.image(cx, cy, a.key); this.gadgetPics.set(id, im); }
+    im.setTexture(a.key).setOrigin(0.5, stands ? 0.85 : 0.5).setPosition(cx, stands ? cy + 4 * px : cy).setScale(w / a.w).setDepth(stands ? cy : 2.5)
+      .setAlpha(kind === 'junk' ? 0.35 + 0.65 * left : 1);
+    return true;
+  }
   private tdGadgets(dt: number) {
     const gs = run.gadgets, px = this.px;
     if (!this.gadgetG) this.gadgetG = this.add.graphics().setDepth(2);
     const g = this.gadgetG; g.clear();
     // icons: one per gadget
     for (const [id, t] of this.gadgetIcons) if (!gs.some((x) => x.id === id)) { t.destroy(); this.gadgetIcons.delete(id); this.wireHit.delete(id); }
+    for (const [id, im] of this.gadgetPics) if (!gs.some((x) => x.id === id)) { im.destroy(); this.gadgetPics.delete(id); }
     const wave = this.phase === 'wave' && !run.mirror, n = run.s?.wave ?? 1;
     for (const gd of gs) {
       const gp = gd.path ?? 0, pu = this.pU(gp), d = gadgetDef(gd.kind), rp = d.rp * pu, [cx, cy] = this.toScreen(gd.p, gd.l, gp);
@@ -835,8 +903,14 @@ export class BattleScene extends Phaser.Scene {
       let rx = Math.hypot(ex - cx, ey - cy), ry = this.mz ? Math.hypot(lx - cx, ly - cy) : ((this.lay.laneBot - this.lay.laneTop) / 2) * d.rl * px;
       if (this.mz) rx = ry = Math.max(rx, ry, 10 * px);
       const sel = gd.id === this.tdGsel;
+      // the painted gadget (flat ones lie on the road; the tower and the floodlight stand up)
+      const gArt = this.gadgetArt(gd.id, gd.kind, cx, cy, rx, ry, gd.kind === 'junk' ? (gd.uses ?? JUNK_HP) / JUNK_HP : 1);
       // the zone
-      if (gd.kind === 'wire' && this.mz) {   // coils across the road, whichever way it runs here
+      if (gArt) {
+        if (gd.kind === 'oil' && (gd.fire ?? 0) > 0) { g.fillStyle(0xff6a1a, 0.35 + Math.random() * 0.15); g.fillEllipse(cx, cy, rx * 2.1, ry * 2.1); if (Math.random() < dt * 40) this.part('fire', cx + (Math.random() - 0.5) * rx * 2, cy + (Math.random() - 0.5) * ry * 2, { vy: -30 * px, life: 0.5, s0: (5 * px) / 56, s1: (2 * px) / 56, a: 0.9 }); }
+        if (gd.kind === 'light') { g.fillStyle(0xfff2b0, 0.2 + 0.04 * Math.sin(this.time.now / 300)); g.fillEllipse(cx, cy, rx * 2, ry * 2); }
+        if (gd.kind === 'mine' && Math.floor(this.time.now / 400) % 2) { g.fillStyle(0xff3030, 0.8); g.fillCircle(cx, cy - 2 * px, 1.6 * px); }
+      } else if (gd.kind === 'wire' && this.mz) {   // coils across the road, whichever way it runs here
         g.lineStyle(1.4 * px, 0x9aa0a8, 0.95);
         for (const off of [-0.45, 0.45]) { g.beginPath(); for (let i = 0; i <= 10; i++) { const [wx, wy] = this.toScreen(gd.p + rp * (off + (i % 2 ? 0.35 : -0.35)), gd.l - d.rl + (2 * d.rl * i) / 10, gp); if (i) g.lineTo(wx, wy); else g.moveTo(wx, wy); } g.strokePath(); }
       } else if (gd.kind === 'wire') {
@@ -872,7 +946,7 @@ export class BattleScene extends Phaser.Scene {
         else for (let i = 0; i < 9; i++) { const yy = this.lay.laneTop * px + ((this.lay.laneBot - this.lay.laneTop) * px * (i + 0.5)) / 9; g.fillStyle(i < Math.ceil((left / 5) * 9) ? 0xb89a62 : 0x5a4a32, 1); g.fillRoundedRect(cx - 4 * px, yy - 3 * px, 8 * px, 6 * px, 2 * px); }
       }
       if (sel) { g.lineStyle(1.5 * px, 0xffd34d, 1); g.strokeEllipse(cx, cy, Math.max(rx * 2, 14 * px), Math.max(ry * 2, 14 * px)); }
-      if (!this.gadgetIcons.has(gd.id) && gd.kind !== 'mine' && gd.kind !== 'sandbag') this.gadgetIcons.set(gd.id, this.add.text(cx, cy - ry - 6 * px, d.icon, { fontSize: `${Math.round(9 * px)}px` }).setOrigin(0.5).setDepth(3).setAlpha(0.85));
+      if (!gArt && !this.gadgetIcons.has(gd.id) && gd.kind !== 'mine' && gd.kind !== 'sandbag') this.gadgetIcons.set(gd.id, this.add.text(cx, cy - ry - 6 * px, d.icon, { fontSize: `${Math.round(9 * px)}px` }).setOrigin(0.5).setDepth(3).setAlpha(0.85));
       this.gadgetIcons.get(gd.id)?.setPosition(cx, cy - ry - 6 * px);
       // oil burns down, then cools before it can catch again
       if (gd.kind === 'oil' && gd.fire) { const was = gd.fire; gd.fire = gd.fire > 0 ? Math.max(0, gd.fire - dt) : Math.min(0, gd.fire + dt); if (was > 0 && gd.fire === 0) gd.fire = -8; }
@@ -1286,8 +1360,22 @@ export class BattleScene extends Phaser.Scene {
       let swing = 0;
       if (s.swing) { s.swing.t += dt; const f = Math.min(1, s.swing.t / s.swing.dur), e = 1 - (1 - f) ** 3; swing = face * (s.swing.from + (s.swing.to - s.swing.from) * e); if (f >= 1 && s.swing.t > s.swing.dur + 0.08) s.swing = undefined; }
       if (s.dash) { s.dash = Math.max(0, s.dash - dt * 4.5); const d = Math.sin(s.dash * Math.PI) * 9 * px * fit * (s.dashK ?? 1); fx += Math.cos(s.aim) * d; fy += Math.sin(s.aim) * d * 0.7; }
-      s.body.setTexture(this.gearTex(u.cls, looks, bob)).setPosition(fx, fy).setDepth(fy)
-        .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
+      // painted art: one picture with the weapon in hand, flipped to face the target and tipped toward it
+      const ap = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
+      const art = ap ? this.artTex(ap, HERO_H * RES * sc * ART_SOLDIER / refHeight(ap) * (artMeta(ap)?.[1] ?? 1)) : null;
+      if (art) {
+        const m = art.m, k = (HERO_H * RES * sc * ART_SOLDIER) / refHeight(ap!) * (m[1] / art.h);
+        const tilt = face * Math.max(-0.35, Math.min(0.35, Math.sin(s.aim))) * 0.4 + swing * 0.35 - face * kick * 0.12;
+        const sx = k * (1 + kick * 0.03), sy = k * (1 - kick * 0.05) * (1 + Math.sin(this.time.now / 700 + u.id) * 0.012);
+        s.body.setTexture(art.key).setOrigin(face < 0 ? 1 - m[2] : m[2], m[3]).setPosition(fx, fy).setDepth(fy).setFlipX(face < 0).setRotation(tilt).setScale(sx, sy);
+        // the gun tip: from the feet to the painted muzzle, turned with the body
+        const ox = (m[4] - m[2]) * art.w * sx * face, oy = (m[5] - m[3]) * art.h * sy, c = Math.cos(tilt), sn = Math.sin(tilt);
+        s.tip = [fx + ox * c - oy * sn - Math.cos(s.aim) * s.recoil * px * fit, fy + ox * sn + oy * c];
+      } else {
+        s.tip = undefined;
+        s.body.setTexture(this.gearTex(u.cls, looks, bob)).setOrigin(0.5, 1).setPosition(fx, fy).setDepth(fy)
+          .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
+      }
       s.recoil = s.recoil > 0 ? Math.max(0, s.recoil - dt * 22) : Math.min(0, s.recoil + dt * 22);   // (a melee lunge is a negative kick)
       const gx = fx + (face * (HERO_GRIP.x - HERO_W / 2) * px - Math.cos(s.aim) * s.recoil * px) * fit;
       const gy = fy - ((HERO_H - HERO_GRIP.y) * px + bob * px + Math.sin(s.aim) * s.recoil * px) * fit;
@@ -1295,7 +1383,7 @@ export class BattleScene extends Phaser.Scene {
       const gg = gearGun(u.cls, looks, st.evo);   // the gun with its upgrade parts
       if (gg) { if (!this.textures.exists(gg.key)) this.textures.addCanvas(gg.key, gg.canvas); gk = gg.key; }
       if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
-      s.gun.setVisible(u.hero !== 'chad').setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(fy + 1).setScale(sc);
+      s.gun.setVisible(u.hero !== 'chad' && !art).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(fy + 1).setScale(sc);
       if (u.hero) this.heroTag(u, fx, fy - HERO_H * px * fit - 2 * px);
       if (u.cls === 'zoo' || u.cls === 'drone') this.tdPets(u, st, fx, fy, dt, looks);
       s.flash.setScale(sc * (s.flashK ?? 1)).setRotation(s.aim);
@@ -1328,7 +1416,9 @@ export class BattleScene extends Phaser.Scene {
   private tdFly(u: Placed, st: Stats, s: Shooter, fl: { orbit: number; speed: number }, padX: number, padY: number, dt: number, sc: number, looks: readonly number[]) {
     const px = this.px, fit = this.crowd;
     // the base on the ground
-    s.body.setTexture(`base-${u.cls}`).setOrigin(0.5, 1).setPosition(padX, padY).setDepth(padY).setRotation(0).setFlipX(false).setFlipY(false).setScale(sc);
+    const pad = this.artTex(`u/${u.cls}/pad`, HERO_H * RES * sc * 0.8);
+    if (pad) s.body.setTexture(pad.key).setOrigin(0.5, 0.75).setPosition(padX, padY).setDepth(padY - 20).setRotation(0).setFlipX(false).setFlipY(false).setScale((HERO_W * RES * sc * 1.25) / pad.w);
+    else s.body.setTexture(`base-${u.cls}`).setOrigin(0.5, 1).setPosition(padX, padY).setDepth(padY).setRotation(0).setFlipX(false).setFlipY(false).setScale(sc);
     let gx = padX, gy = padY - 6 * px * fit, hd = 0;
     if (this.mz && isSpot(u.slot)) {
       const [bx, by] = slotSpot(u.slot);
@@ -1368,7 +1458,11 @@ export class BattleScene extends Phaser.Scene {
     s.idle = (s.idle ?? 9) + dt;
     s.recoil = 0;
     const plane = u.cls === 'plane', face = s.face ?? 1;
-    s.craft.setTexture(v.key).setPosition(gx, ay).setScale(sc * 0.95);
+    // painted aircraft (nose to the right: the plane seen from above, the helicopter from the side)
+    const cp = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
+    const cw = VEH_W * RES * sc * 0.95 * 1.25, ca = cp ? this.artTex(cp, cw * (artMeta(cp)![1] / artMeta(cp)![0])) : null;
+    if (ca) { s.craft.setTexture(ca.key).setPosition(gx, ay).setScale(cw / ca.w); s.shade.setTexture(ca.key).setScale((cw / ca.w) * 0.85, (cw / ca.w) * (plane ? 0.85 : 0.35)); }
+    else s.craft.setTexture(v.key).setPosition(gx, ay).setScale(sc * 0.95);
     if (plane) { s.craft.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); s.shade.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); }
     else { const lean = Math.abs(Math.cos(hd)) > 0.3 && s.idle > 0.4 ? Math.sign(Math.cos(hd)) : face; s.craft.setRotation(lean * 0.1).setFlipY(false).setFlipX(lean < 0); s.shade.setRotation(0).setFlipY(false).setFlipX(lean < 0); }
     s.gun.setVisible(false).setPosition(gx, ay + 2 * px * fit);
@@ -1864,6 +1958,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private muzzle(s: Shooter): [number, number] {
+    if (s.tip) return s.tip;
     const len = (GUN_W - 5) * this.px * this.crowd;
     return [s.gun.x + Math.cos(s.aim) * len, s.gun.y + Math.sin(s.aim) * len];
   }
@@ -2911,7 +3006,7 @@ export class BattleScene extends Phaser.Scene {
       const crouch = z.bossKind === 'leaper' && !(z.air && z.air > 0);
       const frame = z.p >= 1 || crouch ? (Math.floor(z.phase) % 2) * 2 : Math.floor(z.phase) % ZOMBIE_FRAMES;
       const sc = (z.scale ?? (z.boss ? 2 : 1 + 0.12 * z.variety)) * this.zK();
-      if (this.mz) { const [ax, ay] = this.toScreen(Math.max(0, z.p - 0.004), 0, z.path ?? 0), [bx, by] = this.toScreen(Math.min(1, z.p + 0.004), 0, z.path ?? 0); if (Math.abs(bx - ax) > 0.5 || Math.abs(by - ay) > 0.5) z.sprite.setFlipX(bx > ax); }
+      if (this.mz) { const [ax, ay] = this.toScreen(Math.max(0, z.p - 0.004), 0, z.path ?? 0), [bx, by] = this.toScreen(Math.min(1, z.p + 0.004), 0, z.path ?? 0); if (Math.abs(bx - ax) > 0.5 || Math.abs(by - ay) > 0.5) z.goRight = bx > ax; }
       let tex = `z-${look}-${frame}`;
       if (TD) {   // tower defense: each kind's own outfit, an 8-step shamble, and a lurch from side to side
         const f8 = z.p >= 1 || crouch ? (Math.floor(z.phase) % 2) * 4 : Math.floor(z.phase * 2) % TD_ZOMBIE_FRAMES;
@@ -2920,16 +3015,26 @@ export class BattleScene extends Phaser.Scene {
         tex = t.key;
         z.sprite.setRotation((z.stun ?? 0) > 0 ? 0.22 * (z.sprite.flipX ? -1 : 1) : Math.sin(z.phase * Math.PI * 0.5) * (z.boss || z.big ? 0.035 : 0.07));
       }
-      z.sprite.setTexture(tex).setPosition(x, y).setScale(sc * this.S, sc * this.S * (crouch && (z.hopT ?? 1) < 0.5 ? 0.85 : 1)).setDepth(y0)
-        .setAlpha(z.fog && z.p < 0.5 ? 0.22 : z.camo ? 0.45 + 0.1 * Math.sin(this.time.now / 260 + z.phase) : 1);
+      // painted art: one picture per kind (greens by level, bosses by kind), walked with a bob, a sway and a squash
+      const zp = TD ? zombieArt(z.boss ? undefined : z.kind, z.kind === 'green' ? this.gLevel(z) || 1 : 0, z.boss ? z.bossKind : undefined) : null;
+      const zH = ZOMBIE_H * RES * sc * this.S * ART_ZOMBIE * (z.boss ? 1.1 : z.big ? 0.85 : 1);   // the painted big ones are bulkier
+      const za = zp ? this.artTex(zp, zH) : null;
+      if (za) {
+        const k = zH / (za.m[1] * za.m[3]) * (za.m[1] / za.h), step = Math.sin(z.phase * Math.PI), goRight = !!z.goRight;
+        const crouchK = crouch && (z.hopT ?? 1) < 0.5 ? 0.85 : 1;
+        z.sprite.setTexture(za.key).setOrigin(goRight ? za.m[2] : 1 - za.m[2], za.m[3]).setPosition(x, y - Math.abs(step) * 1.6 * px * sc).setDepth(y0)
+          .setScale(k * (1 + step * 0.03), k * crouchK * (1 - Math.abs(step) * 0.04));
+        z.sprite.setFlipX(!goRight);   // the painted ones face right
+      } else z.sprite.setTexture(tex).setFlipX(!!z.goRight).setOrigin(0.5, 1).setPosition(x, y).setScale(sc * this.S, sc * this.S * (crouch && (z.hopT ?? 1) < 0.5 ? 0.85 : 1)).setDepth(y0);
+      z.sprite.setAlpha(z.fog && z.p < 0.5 ? 0.22 : z.camo ? 0.45 + 0.1 * Math.sin(this.time.now / 260 + z.phase) : 1);
       if (z.under) {   // underground: just a mound of earth ploughing along the road
         z.sprite.setAlpha(0);
         sh.fillStyle(0x4a3420, 0.95).fillEllipse(x, y - px, 15 * px * this.zK(), 6 * px * this.zK(), 12); sh.fillStyle(0x7a5a36, 0.95).fillEllipse(x - px, y - 2.2 * px, 10 * px * this.zK(), 3.6 * px * this.zK(), 12); sh.fillStyle(0x000000, 0.34);
         if (Math.random() < 0.3) this.part('debris', x + (Math.random() - 0.5) * 10 * px, y, { vx: (Math.random() - 0.5) * 40 * px, vy: 0, z: px, vz: (30 + Math.random() * 40) * px, life: 0.4, s0: px * 0.14, tint: 0x6a4a2a });
       }
       if (z.flash > 0) z.sprite.setTintFill(0xffffff);
-      else if (z.boss) z.sprite.setTint(z.tint ?? 0xff9a9a);
-      else if (z.kind) z.sprite.setTint(z.regrow && Math.floor(this.time.now / 500 + z.phase) % 3 === 0 ? 0xff8ad0 : (z.stun ?? 0) > 0 ? 0xc8d8ff : z.slow > 0.05 ? 0x7fbcff : z.burn > 0 ? 0xffb07a : z.big ? z.tint ?? 0xffffff : 0xffffff);
+      else if (z.boss) z.sprite.setTint(za ? 0xffffff : z.tint ?? 0xff9a9a);   // painted bosses keep their own colours
+      else if (z.kind) z.sprite.setTint(z.regrow && Math.floor(this.time.now / 500 + z.phase) % 3 === 0 ? 0xff8ad0 : (z.stun ?? 0) > 0 ? 0xc8d8ff : z.slow > 0.05 ? 0x7fbcff : z.burn > 0 ? 0xffb07a : z.big && !za ? z.tint ?? 0xffffff : 0xffffff);
       if (TD && z.alive && !z.under) {
         if (z.slow > 0.05 && Math.random() < 0.04) this.part('glow', x + (Math.random() - 0.5) * 8 * px, y - 10 * px * this.zK(), { vy: -10 * px, life: 0.5, s0: (3 * px) / 64, s1: (7 * px) / 64, a: 0.45, tint: 0xcfefff });
         if ((z.mark ?? 0) > 0) { sh.lineStyle(1.2 * px, 0xff4a3a, 0.85).strokeEllipse(x, y0 - px, 13 * px * this.zK(), 4.4 * px * this.zK()); sh.lineBetween(x - 9 * px * this.zK(), y0 - px, x - 5 * px * this.zK(), y0 - px).lineBetween(x + 5 * px * this.zK(), y0 - px, x + 9 * px * this.zK(), y0 - px); }

@@ -2,6 +2,7 @@
 // the winding roads (kerbs, worn tarmac or dirt, centre line) and the barricade at each road's end. Drawn once per map,
 // look and screen size, in map units through the view transform.
 import { noise, rng } from './city.ts';
+import { artImg, hasArt } from './artlib.ts';
 import type { GroundTheme } from './art.ts';
 import { MW, MH, ROAD_HW, along, nearest, blocked, type Maze, type LookId, type Block } from '../core/td/maze.ts';
 
@@ -34,6 +35,24 @@ const hex = (c: string, t: number) => {
   return `rgb(${x.map((v) => Math.round(t < 0 ? v * (1 + t) : v + (255 - v) * t)).join(',')})`;
 };
 
+// ---------- painted map art: a ground and a road texture per look, six props per look, and obstacle pictures ----------
+const lookOf = (m: Maze, asTheme?: GroundTheme) => ((asTheme as LookId) && LOOKS[asTheme as LookId] ? (asTheme as LookId) : m.def.look);
+const BLOCK_ART: Partial<Record<Block['kind'], string>> = { rock: 'b/rock', pillar: 'b/pillar', pit: 'b/pit', crater: 'b/crater', tent: 'b/tent', stump: 'b/stump', grave: 'b/grave', wall: 'b/wall', water: 'map/water', lava: 'map/lava' };
+function artList(m: Maze, asTheme?: GroundTheme) {
+  const look = lookOf(m, asTheme);
+  return [`map/${look}-ground`, `map/${look}-road`, ...propsOf(look), ...(m.def.blocks ?? []).map((b) => BLOCK_ART[b.kind]).filter((x): x is string => !!x)];
+}
+/** Whether every painted picture this map needs has loaded (asking starts the loading). */
+/** The painted props of a look (a bad cut is left out of the art, so not every look has all six). */
+const propsOf = (look: string) => [0, 1, 2, 3, 4, 5].map((i) => `prop/${look}/${i}`).filter(hasArt);
+export function mazeArtReady(m: Maze, asTheme?: GroundTheme) { let ok = true; for (const p of artList(m, asTheme)) if (!artImg(p)) ok = false; return ok; }
+/** A repeating pattern of a texture, one tile `size` map units across. */
+function tile(g: CanvasRenderingContext2D, p: string, size: number) {
+  const im = artImg(p)!, pat = g.createPattern(im, 'repeat')!;
+  pat.setTransform(new DOMMatrix().scale(size / im.naturalWidth));
+  return pat;
+}
+
 /** Draw a maze map at W × H screen pixels through view v. `asTheme` re-skins it in a battleground's look (City Tour). */
 export function drawMaze(m: Maze, W: number, H: number, v: MazeView, asTheme?: GroundTheme): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -42,27 +61,41 @@ export function drawMaze(m: Maze, W: number, H: number, v: MazeView, asTheme?: G
   g.fillStyle = '#0b0d12'; g.fillRect(0, 0, W, H);   // around the map (letterbox)
   if (v.rot) g.setTransform(0, v.k, v.k, 0, v.ox, v.oy); else g.setTransform(v.k, 0, 0, v.k, v.ox, v.oy);
   // ground: a gradient, a soft texture and darker patches
-  const grd = g.createLinearGradient(0, 0, MW, MH); grd.addColorStop(0, look.ground[0]); grd.addColorStop(1, look.ground[1]);
-  g.fillStyle = grd; g.fillRect(0, 0, MW, MH);
-  g.globalAlpha = 0.16; g.fillStyle = g.createPattern(noise(), 'repeat')!; g.fillRect(0, 0, MW, MH); g.globalAlpha = 1;
-  for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(0,0,0,${0.04 + R() * 0.07})`; g.beginPath(); g.ellipse(R() * MW, R() * MH, 40 + R() * 120, 30 + R() * 80, R() * 3, 0, Math.PI * 2); g.fill(); }
+  const painted = mazeArtReady(m, asTheme), lk = lookOf(m, asTheme);
+  if (painted) { g.fillStyle = tile(g, `map/${lk}-ground`, 300); g.fillRect(0, 0, MW, MH); }
+  else {
+    const grd = g.createLinearGradient(0, 0, MW, MH); grd.addColorStop(0, look.ground[0]); grd.addColorStop(1, look.ground[1]);
+    g.fillStyle = grd; g.fillRect(0, 0, MW, MH);
+    g.globalAlpha = 0.16; g.fillStyle = g.createPattern(noise(), 'repeat')!; g.fillRect(0, 0, MW, MH); g.globalAlpha = 1;
+  }
+  for (let i = 0; i < (painted ? 10 : 26); i++) { g.fillStyle = `rgba(0,0,0,${0.04 + R() * 0.07})`; g.beginPath(); g.ellipse(R() * MW, R() * MH, 40 + R() * 120, 30 + R() * 80, R() * 3, 0, Math.PI * 2); g.fill(); }
   // the no-build areas
-  for (const b of m.def.blocks ?? []) drawBlock(g, b, look, R);
+  for (const b of m.def.blocks ?? []) if (!(painted && paintBlock(g, b, look))) drawBlock(g, b, look, R);
   // props on open ground
   const free = (x: number, y: number, pad: number) => nearest(m, x, y).d > ROAD_HW + pad && !blocked(m, x, y, pad);
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < (painted ? 46 : 80); i++) {
     const x = R() * MW, y = R() * MH;
-    if (!free(x, y, 26)) continue;
-    drawProp(g, look.props[Math.floor(R() * look.props.length)], x, y, look, R);
+    if (!free(x, y, painted ? 34 : 26)) continue;
+    if (painted) {   // a painted prop, a soft shadow under it
+      const ps = propsOf(lk), im = artImg(ps[Math.floor(R() * ps.length)])!, sz = 46 + R() * 26, k = sz / Math.max(im.naturalWidth, im.naturalHeight);
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x + 4, y + im.naturalHeight * k * 0.36, im.naturalWidth * k * 0.42, im.naturalHeight * k * 0.14, 0, 0, Math.PI * 2); g.fill();
+      g.drawImage(im, x - (im.naturalWidth * k) / 2, y - (im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
+    } else drawProp(g, look.props[Math.floor(R() * look.props.length)], x, y, look, R);
   }
   // the roads: shadow and kerb for all first, then the surface, so crossings join cleanly
   const path = (pts: [number, number][]) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
   g.lineJoin = 'round'; g.lineCap = 'round';
   for (const r of m.roads) { path(r.pts); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = ROAD_HW * 2 + 18; g.stroke(); }
   for (const r of m.roads) { path(r.pts); g.strokeStyle = look.kerb; g.lineWidth = ROAD_HW * 2 + 10; g.stroke(); }
-  for (const r of m.roads) { path(r.pts); g.strokeStyle = look.road[1]; g.lineWidth = ROAD_HW * 2; g.stroke(); }
-  for (const r of m.roads) { path(r.pts); g.strokeStyle = look.road[0]; g.lineWidth = ROAD_HW * 1.5; g.stroke(); }
-  for (const r of m.roads) { path(r.pts); g.strokeStyle = 'rgba(255,255,255,.035)'; g.lineWidth = ROAD_HW * 0.6; g.stroke(); }
+  if (painted) {   // the painted road surface, darker toward its edges
+    const pat = tile(g, `map/${lk}-road`, 220);
+    for (const r of m.roads) { path(r.pts); g.strokeStyle = pat; g.lineWidth = ROAD_HW * 2; g.stroke(); }
+    for (const r of m.roads) { path(r.pts); g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = ROAD_HW * 2; g.stroke(); path(r.pts); g.strokeStyle = pat; g.lineWidth = ROAD_HW * 1.55; g.stroke(); }
+  } else {
+    for (const r of m.roads) { path(r.pts); g.strokeStyle = look.road[1]; g.lineWidth = ROAD_HW * 2; g.stroke(); }
+    for (const r of m.roads) { path(r.pts); g.strokeStyle = look.road[0]; g.lineWidth = ROAD_HW * 1.5; g.stroke(); }
+    for (const r of m.roads) { path(r.pts); g.strokeStyle = 'rgba(255,255,255,.035)'; g.lineWidth = ROAD_HW * 0.6; g.stroke(); }
+  }
   if (look.line) for (const r of m.roads) { path(r.pts); g.setLineDash([26, 22]); g.strokeStyle = look.line; g.globalAlpha = 0.7; g.lineWidth = 3; g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
   // wear and stains on the road
   for (const r of m.roads) for (let i = 0; i < 24; i++) { const a = along(r, R()), o = (R() - 0.5) * ROAD_HW * 1.4; g.fillStyle = `rgba(0,0,0,${0.1 + R() * 0.14})`; g.beginPath(); g.ellipse(a.x - a.dy * o, a.y + a.dx * o, 8 + R() * 16, 4 + R() * 8, R() * 3, 0, Math.PI * 2); g.fill(); }
@@ -87,6 +120,37 @@ export function drawMaze(m: Maze, W: number, H: number, v: MazeView, asTheme?: G
   const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.42)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
   return c;
+}
+
+/** An obstacle in painted art: water and lava as textures inside their shape, the rest as a picture filling it. */
+function paintBlock(g: CanvasRenderingContext2D, b: Block, look: Look): boolean {
+  const p = BLOCK_ART[b.kind];
+  if (!p) return false;
+  if (b.kind === 'water' || b.kind === 'lava') {
+    g.save(); shapePath(g, b); g.clip();
+    g.fillStyle = tile(g, p, 240); g.fill();
+    if (b.kind === 'water') { g.globalAlpha = 0.45; g.globalCompositeOperation = 'color'; g.fillStyle = look.water; g.fill(); }
+    g.restore();
+    shapePath(g, b); g.strokeStyle = b.kind === 'lava' ? '#ffb04a' : 'rgba(255,255,255,.45)'; g.lineWidth = 6; g.globalAlpha = 0.6; g.stroke(); g.globalAlpha = 1;
+    return true;
+  }
+  const im = artImg(p)!;
+  const box = b.c ? [b.c[0] - b.c[2], b.c[1] - b.c[2], b.c[2] * 2, b.c[2] * 2] : b.r ? b.r : (() => {
+    const xs = b.poly!.map((q) => q[0]), ys = b.poly!.map((q) => q[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+  })();
+  const [x, y, w, h] = box;
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(x + w / 2 + 8, y + h / 2 + 10, w / 2, h / 2, 0, 0, Math.PI * 2); g.fill();
+  if (b.kind === 'wall' && b.r) {   // a wall: the brick section repeated along its length
+    const along = w >= h, n = Math.max(1, Math.round((along ? w / h : h / w) / (im.naturalWidth / im.naturalHeight)));
+    for (let i = 0; i < n; i++) {
+      if (along) g.drawImage(im, x + (w / n) * i, y, w / n, h);
+      else { g.save(); g.translate(x + w / 2, y + (h / n) * (i + 0.5)); g.rotate(Math.PI / 2); g.drawImage(im, -h / n / 2, -w / 2, h / n, w); g.restore(); }
+    }
+    return true;
+  }
+  const k = Math.min(w / im.naturalWidth, h / im.naturalHeight) * 1.08;
+  g.drawImage(im, x + w / 2 - (im.naturalWidth * k) / 2, y + h / 2 - (im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
+  return true;
 }
 
 function shapePath(g: CanvasRenderingContext2D, b: Block) {

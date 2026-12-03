@@ -349,14 +349,31 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Test handles:** `ztd` (the run: `ztd.s`, `place(cls, slot)`, `upgrade(id, path)`, `sell(id)`),
   `zscene.tdStartWave()`, `zscene.tdInfo()`, `zscene.slotFeet(slot)`, `zgame.emit('td-slot', slot)`.
 
-## Art with Gemini (owner 2026-12-02, in progress)
-- Plan: replace the code-drawn pictures with Gemini-generated art, starting with the Rifleman (`rifle`). First a style
-  test of the base unit (a few looks for the owner to pick), then each path's 5 tiers made as edits of the tier before
-  (so the outfit builds up like `OUTFITS`), then each tier's gun as its own piece. Backgrounds removed with PIL; the
-  pictures go on the dock card, upgrade panel and upgrade tree first; the battlefield keeps code-drawn sprites for now.
-- `python3 tools/gemini-art.py OUT.png "prompt" [ref.png ...]` (model `GMODEL`, default `gemini-2.5-flash-image`).
-  The key is the owner's, in the Default environment's variables (`GEMINI_API_KEY`, or `Value`); a session only sees it
-  if it started after the key was saved. Never print, log or commit it. About 4 cents an image.
+## Art with Gemini (owner 2026-12-02/03: style approved, everything painted)
+- Every soldier (base + 3 paths × 5 tiers), hero (5 stages: levels 0/5/10/15/20), aircraft and pad, zombie kind (greens
+  by level), boss, gadget, projectile, effect, obstacle, map prop and map texture has a painted picture. The owner picked
+  the Flash image model's look (cartoon, thick outlines); `style-ref.jpg` is sent with every prompt.
+- **Sheets** (4K PNGs, figures on flat magenta, effects on black) are kept in `/mnt/project-files/art-test/sheets/`
+  (not in git); previews in `/mnt/project-files/art-test/gallery/`. Generate with
+  `python3 /mnt/project-files/art-test/gen.py`-style calls (key: env `Value` / `GEMINI_API_KEY`; never print, log or
+  commit it; about 4–15 cents an image).
+- **Build:** `python3 tools/art/build.py SHEETS_DIR` cuts every sheet (`tools/art/cut.py`: background removal, connected
+  pieces, rows by k-means, a regular column grid, `--cols 6,6,5` per row, `--nolines` for sheets with grid lines,
+  `--black` for glows; cached in `/tmp/artcut/<sheet>/`, delete it to re-cut) and writes `public/art/**.webp` plus
+  `src/game/artmeta.json` (`name: [w, h, feet x, feet y, gun tip x, gun tip y]`). Takes ~10 min. Props and the
+  sandbag are trimmed to their main piece (`trim`). **Bump `ART_V`** in `artlib.ts` whenever the files change.
+- **Names:** `u/<cls>/base`, `u/<cls>/p{path}t{tier}`, `u/heli|plane/pad`, `h/<hero>/{0-4}`, `z/green1-5` and `z/<kind>`,
+  `boss/<bossKind>`, `g/<gadget>`, `p/*` projectiles, `fx/*` effects, `b/*` obstacles, `prop/<look>/{0-5}`,
+  `map/<look>-ground|road`, `map/water|lava`.
+- **Code:** `src/game/artlib.ts` (lazy loading, `onArt`, `artCanvas` smooth downscale, `unitArt`/`heroArt`/`zombieArt`,
+  `refHeight`). Until a picture loads (or when there is none) the old code-drawn art is used, so nothing breaks.
+  - Scene: soldiers (`ART_SOLDIER`; feet anchor, flip, aim tilt, recoil squash, muzzle at `s.tip`), zombies
+    (`ART_ZOMBIE`, painted ones face right, `z.goRight`; no kind tint on painted ones, status tints stay), aircraft and
+    pads in `tdFly`, gadgets (`gadgetArt`), and `SKINS`: shared textures (muzzle, boom, arrow, grenade, shell, coin,
+    drone, pets, shard, smoke, gas, fire puffs, sparks) redrawn from the art once it loads (`skinTextures`).
+  - Maps (`mazeart.ts`): textured ground and road, painted props and obstacles (`BLOCK_ART`); `mazeArtReady` puts
+    `art`/`code` into the map texture key so it is redrawn when the art arrives.
+  - UI (`td.ts`): dock cards, upgrade panel and tree, hero pages, zombie guide and gadget cards use `artSrc`.
 
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials

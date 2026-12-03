@@ -1,0 +1,82 @@
+// Painted art (generated sprite sheets cut into public/art/**.webp by tools/art/build.py). Every picture loads on
+// first use; until it has loaded the code-drawn picture is used, and `onArt` listeners hear when one arrives.
+// artmeta.json: [width, height, anchor x, anchor y (feet), gun tip x, gun tip y], anchors and tips as 0-1 of the size.
+import META from './artmeta.json';
+import type { ClassId } from '../core/model.ts';
+
+/** Bump when the art files change, so the offline cache fetches the new ones. */
+export const ART_V = 2;
+export type ArtMeta = [number, number, number, number, number, number];
+const meta = META as unknown as Record<string, ArtMeta>;
+export const hasArt = (p: string) => p in meta;
+export const artMeta = (p: string): ArtMeta | undefined => meta[p];
+export const artUrl = (p: string) => `./art/${p}.webp?v=${ART_V}`;
+
+const imgs = new Map<string, HTMLImageElement>();
+const listeners = new Set<(p: string) => void>();
+/** Call `f` whenever another picture finishes loading. */
+export function onArt(f: (p: string) => void) { listeners.add(f); return () => listeners.delete(f); }
+/** The loaded picture, or null (and start loading it). */
+export function artImg(p: string): HTMLImageElement | null {
+  if (!meta[p]) return null;
+  let im = imgs.get(p);
+  if (!im) {
+    im = new Image(); im.decoding = 'async';
+    im.onload = () => { for (const f of listeners) f(p); };
+    im.src = artUrl(p); imgs.set(p, im);
+  }
+  return im.complete && im.naturalWidth > 0 ? im : null;
+}
+/** Start loading pictures now (so they are there when first needed). */
+export function preloadArt(ps: string[]) { for (const p of ps) artImg(p); }
+
+const scaled = new Map<string, HTMLCanvasElement>();
+/** The picture drawn at about `h` pixels tall (rounded up to a step, so a few sizes cover everything): downscaling
+ * once in a canvas with high-quality smoothing keeps the painted detail clean instead of shimmering on the GPU. */
+export function artCanvas(p: string, h: number): { key: string; canvas: HTMLCanvasElement } | null {
+  const im = artImg(p);
+  if (!im) return null;
+  const H = Math.min(im.naturalHeight, Math.max(24, Math.ceil((h * 1.15) / 8) * 8)), key = `art:${p}@${H}`;
+  let c = scaled.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.height = H; c.width = Math.max(1, Math.round((im.naturalWidth * H) / im.naturalHeight));
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    // big reductions in two steps (one step aliases on some browsers)
+    if (im.naturalHeight > H * 2.5) {
+      const mid = document.createElement('canvas'); mid.height = H * 2; mid.width = c.width * 2;
+      const mg = mid.getContext('2d')!; mg.imageSmoothingQuality = 'high'; mg.drawImage(im, 0, 0, mid.width, mid.height);
+      g.drawImage(mid, 0, 0, c.width, c.height);
+    } else g.drawImage(im, 0, 0, c.width, c.height);
+    scaled.set(key, c);
+  }
+  return { key, canvas: c };
+}
+
+/** A soldier's picture: its furthest path at that tier (the base look with no upgrades). */
+export function unitArt(cls: ClassId, tiers: readonly number[]): string | null {
+  let p = 0;
+  for (let i = 1; i < 3; i++) if ((tiers[i] ?? 0) > (tiers[p] ?? 0)) p = i;
+  const t = tiers[p] ?? 0, key = t > 0 ? `u/${cls}/p${p}t${Math.min(5, t)}` : `u/${cls}/base`;
+  return meta[key] ? key : meta[`u/${cls}/base`] ? `u/${cls}/base` : null;
+}
+/** A hero's picture at its level: a new stage at levels 5, 10, 15 and 20. */
+export function heroArt(id: string, lv: number): string | null {
+  const st = Math.max(0, Math.min(4, Math.floor(lv / 5))), key = `h/${id}/${st}`;
+  return meta[key] ? key : null;
+}
+/** A zombie's picture by kind (greens by level) or a boss by its kind. */
+export function zombieArt(kind: string | undefined, lv: number, bossKind?: string): string | null {
+  const key = bossKind ? `boss/${bossKind}` : kind === 'green' ? `z/green${Math.max(1, Math.min(5, lv || 1))}` : `z/${kind}`;
+  return meta[key] ? key : null;
+}
+/** The height of a sheet's reference figure (its base unit or level-3 green), in that sheet's pixels: every picture
+ * from one sheet is scaled by the same factor, so upgrades that add a tall hat or a glow come out bigger, not smaller. */
+export function refHeight(p: string): number {
+  const ref = p.startsWith('u/') ? p.replace(/\/[^/]+$/, '/base') : p.startsWith('h/') ? p.replace(/\/[^/]+$/, '/0') : p;
+  const m = meta[ref] ?? meta[p];
+  return m ? m[1] * m[3] : 1;
+}
+/** A picture for the DOM: an <img> source, or null when there is no painted art for it. */
+export const artSrc = (p: string | null) => (p && meta[p] ? artUrl(p) : null);
