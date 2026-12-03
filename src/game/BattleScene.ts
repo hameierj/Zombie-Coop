@@ -651,7 +651,7 @@ export class BattleScene extends Phaser.Scene {
     if (FLYERS[pend.cls]) this.ghostGun!.setVisible(false);
     // painted art: the whole figure (or the helipad / hangar)
     const gp = FLYERS[pend.cls] ? `u/${pend.cls}/pad` : unitArt(pend.cls, [0, 0, 0]);
-    const ga = gp ? this.artTex(gp, HERO_H * RES * sc * (FLYERS[pend.cls] ? 0.9 : ART_SOLDIER)) : null;
+    const ga = gp ? this.artTex(gp, HERO_H * RES * sc * (FLYERS[pend.cls] ? 0.9 : ART_SOLDIER), true) : null;
     if (ga) {
       const k = (HERO_H * RES * sc * (FLYERS[pend.cls] ? 0.9 : ART_SOLDIER)) / (FLYERS[pend.cls] ? ga.m[1] : refHeight(gp!)) * (ga.m[1] / ga.h);
       this.ghostImg.setTexture(ga.key).setOrigin(ga.m[2], ga.m[3]).setScale(k);
@@ -731,11 +731,15 @@ export class BattleScene extends Phaser.Scene {
     return z.p >= Math.max(0.02, 1 - st.range);
   }
   /** A painted picture as a texture about `h` screen pixels tall (null until it has loaded). */
-  private artTex(p: string, h: number): { key: string; m: ArtMeta; w: number; h: number } | null {
-    const m = artMeta(p), c = m && artCanvas(p, Math.max(16, h));
-    if (!m || !c) return null;
+  /** A painted picture as a texture; `outline` adds a white edge and pads the canvas, so the returned meta is moved to
+   * match (anchors and gun tip as fractions of the padded canvas, sizes grown so meta : canvas keeps its scale). */
+  private artTex(p: string, h: number, outline = false): { key: string; m: ArtMeta; w: number; h: number } | null {
+    const m0 = artMeta(p), c = m0 && artCanvas(p, Math.max(16, h), outline);
+    if (!m0 || !c) return null;
     if (!this.textures.exists(c.key)) this.textures.addCanvas(c.key, c.canvas);
-    return { key: c.key, m, w: c.canvas.width, h: c.canvas.height };
+    const W = c.canvas.width, H = c.canvas.height, P = c.pad, w0 = W - 2 * P, h0 = H - 2 * P;
+    const m: ArtMeta = P ? [m0[0] * W / w0, m0[1] * H / h0, (m0[2] * w0 + P) / W, (m0[3] * h0 + P) / H, (m0[4] * w0 + P) / W, (m0[5] * h0 + P) / H] : m0;
+    return { key: c.key, m, w: W, h: H };
   }
   /** The soldier's body with its upgrade gear (every tier bought adds something), made the first time it's needed. */
   private gearTex(cls: ClassId, tiers: readonly number[], frame: number) {
@@ -1362,7 +1366,7 @@ export class BattleScene extends Phaser.Scene {
       if (s.dash) { s.dash = Math.max(0, s.dash - dt * 4.5); const d = Math.sin(s.dash * Math.PI) * 9 * px * fit * (s.dashK ?? 1); fx += Math.cos(s.aim) * d; fy += Math.sin(s.aim) * d * 0.7; }
       // painted art: one picture with the weapon in hand, flipped to face the target and tipped toward it
       const ap = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
-      const art = ap ? this.artTex(ap, HERO_H * RES * sc * ART_SOLDIER / refHeight(ap) * (artMeta(ap)?.[1] ?? 1)) : null;
+      const art = ap ? this.artTex(ap, HERO_H * RES * sc * ART_SOLDIER / refHeight(ap) * (artMeta(ap)?.[1] ?? 1), true) : null;
       if (art) {
         const m = art.m, k = (HERO_H * RES * sc * ART_SOLDIER) / refHeight(ap!) * (m[1] / art.h);
         const tilt = face * Math.max(-0.35, Math.min(0.35, Math.sin(s.aim))) * 0.4 + swing * 0.35 - face * kick * 0.12;
@@ -1416,7 +1420,7 @@ export class BattleScene extends Phaser.Scene {
   private tdFly(u: Placed, st: Stats, s: Shooter, fl: { orbit: number; speed: number }, padX: number, padY: number, dt: number, sc: number, looks: readonly number[]) {
     const px = this.px, fit = this.crowd;
     // the base on the ground
-    const pad = this.artTex(`u/${u.cls}/pad`, HERO_H * RES * sc * 0.8);
+    const pad = this.artTex(`u/${u.cls}/pad`, HERO_H * RES * sc * 0.8, true);
     if (pad) s.body.setTexture(pad.key).setOrigin(0.5, 0.75).setPosition(padX, padY).setDepth(padY - 20).setRotation(0).setFlipX(false).setFlipY(false).setScale((HERO_W * RES * sc * 1.25) / pad.w);
     else s.body.setTexture(`base-${u.cls}`).setOrigin(0.5, 1).setPosition(padX, padY).setDepth(padY).setRotation(0).setFlipX(false).setFlipY(false).setScale(sc);
     let gx = padX, gy = padY - 6 * px * fit, hd = 0;
@@ -1460,8 +1464,8 @@ export class BattleScene extends Phaser.Scene {
     const plane = u.cls === 'plane', face = s.face ?? 1;
     // painted aircraft (nose to the right: the plane seen from above, the helicopter from the side)
     const cp = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
-    const cw = VEH_W * RES * sc * 0.95 * 1.25, ca = cp ? this.artTex(cp, cw * (artMeta(cp)![1] / artMeta(cp)![0])) : null;
-    if (ca) { s.craft.setTexture(ca.key).setPosition(gx, ay).setScale(cw / ca.w); s.shade.setTexture(ca.key).setScale((cw / ca.w) * 0.85, (cw / ca.w) * (plane ? 0.85 : 0.35)); }
+    const cw = VEH_W * RES * sc * 0.95 * 1.25, ca = cp ? this.artTex(cp, cw * (artMeta(cp)![1] / artMeta(cp)![0]), true) : null;
+    if (ca) { s.craft.setTexture(ca.key).setPosition(gx, ay).setScale(cw / ca.w * (ca.m[0] / artMeta(cp!)![0])); const cs = this.artTex(cp!, cw * (artMeta(cp!)![1] / artMeta(cp!)![0]))!; s.shade.setTexture(cs.key).setScale((cw / cs.w) * 0.85, (cw / cs.w) * (plane ? 0.85 : 0.35)); }   // the shadow without the white edge
     else s.craft.setTexture(v.key).setPosition(gx, ay).setScale(sc * 0.95);
     if (plane) { s.craft.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); s.shade.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); }
     else { const lean = Math.abs(Math.cos(hd)) > 0.3 && s.idle > 0.4 ? Math.sign(Math.cos(hd)) : face; s.craft.setRotation(lean * 0.1).setFlipY(false).setFlipX(lean < 0); s.shade.setRotation(0).setFlipY(false).setFlipX(lean < 0); }

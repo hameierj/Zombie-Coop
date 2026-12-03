@@ -367,6 +367,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   `map/<look>-ground|road`, `map/water|lava`.
 - **Code:** `src/game/artlib.ts` (lazy loading, `onArt`, `artCanvas` smooth downscale, `unitArt`/`heroArt`/`zombieArt`,
   `refHeight`). Until a picture loads (or when there is none) the old code-drawn art is used, so nothing breaks.
+  - White outline (owner 2026-12-03: units blended into the maps): `artCanvas(p, h, true)` / `artTex(…, true)` pads the
+    picture and draws a white edge round it, for soldiers, heroes, aircraft, pads and the drag ghost (not zombies).
   - Scene: soldiers (`ART_SOLDIER`; feet anchor, flip, aim tilt, recoil squash, muzzle at `s.tip`), zombies
     (`ART_ZOMBIE`, painted ones face right, `z.goRight`; no kind tint on painted ones, status tints stay), aircraft and
     pads in `tdFly`, gadgets (`gadgetArt`), and `SKINS`: shared textures (muzzle, boom, arrow, grenade, shell, coin,
