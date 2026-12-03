@@ -33,10 +33,23 @@ export function preloadArt(ps: string[]) { for (const p of ps) artImg(p); }
 const scaled = new Map<string, HTMLCanvasElement>();
 /** The picture drawn at about `h` pixels tall (rounded up to a step, so a few sizes cover everything): downscaling
  * once in a canvas with high-quality smoothing keeps the painted detail clean instead of shimmering on the GPU. */
-export function artCanvas(p: string, h: number): { key: string; canvas: HTMLCanvasElement } | null {
+export function artCanvas(p: string, h: number, outline = false): { key: string; canvas: HTMLCanvasElement; pad: number } | null {
   const im = artImg(p);
   if (!im) return null;
   const H = Math.min(im.naturalHeight, Math.max(24, Math.ceil((h * 1.15) / 8) * 8)), key = `art:${p}@${H}`;
+  if (outline) {   // a white edge all round, so units stand out from busy map ground (owner 2026-12-03)
+    const base = artCanvas(p, h)!.canvas, P = Math.max(2, Math.round(H * 0.03)), ok = `${key}+o`;
+    let o = scaled.get(ok);
+    if (!o) {
+      o = document.createElement('canvas'); o.width = base.width + P * 2; o.height = base.height + P * 2;
+      const g = o.getContext('2d')!;
+      for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; g.drawImage(base, P + Math.cos(a) * P, P + Math.sin(a) * P); }
+      g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(255,255,255,0.95)'; g.fillRect(0, 0, o.width, o.height);
+      g.globalCompositeOperation = 'source-over'; g.drawImage(base, P, P);
+      scaled.set(ok, o);
+    }
+    return { key: ok, canvas: o, pad: P };
+  }
   let c = scaled.get(key);
   if (!c) {
     c = document.createElement('canvas');
@@ -51,7 +64,7 @@ export function artCanvas(p: string, h: number): { key: string; canvas: HTMLCanv
     } else g.drawImage(im, 0, 0, c.width, c.height);
     scaled.set(key, c);
   }
-  return { key, canvas: c };
+  return { key, canvas: c, pad: 0 };
 }
 
 /** A soldier's picture: its furthest path at that tier (the base look with no upgrades). */
