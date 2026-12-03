@@ -2587,3 +2587,12 @@ body.td #app.wide #tddock .td-card img[src*="art/"] { width: auto; max-width: 10
 .zg-pic img[src*="art/"] { width: auto; height: 50px; }
 .gd-ic img.art { width: 3.2em; height: 3.2em; }
 .gd-big img.art { width: 76px; height: 76px; }
+/* Dock cards (owner 2026-12-03: pictures ~50% bigger): the picture fills the card and the price sits over its foot. */
+#tddock .td-card { position: relative; padding: 2px; overflow: hidden; }
+#tddock .td-card img[src*="art/"] { height: 100%; max-height: none; width: auto; max-width: 100%; object-fit: contain; object-position: 50% 0; }
+#tddock .td-card:has(img[src*="art/"]) > span { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font-size: 14px; line-height: 1.1;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 6px rgba(0,0,0,.9); pointer-events: none; }
+#tddock .td-card:has(img[src*="art/"])::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(transparent, rgba(8,12,18,.75)); pointer-events: none; }
+#tddock .td-card:has(img[src*="art/"]) > span, #tddock .td-card .td-cxp { z-index: 1; }
+body.td #app.wide #tddock > .tb-grid { grid-auto-rows: 108px; }
+body.td #app.wide #tddock .td-card img[src*="art/"] { height: 100%; max-height: none; }
