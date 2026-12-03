@@ -376,6 +376,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - Maps (`mazeart.ts`): textured ground and road, painted props and obstacles (`BLOCK_ART`); `mazeArtReady` puts
     `art`/`code` into the map texture key so it is redrawn when the art arrives.
   - UI (`td.ts`): dock cards, upgrade panel and tree, hero pages, zombie guide and gadget cards use `artSrc`.
+  - Sizes (owner 2026-12-03: bigger everywhere): `ART_SOLDIER` 1.45, aircraft 1.5× `VEH_W`; the CSS block at the end of
+    `styles.css` sizes painted `img[src*="art/"]` by height (they are upright figures, the old icons were wide guns).
 
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials

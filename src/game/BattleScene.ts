@@ -51,7 +51,7 @@ const NUM_FONT = '"Saira Condensed", "Arial Narrow", sans-serif';
 /** A Sniper headshot on a boss (which can't be killed outright) hits for this many times the shot's damage. */
 const BOSS_HEADSHOT = 10;
 /** Painted soldiers and zombies are drawn this much taller than the code-drawn ones were (the art reads better a bit bigger). */
-const ART_SOLDIER = 1.18, ART_ZOMBIE = 1.12;
+const ART_SOLDIER = 1.45, ART_ZOMBIE = 1.12;
 /** Every zombie and boss picture, loaded when the battle starts so nothing pops in mid-wave. */
 const ZOMBIE_ART = [1, 2, 3, 4, 5].map((l) => `z/green${l}`).concat(['yellow', 'burrower', 'red', 'black', 'white', 'purple', 'grey', 'bloater', 'brute', 'juggernaut', 'abomination'].map((k) => `z/${k}`),
   ['exploder', 'leaper', 'titan', 'brood', 'screamer', 'juggernaut'].map((k) => `boss/${k}`));
@@ -1420,8 +1420,8 @@ export class BattleScene extends Phaser.Scene {
   private tdFly(u: Placed, st: Stats, s: Shooter, fl: { orbit: number; speed: number }, padX: number, padY: number, dt: number, sc: number, looks: readonly number[]) {
     const px = this.px, fit = this.crowd;
     // the base on the ground
-    const pad = this.artTex(`u/${u.cls}/pad`, HERO_H * RES * sc * 0.8, true);
-    if (pad) s.body.setTexture(pad.key).setOrigin(0.5, 0.75).setPosition(padX, padY).setDepth(padY - 20).setRotation(0).setFlipX(false).setFlipY(false).setScale((HERO_W * RES * sc * 1.25) / pad.w);
+    const pad = this.artTex(`u/${u.cls}/pad`, HERO_H * RES * sc * 0.95, true);
+    if (pad) s.body.setTexture(pad.key).setOrigin(0.5, 0.75).setPosition(padX, padY).setDepth(padY - 20).setRotation(0).setFlipX(false).setFlipY(false).setScale((HERO_W * RES * sc * 1.5) / pad.w);
     else s.body.setTexture(`base-${u.cls}`).setOrigin(0.5, 1).setPosition(padX, padY).setDepth(padY).setRotation(0).setFlipX(false).setFlipY(false).setScale(sc);
     let gx = padX, gy = padY - 6 * px * fit, hd = 0;
     if (this.mz && isSpot(u.slot)) {
@@ -1464,7 +1464,7 @@ export class BattleScene extends Phaser.Scene {
     const plane = u.cls === 'plane', face = s.face ?? 1;
     // painted aircraft (nose to the right: the plane seen from above, the helicopter from the side)
     const cp = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
-    const cw = VEH_W * RES * sc * 0.95 * 1.25, ca = cp ? this.artTex(cp, cw * (artMeta(cp)![1] / artMeta(cp)![0]), true) : null;
+    const cw = VEH_W * RES * sc * 0.95 * 1.5, ca = cp ? this.artTex(cp, cw * (artMeta(cp)![1] / artMeta(cp)![0]), true) : null;
     if (ca) { s.craft.setTexture(ca.key).setPosition(gx, ay).setScale(cw / ca.w * (ca.m[0] / artMeta(cp!)![0])); const cs = this.artTex(cp!, cw * (artMeta(cp!)![1] / artMeta(cp!)![0]))!; s.shade.setTexture(cs.key).setScale((cw / cs.w) * 0.85, (cw / cs.w) * (plane ? 0.85 : 0.35)); }   // the shadow without the white edge
     else s.craft.setTexture(v.key).setPosition(gx, ay).setScale(sc * 0.95);
     if (plane) { s.craft.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); s.shade.setRotation(hd).setFlipX(false).setFlipY(Math.cos(hd) < 0); }

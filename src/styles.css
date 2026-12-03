@@ -2566,3 +2566,24 @@ body.td:not(:has(#app.wide)) .up-note { display: grid; place-items: center; text
 img[src*="art/"] { image-rendering: auto !important; object-fit: contain; }
 .gd-ic img.art { width: 2.4em; height: 2.4em; object-fit: contain; display: block; margin: 0 auto; }
 .gd-big img.art { width: 64px; height: 64px; object-fit: contain; }
+
+/* Painted art is upright figures, not wide gun icons: size it by height, and bigger everywhere (owner 2026-12-03). */
+#tddock .td-card img[src*="art/"] { aspect-ratio: auto; width: auto; max-width: 100%; height: calc(100% - 18px); max-height: 78px; }
+body.td #app.wide #tddock .td-card img[src*="art/"] { width: auto; max-width: 100%; height: 60px; max-height: none; }
+.up-pic { width: 70px; height: 64px; }
+.up-pic img[src*="art/"] { width: auto; max-width: 66px; height: 60px; max-height: 60px; }
+.up-btn > img.tp-gun[src*="art/"] { width: auto; max-width: 56px; height: 54px; }
+.td-up .tp-gun[src*="art/"] { width: auto; height: 34px; }
+.tt-ic img.tp-gun[src*="art/"] { width: auto; max-width: 50px; height: 50px; }
+.ti-pic img.tp-gun[src*="art/"] { width: auto; height: 46px; }
+.ti-detail .ti-pic.big img.tp-gun[src*="art/"] { width: auto; height: 60px; }
+.tt-port .tp-big { width: 90px; height: 84px; }
+.tt-port .tp-big img[src*="art/"], .tt-port > img[src*="art/"] { width: auto; max-width: 90px; height: 80px; max-height: 80px; }
+.td-uhead img[src*="art/"] { width: auto; height: 50px; }
+.td-roster img[src*="art/"] { width: auto; height: 42px; }
+.td-roster.big img[src*="art/"] { height: 54px; }
+.td-rcard img[src*="art/"] { width: auto; height: 96px; }
+.td-cats img[src*="art/"] { width: 64px; height: 64px; }
+.zg-pic img[src*="art/"] { width: auto; height: 50px; }
+.gd-ic img.art { width: 3.2em; height: 3.2em; }
+.gd-big img.art { width: 76px; height: 76px; }
