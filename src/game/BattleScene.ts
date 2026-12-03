@@ -1730,7 +1730,7 @@ export class BattleScene extends Phaser.Scene {
         if (z.stun && z.stun > 0) { z.stun -= dt; sp = 0; }
         else if (z.kind === 'burrower') {   // digs under for a stretch (can't be hit, moves fast), then comes up further on
           z.digT = (z.digT ?? 2.2 + Math.random() * 1.4) - dt;
-          if (z.digT <= 0 && (z.under || z.p < 0.86)) { z.under = !z.under; z.digT = z.under ? 1.5 : 3.4; const [dx, dy] = this.zScreen(z); this.burst(dx, dy, 0x8a6a42, 8); for (let i = 0; i < 6; i++) this.part('debris', dx, dy, { vx: (Math.random() - 0.5) * 80 * this.px, vy: (Math.random() - 0.5) * 30 * this.px, z: 2 * this.px, vz: (50 + Math.random() * 70) * this.px, life: 0.6, s0: this.px * 0.2, tint: 0x6a4a2a }); }
+          if (z.digT <= 0 && (z.under || z.p < 0.86)) { z.under = !z.under; z.digT = z.under ? 0.75 : 3.4; const [dx, dy] = this.zScreen(z); this.burst(dx, dy, 0x8a6a42, 8); for (let i = 0; i < 6; i++) this.part('debris', dx, dy, { vx: (Math.random() - 0.5) * 80 * this.px, vy: (Math.random() - 0.5) * 30 * this.px, z: 2 * this.px, vz: (50 + Math.random() * 70) * this.px, life: 0.6, s0: this.px * 0.2, tint: 0x6a4a2a }); }
           if (z.under) sp *= 2.4;
         }
         const pk = this.pK(z.path ?? 0);
