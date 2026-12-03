@@ -107,7 +107,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - Panel layout (owner 2026-12-01, `upFrame` / `soldierPanel`): picture, name and stat chips (DPS, kills, XP); then
     targeting ◀ name ▶ and Sell on one line; then the boost chips; then a card per path (`.up-path`: path name, pips,
     the tier owned) whose button shows the next tier's picture, name, what it does (sentence + chips + DPS change) and
-    its price. A closed path says why. Upright phones stand the three paths side by side (no sentence: long press).
+    its price. Upright phones stand the three paths side by side (no sentence: long press).
+    Simpler panel (owner 2026-12-03): a big portrait (92px, 80 on short screens, 74 upright), and a maxed or closed path
+    is one short line (`.up-path.mini`: name, pips, ★ Maxed / 🔒; the reason on a long press); buy buttons show the
+    next tier's picture at up to 70px.
   - A long press on anything with `data-help` shows that text above it (`#tdtip`). A long press never buys.
   - A double tap on a soldier card (`doubleTap`) opens its upgrade tree (`showInfo`), and on a hero card, the hero's
     page. The tree has ◀ ▶ through the soldiers, a portrait card, and a 3 × 5 grid of round tier badges. Tapping a tier

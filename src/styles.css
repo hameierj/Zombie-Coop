@@ -2596,3 +2596,30 @@ body.td #app.wide #tddock .td-card img[src*="art/"] { width: auto; max-width: 10
 #tddock .td-card:has(img[src*="art/"]) > span, #tddock .td-card .td-cxp { z-index: 1; }
 body.td #app.wide #tddock > .tb-grid { grid-auto-rows: 108px; }
 body.td #app.wide #tddock .td-card img[src*="art/"] { height: 100%; max-height: none; }
+/* Upgrade panel, simpler and with bigger pictures (owner 2026-12-03): a big portrait, maxed and closed paths as one
+   short line each, larger tier pictures on the buy buttons. */
+.up-pic { width: 92px; height: 92px; border-radius: 14px; }
+.up-pic img[src*="art/"] { width: auto; max-width: 88px; height: 88px; max-height: 88px; }
+.up-head { align-items: flex-start; }
+.up-id > b { font-size: 20px; }
+.up-path.mini { flex-direction: row; align-items: center; gap: 8px; padding: 7px 10px; }
+.up-path.mini b { flex: none; font: 800 10.5px/1.2 Inter, system-ui, sans-serif; letter-spacing: .07em; text-transform: uppercase; color: #9fb4cc; white-space: nowrap; }
+.up-path.mini em { margin-left: auto; min-width: 0; font: 700 11.5px/1.2 Inter, system-ui, sans-serif; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-path.mini.max { border-color: #2f7a48; background: #12261a; }
+.up-path.mini.max em { color: #8ef0a6; }
+.up-path.mini.shut { opacity: .55; }
+.up-path.mini.shut em { color: var(--muted); }
+.up-btn { min-height: 74px; }
+.up-btn > img.tp-gun[src*="art/"] { max-width: 70px; height: 70px; }
+.uu-t { font-size: 10.5px; }
+.uu-btn { min-height: 34px; }
+@media (max-height: 520px) { .up-pic { width: 80px; height: 80px; } .up-pic img[src*="art/"] { max-width: 76px; height: 76px; max-height: 76px; }
+  .up-btn { min-height: 62px; } .up-btn > img.tp-gun[src*="art/"] { max-width: 58px; height: 58px; } }
+body.td:not(:has(#app.wide)) .up-pic { width: 74px; height: 74px; }
+body.td:not(:has(#app.wide)) .up-pic img[src*="art/"] { max-width: 70px; height: 70px; max-height: 70px; }
+body.td:not(:has(#app.wide)) .up-path.mini { flex-direction: column; align-items: stretch; justify-content: center; gap: 5px; padding: 8px 6px; }
+body.td:not(:has(#app.wide)) .up-path.mini em { margin-left: 0; text-align: center; font-size: 12px; }
+body.td:not(:has(#app.wide)) .up-path.mini .up-pips { width: auto; }
+.up-id > b { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 18px; }
+body.td:not(:has(#app.wide)) .up-btn { min-height: 0; }
+body.td:not(:has(#app.wide)) .up-btn > img.tp-gun[src*="art/"] { max-width: 56px; height: 52px; }
