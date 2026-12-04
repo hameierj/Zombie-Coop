@@ -374,9 +374,9 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   `refHeight`). Until a picture loads (or when there is none) the old code-drawn art is used, so nothing breaks.
   - White outline (owner 2026-12-03: units blended into the maps): `artCanvas(p, h, true)` / `artTex(…, true)` pads the
     picture and draws a white edge round it, for soldiers, heroes, aircraft, pads and the drag ghost (not zombies).
-  - Gun-only recoil (owner 2026-12-03): `artSplit` cuts each painted soldier into body and gun layers (the band round
-    the muzzle height in front of the body's middle: gun and hands). The body stays still; `Shooter.gunArt` kicks back
-    along the aim with a small muzzle climb, and `s.tip` follows it.
+  - Recoil (owner 2026-12-04): the painted soldier moves as one piece. A shot nudges it back along the aim (0.45 of
+    `s.recoil`) with a small shoulder punch (0.035 rad), and it leans only slightly toward the target (0.15). An earlier
+    `artSplit` cut a rectangle round the gun out of the picture and slid it; that split the gun in two on every shot.
   - Scene: soldiers (`ART_SOLDIER`; feet anchor, flip, aim tilt, muzzle at `s.tip`), zombies
     (`ART_ZOMBIE`, painted ones face right, `z.goRight`; no kind tint on painted ones, status tints stay), aircraft and
     pads in `tdFly`, gadgets (`gadgetArt`), and `SKINS`: shared textures (muzzle, boom, arrow, grenade, shell, coin,
