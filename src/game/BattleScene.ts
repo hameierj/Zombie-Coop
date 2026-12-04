@@ -741,20 +741,6 @@ export class BattleScene extends Phaser.Scene {
     const m: ArtMeta = P ? [m0[0] * W / w0, m0[1] * H / h0, (m0[2] * w0 + P) / W, (m0[3] * h0 + P) / H, (m0[4] * w0 + P) / W, (m0[5] * h0 + P) / H] : m0;
     return { key: c.key, m, w: W, h: H };
   }
-  /** A painted soldier cut in two (owner 2026-12-03: only the gun should recoil): the gun and the hands on it (the band
-   * round the muzzle height, in front of the body's middle) and the rest. Same size and anchors as the whole picture. */
-  private artSplit(a: { key: string; m: ArtMeta; w: number; h: number }): { body: string; gun: string } {
-    const body = `${a.key}|b`, gun = `${a.key}|g`;
-    if (this.textures.exists(gun)) return { body, gun };
-    const src = this.textures.get(a.key).getSourceImage() as HTMLCanvasElement, W = a.w, H = a.h, m = a.m;
-    const x0 = Math.round(W * Math.min(0.85, m[2] + 0.08)), y0 = Math.max(0, Math.round(H * (m[5] - 0.17))), y1 = Math.min(H, Math.round(H * (m[5] + 0.2)));
-    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
-    const g = mk(), b = mk(), gc = g.getContext('2d')!, bc = b.getContext('2d')!;
-    gc.drawImage(src, x0, y0, W - x0, y1 - y0, x0, y0, W - x0, y1 - y0);
-    bc.drawImage(src, 0, 0); bc.clearRect(x0, y0, W - x0, y1 - y0);
-    this.textures.addCanvas(body, b); this.textures.addCanvas(gun, g);
-    return { body, gun };
-  }
   /** The soldier's body with its upgrade gear (every tier bought adds something), made the first time it's needed. */
   private gearTex(cls: ClassId, tiers: readonly number[], frame: number) {
     const g = gearBody(cls, tiers, frame);
@@ -1383,17 +1369,17 @@ export class BattleScene extends Phaser.Scene {
       const art = ap ? this.artTex(ap, HERO_H * RES * sc * ART_SOLDIER / refHeight(ap) * (artMeta(ap)?.[1] ?? 1), true) : null;
       if (art) {
         const m = art.m, k = (HERO_H * RES * sc * ART_SOLDIER) / refHeight(ap!) * (m[1] / art.h);
-        // the body stays put (it only leans toward the aim and breathes); the gun and hands kick back along the aim and
-        // the muzzle climbs a little (owner 2026-12-03: the whole body used to rock back)
-        const tilt = face * Math.max(-0.35, Math.min(0.35, Math.sin(s.aim))) * 0.4 + swing * 0.35;
+        // The picture moves as one piece (owner 2026-12-04: cutting the gun out of the painting split it in two on every
+        // shot, with a hand sliding off and a notch in the body). A shot nudges the whole soldier back along the aim with
+        // a small shoulder punch that settles at once; it leans only slightly toward the target, and breathes.
+        const tilt = face * Math.max(-0.35, Math.min(0.35, Math.sin(s.aim))) * 0.15 + swing * 0.35;
+        const back = Math.max(0, s.recoil) * px * fit * 0.45, rx = -Math.cos(s.aim) * back, ry = -Math.sin(s.aim) * back * 0.3;
+        const rot = tilt - face * Math.max(0, kick) * 0.035;
         const sx = k, sy = k * (1 + Math.sin(this.time.now / 700 + u.id) * 0.012);
-        const parts = this.artSplit(art), ox0 = face < 0 ? 1 - m[2] : m[2];
-        s.body.setTexture(parts.body).setOrigin(ox0, m[3]).setPosition(fx, fy).setDepth(fy).setFlipX(face < 0).setRotation(tilt).setScale(sx, sy);
-        const back = s.recoil * px * fit * 0.9, rx = -Math.cos(s.aim) * back, ry = -Math.sin(s.aim) * back * 0.6, climb = -face * kick * 0.1;
-        if (!s.gunArt) s.gunArt = this.add.image(0, 0, parts.gun);
-        s.gunArt.setVisible(true).setTexture(parts.gun).setOrigin(ox0, m[3]).setPosition(fx + rx, fy + ry).setDepth(fy + 0.5).setFlipX(face < 0).setRotation(tilt + climb).setScale(sx, sy);
-        // the gun tip: from the feet to the painted muzzle, turned with the gun
-        const ox = (m[4] - m[2]) * art.w * sx * face, oy = (m[5] - m[3]) * art.h * sy, c = Math.cos(tilt + climb), sn = Math.sin(tilt + climb);
+        s.gunArt?.setVisible(false);
+        s.body.setTexture(art.key).setOrigin(face < 0 ? 1 - m[2] : m[2], m[3]).setPosition(fx + rx, fy + ry).setDepth(fy).setFlipX(face < 0).setRotation(rot).setScale(sx, sy);
+        // the gun tip: from the feet to the painted muzzle, turned with the picture
+        const ox = (m[4] - m[2]) * art.w * sx * face, oy = (m[5] - m[3]) * art.h * sy, c = Math.cos(rot), sn = Math.sin(rot);
         s.tip = [fx + rx + ox * c - oy * sn, fy + ry + ox * sn + oy * c];
       } else {
         s.tip = undefined; s.gunArt?.setVisible(false);
