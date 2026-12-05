@@ -1623,8 +1623,12 @@ export class BattleScene extends Phaser.Scene {
         v.y = y * (1 + sq);
       });
     };
-    deform(me, s.rest!);
-    if (s.mesh0 && s.rest0 && (s.fadeT ?? 9) < (s.fadeDur ?? 0)) deform(s.mesh0, s.rest0);
+    const place = (mesh: Phaser.GameObjects.Mesh) => (mesh as unknown as { preUpdate(): void }).preUpdate();
+    // Phaser works out where a mesh's points land on screen in its preUpdate, which runs before this update: a mesh
+    // rebuilt here would have no points on screen this frame and draw nothing (a one-frame blink on every pose change,
+    // owner 2026-12-05), and a bent one would lag a frame. So place the points again now.
+    deform(me, s.rest!); place(me);
+    if (s.mesh0 && s.rest0 && (s.fadeT ?? 9) < (s.fadeDur ?? 0)) { deform(s.mesh0, s.rest0); place(s.mesh0); }
   }
   private tdField(u: Placed, st: Stats, s: Shooter, dt: number) {
     const px = this.px, k = this.crowd;
