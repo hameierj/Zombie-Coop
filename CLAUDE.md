@@ -78,6 +78,10 @@ merging pull requests.
   player count. Keep the idle game's art, units, zombies and bosses where they fit.
 - Ask the owner before big design calls.
 
+## Open items the owner parked (2026-12-05): remind them when a session wraps up or asks what's next
+- **Unit-by-unit rethink:** go through every unit one at a time and rethink its art, upgrades and knowledge perks.
+- **Beautiful maps:** make the maps much more visually beautiful.
+
 ## Tower defense (current game; design in `docs/td-design.md`)
 `TD = true` in `src/core/td/run.ts` turns the game into a path-upgrade tower defense. It replaces the wave-survival
 mode below (which stays in the code, unreachable, as do the idle systems).
@@ -404,6 +408,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     model drifted the proportions or ignored the pose): "redraw this exact character AIMING" from the standing picture,
     then "one instant later, just after he fires" from the aim; cut and sized by `tools/art/poses.py`. Tier-5 glows
     sometimes drop out of the poses.
+  - Shot effects (owner 2026-12-05: lacklustre next to the painted soldiers): tracers are a glowing streak with a
+    white-hot core sized by `crowd` (the draw loop of `this.tracers`), muzzle flashes `FLASH_ART` (1.8x) bigger on painted
+    soldiers with a random twist and size per shot (`flashJ`, `flashS`), a smoke puff and a glow at the muzzle for
+    `SMOKY` guns, bigger turning impact sparks, a bigger three-layer shotgun cone with 4 pellets per zombie.
   - Scene: soldiers (`ART_SOLDIER`; feet anchor, flip, aim tilt, muzzle at `s.tip`), zombies
     (`ART_ZOMBIE`, painted ones face right, `z.goRight`; no kind tint on painted ones, status tints stay), aircraft and
     pads in `tdFly`, gadgets (`gadgetArt`), and `SKINS`: shared textures (muzzle, boom, arrow, grenade, shell, coin,

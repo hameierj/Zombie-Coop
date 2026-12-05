@@ -124,7 +124,7 @@ interface Zombie {
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; /** the painted gun and hands, cut from the picture so only they kick back */ gunArt?: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
   /** Tower defense: which way it faces (1 right, -1 left), seconds since its last shot, and the size of its muzzle flash. */
-  face?: 1 | -1; idle?: number; flashK?: number;
+  face?: 1 | -1; idle?: number; flashK?: number; /** this shot's flash twist and size (it flickers shot to shot) */ flashJ?: number; flashS?: number;
   /** Signature moves: spin-up (0…1), seconds to the next fan of shots / called shot / thing left on the road, shots left in a fan. */
   spinUp?: number; burstT?: number; burstLeft?: number; powerT?: number; zoneT?: number; pzT?: number;
   /** Flying units: the aircraft's shadow on the ground. */
@@ -159,6 +159,10 @@ const ANIM: Partial<Record<ClassId, AnimStyle>> = { shotgun: 'heavy', sniper: 'h
 /** Seconds of wind-up before a throw or a bow shot. */
 const WIND: Partial<Record<AnimStyle, number>> = { throw: 0.2, bow: 0.28 };
 const BEND_ROWS = 8;
+/** Muzzle flashes on painted soldiers are drawn this much bigger (owner 2026-12-05: shots looked lacklustre). */
+const FLASH_ART = 1.8;
+/** Guns that leave a puff of smoke at the muzzle on every shot (the machine gun on some). */
+const SMOKY = new Set<ClassId>(['pistol', 'rifle', 'mg', 'shotgun', 'sniper', 'engineer', 'rail', 'grenade', 'mortar']);
 /** Seconds after a shot that a soldier with pose pictures shows its recoil, and keeps aiming. */
 const POSE_KICK = 0.11, POSE_AIM = 1.4;
 const KICK: Partial<Record<ClassId, number>> = { cryo: 0.5, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
@@ -1410,7 +1414,7 @@ export class BattleScene extends Phaser.Scene {
       if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
       s.gun.setVisible(u.hero !== 'chad' && !art).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(UD(fy) + 0.01).setScale(sc);
       if (u.cls === 'zoo' || u.cls === 'drone') this.tdPets(u, st, fx, fy, dt, looks);
-      s.flash.setScale(sc * (s.flashK ?? 1)).setRotation(s.aim);
+      s.flash.setScale(sc * (s.flashK ?? 1) * (s.tip ? FLASH_ART : 1) * (s.flashS ?? 1) * (0.75 + 0.25 * Math.max(0, s.flashT) / 0.06)).setRotation(s.aim + (s.flashJ ?? 0));
       s.flashT -= dt;
       s.flash.setVisible(s.flashT > 0);
       if (s.flashT > 0) { const [mx, my] = this.muzzle(s); s.flash.setPosition(mx, my).setDepth(UD(fy) + 0.02); }
@@ -2256,12 +2260,18 @@ export class BattleScene extends Phaser.Scene {
       s.recoil = KICK[cls] ?? 1.5;
       s.flashK = FLASH_K[cls] ?? 1;
       if (!s.shade) this.animKick(s, cls);
+      s.flashJ = (Math.random() - 0.5) * 0.5; s.flashS = 0.85 + Math.random() * 0.4;
     } else {
       s.aim = Phaser.Math.Clamp(Math.atan2(ty - s.gun.y, tx - s.gun.x), -0.5, 0.5);
       s.recoil = cls === 'sniper' || cls === 'shotgun' ? 3 : 1.5;
     }
     const [mx, my] = this.muzzle(s);
     if (TD && !s.shade) this.shotExtras(s, cls, mx, my);
+    if (TD && !s.shade && SMOKY.has(cls) && (cls !== 'mg' || Math.random() < 0.3)) {   // a puff that drifts off along the shot and rises
+      const k = this.crowd;
+      this.part('smoke', mx + Math.cos(s.aim) * 3 * px * k, my + Math.sin(s.aim) * 3 * px * k, { vx: Math.cos(s.aim) * 26 * px, vy: Math.sin(s.aim) * 26 * px - 6 * px, life: 0.45 + Math.random() * 0.25, s0: (2.2 * px * k) / 56, s1: (7 * px * k) / 56, damp: 4, v: 1, a: 0.45 });
+      this.light(mx, my, 16 * k, 0xffc27a, 0.55, 0.05);
+    }
     if (TD && fx) this.hitStatusFx(hits, fx);
     sfx.shot(SHOT_SFX[cls] ?? cls);
     if (cls !== 'bow' && cls !== 'drone' && cls !== 'farmer' && cls !== 'chemist' && cls !== 'banker' && cls !== 'zoo' && cls !== 'comms' && Math.random() < 0.35) this.light(mx, my, 22, 0xffc080, 0.5, 0.05);
@@ -2372,11 +2382,11 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'shotgun': {   // a wide gout of fire and smoke from the muzzle, pellets fanning out to everything in front
         s.flashT = 0.08; const k = this.crowd, c = fx?.col ?? 0xffc890;
-        const cone = this.add.graphics().setDepth(8690).setBlendMode(Phaser.BlendModes.ADD), L = 30 * px * k;
-        for (const [w, col, al] of [[0.34, c, 0.35], [0.18, 0xfff2c8, 0.7]] as const) { cone.fillStyle(col, al); cone.beginPath(); cone.moveTo(mx, my); cone.arc(mx, my, L, s.aim - w, s.aim + w); cone.closePath(); cone.fillPath(); }
+        const cone = this.add.graphics().setDepth(8690).setBlendMode(Phaser.BlendModes.ADD), L = 44 * px * k;
+        for (const [w, col, al] of [[0.36, c, 0.45], [0.2, 0xfff2c8, 0.85], [0.08, 0xffffff, 0.9]] as const) { cone.fillStyle(col, al); cone.beginPath(); cone.moveTo(mx, my); cone.arc(mx, my, L, s.aim - w, s.aim + w); cone.closePath(); cone.fillPath(); }
         this.tweens.add({ targets: cone, alpha: 0, duration: 110, onComplete: () => cone.destroy() });
         this.light(mx, my, 34, c, 0.8, 0.08);
-        for (const z of hits) { const [x, y] = this.zombieCenter(z); for (let i = 0; i < 3; i++) this.tracer(mx, my, x + (Math.random() - 0.5) * 9 * px, y + (Math.random() - 0.5) * 9 * px, 0.8, c, 0.07); this.hitFx(x, y, true); }
+        for (const z of hits) { const [x, y] = this.zombieCenter(z); for (let i = 0; i < 4; i++) this.tracer(mx, my, x + (Math.random() - 0.5) * 11 * px, y + (Math.random() - 0.5) * 11 * px, 1, c, 0.08); this.hitFx(x, y, true); }
         break;
       }
       case 'sniper': {   // a thunderclap: a ring off the muzzle, a white lance, and a thin trail of vapour hanging in the air
@@ -2397,7 +2407,7 @@ export class BattleScene extends Phaser.Scene {
       case 'mg': {   // a hose of tracers: every third round burns brighter, the muzzle never stops flickering
         s.flashT = 0.06; s.flashK = 1 + Math.random() * 0.5; s.n = (s.n ?? 0) + 1;
         const ex = tx + (Math.random() - 0.5) * 5 * px, ey = ty + (Math.random() - 0.5) * 5 * px, hot = s.n % 3 === 0, c = fx?.col ?? (hot ? 0xff9a4a : 0xffc878);
-        this.tracer(mx, my, ex, ey, hot ? 1.7 : 1.1, c, hot ? 0.09 : 0.06); if (hot) this.tracer(mx, my, ex, ey, 0.5, 0xffffff, 0.06);
+        this.tracer(mx, my, ex, ey, hot ? 1.8 : 1.2, c, hot ? 0.09 : 0.07); if (hot) this.tracer(mx, my, ex, ey, 0.5, 0xffffff, 0.06);
         this.hitFx(ex, ey); if (hot) this.light(ex, ey, 9, c, 0.5, 0.06);
         if ((s.spinUp ?? 0) > 0.8 && Math.random() < 0.3) this.light(mx, my, 18, 0xff7a3a, 0.5, 0.06);
         break;
@@ -2970,8 +2980,12 @@ export class BattleScene extends Phaser.Scene {
     // tracers: a short bright dash flying from the muzzle to the target
     const g = this.glowG; g.clear();
     for (const t of this.tracers) {
-      const f = t.t / t.life, a = Math.min(1, f * 2.6), b = Math.min(1, f * 2.6 + 0.4);
-      g.lineStyle(t.w * this.px * 0.7, t.col, 0.95).lineBetween(t.x1 + (t.x2 - t.x1) * a, t.y1 + (t.y2 - t.y1) * a, t.x1 + (t.x2 - t.x1) * b, t.y1 + (t.y2 - t.y1) * b);
+      // a glowing streak with a white-hot core (owner 2026-12-05: thin 1 px dashes looked lacklustre next to painted soldiers)
+      const f = t.t / t.life, a = Math.min(1, f * 2.2), b = Math.min(1, f * 2.2 + 0.55), W = t.w * this.px * (TD ? 1.25 * this.crowd : 0.7);
+      const ax = t.x1 + (t.x2 - t.x1) * a, ay = t.y1 + (t.y2 - t.y1) * a, bx = t.x1 + (t.x2 - t.x1) * b, by = t.y1 + (t.y2 - t.y1) * b, fade = 1 - Math.max(0, f - 0.6) / 0.4;
+      if (TD) g.lineStyle(W * 2.6, t.col, 0.28 * fade).lineBetween(ax, ay, bx, by);
+      g.lineStyle(W, t.col, 0.95 * fade).lineBetween(ax, ay, bx, by);
+      if (TD && t.w >= 1) g.lineStyle(Math.max(1, W * 0.38), 0xffffff, 0.9 * fade).lineBetween(ax + (bx - ax) * 0.35, ay + (by - ay) * 0.35, bx, by);
     }
     for (const r of this.rings) { const f = r.t / r.life; g.lineStyle(this.px * (2.4 * (1 - f) + 0.4), 0xffe6be, 0.55 * (1 - f)).strokeEllipse(r.x, r.y, r.r * f * 2, r.r * f * 1.1); }
   }
@@ -2983,8 +2997,8 @@ export class BattleScene extends Phaser.Scene {
   private spark(x: number, y: number) {
     if (this.sparksLive >= 60 * FX_CAP[fxLevel] || this.fxThin()) return;
     this.sparksLive++;
-    const s = this.take('spark').setPosition(x, y).setScale(this.S).setBlendMode(Phaser.BlendModes.ADD).setDepth(8700).setAlpha(1);
-    this.tweens.add({ targets: s, alpha: 0, duration: 90, onComplete: () => { this.sparksLive--; this.give(s); } });
+    const s = this.take('spark').setPosition(x, y).setScale(this.S * (TD ? 1.5 + Math.random() * 0.6 : 1)).setRotation(Math.random() * 6.28).setBlendMode(Phaser.BlendModes.ADD).setDepth(8700).setAlpha(1);
+    this.tweens.add({ targets: s, alpha: 0, scale: s.scale * 1.3, duration: TD ? 120 : 90, onComplete: () => { this.sparksLive--; this.give(s); } });
   }
   private burst(x: number, y: number, color: number, n: number) { if (this.fxThin()) return; n = Math.round(n * FX_KEEP[fxLevel]); if (n < 1) return; this.gibs.setParticleTint(color); this.gibs.explode(n, x, y); }
   private take(key: string) {
