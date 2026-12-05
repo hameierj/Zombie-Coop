@@ -764,7 +764,7 @@ export class BattleScene extends Phaser.Scene {
       this.heroTags.set(u.id, t);
     }
     if (t.text !== txt) t.setText(txt);
-    t.setPosition(Math.round(x), Math.round(y)).setDepth(y + 2000);
+    t.setPosition(Math.round(x), Math.round(y)).setDepth(8589);
   }
   private tdHeroTick(dt: number) {
     const now = run.s?.clock ?? 0;
@@ -1328,6 +1328,9 @@ export class BattleScene extends Phaser.Scene {
     for (const [id, arr] of this.pets) if (!want.has(`td-${id}`)) { for (const p of arr) p.img.destroy(); this.pets.delete(id); }
     for (const [id, t] of this.heroTags) if (!want.has(`td-${id}`)) { t.destroy(); this.heroTags.delete(id); }
     const px = this.px, fit = this.tdFit(), sc = this.S * fit;
+    // Units draw above the battlefield's colour grade (owner 2026-12-05: soldiers looked dull next to the helicopter,
+    // which flies above it), in a band between the grade (8500) and shots (8590), still sorted top to bottom.
+    const UD = (y: number) => this.unitDepth(y);
     this.crowd = fit;   // muzzle flashes and shadows follow the soldiers' size
     if (!this.streamG) this.streamG = this.add.graphics().setDepth(8590).setBlendMode(Phaser.BlendModes.ADD);
     this.streamG.clear();
@@ -1377,13 +1380,13 @@ export class BattleScene extends Phaser.Scene {
         const rot = tilt - face * Math.max(0, kick) * 0.035;
         const sx = k, sy = k * (1 + Math.sin(this.time.now / 700 + u.id) * 0.012);
         s.gunArt?.setVisible(false);
-        s.body.setTexture(art.key).setOrigin(face < 0 ? 1 - m[2] : m[2], m[3]).setPosition(fx + rx, fy + ry).setDepth(fy).setFlipX(face < 0).setRotation(rot).setScale(sx, sy);
+        s.body.setTexture(art.key).setOrigin(face < 0 ? 1 - m[2] : m[2], m[3]).setPosition(fx + rx, fy + ry).setDepth(UD(fy)).setFlipX(face < 0).setRotation(rot).setScale(sx, sy);
         // the gun tip: from the feet to the painted muzzle, turned with the picture
         const ox = (m[4] - m[2]) * art.w * sx * face, oy = (m[5] - m[3]) * art.h * sy, c = Math.cos(rot), sn = Math.sin(rot);
         s.tip = [fx + rx + ox * c - oy * sn, fy + ry + ox * sn + oy * c];
       } else {
         s.tip = undefined; s.gunArt?.setVisible(false);
-        s.body.setTexture(this.gearTex(u.cls, looks, bob)).setOrigin(0.5, 1).setPosition(fx, fy).setDepth(fy)
+        s.body.setTexture(this.gearTex(u.cls, looks, bob)).setOrigin(0.5, 1).setPosition(fx, fy).setDepth(UD(fy))
           .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
       }
       s.recoil = s.recoil > 0 ? Math.max(0, s.recoil - dt * 22) : Math.min(0, s.recoil + dt * 22);   // (a melee lunge is a negative kick)
@@ -1393,13 +1396,13 @@ export class BattleScene extends Phaser.Scene {
       const gg = gearGun(u.cls, looks, st.evo);   // the gun with its upgrade parts
       if (gg) { if (!this.textures.exists(gg.key)) this.textures.addCanvas(gg.key, gg.canvas); gk = gg.key; }
       if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
-      s.gun.setVisible(u.hero !== 'chad' && !art).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(fy + 1).setScale(sc);
+      s.gun.setVisible(u.hero !== 'chad' && !art).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(UD(fy) + 0.01).setScale(sc);
       if (u.hero) this.heroTag(u, fx, fy - HERO_H * px * fit - 2 * px);
       if (u.cls === 'zoo' || u.cls === 'drone') this.tdPets(u, st, fx, fy, dt, looks);
       s.flash.setScale(sc * (s.flashK ?? 1)).setRotation(s.aim);
       s.flashT -= dt;
       s.flash.setVisible(s.flashT > 0);
-      if (s.flashT > 0) { const [mx, my] = this.muzzle(s); s.flash.setPosition(mx, my).setDepth(fy + 2); }
+      if (s.flashT > 0) { const [mx, my] = this.muzzle(s); s.flash.setPosition(mx, my).setDepth(UD(fy) + 0.02); }
       if (dt > 0 && this.phase === 'wave') { this.tdFire(u, st, s, dt); if (st.zone?.aimed) this.tdZoneAimed(u, st, s, dt); }
       if (u.cls === 'flamer' && !u.hero && this.phase === 'wave' && (s.idle ?? 9) < 0.45 && s.tx !== undefined) this.flameStream(s, this.shotFx(u, st), dt);
     }
@@ -1423,12 +1426,14 @@ export class BattleScene extends Phaser.Scene {
   /** A helicopter or plane. What's placed (and tapped) is its base: a helipad or a hangar. The aircraft itself goes
    * anywhere on the map: the helicopter chases the zombie its targeting picks and comes home when there's nothing
    * to shoot; the plane flies its route. Each fights whatever is within its own range of where it is. */
+  /** Depth for a unit on the ground at screen y: above the colour grade, below shots (see `tdShooters`). */
+  private unitDepth(y: number) { return 8501 + Math.max(0, Math.min(1, y / Math.max(1, this.H))) * 80; }
   private tdFly(u: Placed, st: Stats, s: Shooter, fl: { orbit: number; speed: number }, padX: number, padY: number, dt: number, sc: number, looks: readonly number[]) {
     const px = this.px, fit = this.crowd;
     // the base on the ground
     const pad = this.artTex(`u/${u.cls}/pad`, HERO_H * RES * sc * 0.95, true);
-    if (pad) s.body.setTexture(pad.key).setOrigin(0.5, 0.75).setPosition(padX, padY).setDepth(padY - 20).setRotation(0).setFlipX(false).setFlipY(false).setScale((HERO_W * RES * sc * 1.5) / pad.w);
-    else s.body.setTexture(`base-${u.cls}`).setOrigin(0.5, 1).setPosition(padX, padY).setDepth(padY).setRotation(0).setFlipX(false).setFlipY(false).setScale(sc);
+    if (pad) s.body.setTexture(pad.key).setOrigin(0.5, 0.75).setPosition(padX, padY).setDepth(this.unitDepth(padY - 20)).setRotation(0).setFlipX(false).setFlipY(false).setScale((HERO_W * RES * sc * 1.5) / pad.w);
+    else s.body.setTexture(`base-${u.cls}`).setOrigin(0.5, 1).setPosition(padX, padY).setDepth(this.unitDepth(padY)).setRotation(0).setFlipX(false).setFlipY(false).setScale(sc);
     let gx = padX, gy = padY - 6 * px * fit, hd = 0;
     if (this.mz && isSpot(u.slot)) {
       const [bx, by] = slotSpot(u.slot);
@@ -1513,7 +1518,7 @@ export class BattleScene extends Phaser.Scene {
       const bob = p.air ? Math.sin(this.time.now / 180 + i * 2) * 1.5 * px : Math.abs(Math.sin(this.time.now / 130 + i)) * -1.5 * px;
       const sc = this.S * fit * p.k * (p.kind === 'drone-bot' ? 0.75 : 0.95);
       if (Math.abs(p.x - ox) > 0.05) p.img.setFlipX(p.x < ox && p.kind !== 'drone-bot');
-      p.img.setPosition(p.x, p.y + bob).setScale(sc).setDepth(p.air ? 8635 : p.y + 2);
+      p.img.setPosition(p.x, p.y + bob).setScale(sc).setDepth(p.air ? 8635 : this.unitDepth(p.y) + 0.03);
     });
   }
   /** Send a unit's companions at these zombies: an animal runs or swoops in and mauls it; the drone slides over and shoots. */

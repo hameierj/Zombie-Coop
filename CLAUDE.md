@@ -375,6 +375,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - White outline (owner 2026-12-03: units blended into the maps; thinned twice 2026-12-05: now a hairline, 0.5% of the height, min 1px, 80% white;
     it was 3%, then 1.1%): `artCanvas(p, h, true)` / `artTex(…, true)` pads the
     picture and draws a white edge round it, for soldiers, heroes, aircraft, pads and the drag ghost (not zombies).
+  - Bright units (owner 2026-12-05: soldiers looked dull next to the helicopter): the battlefield's colour grade
+    (`dusk`, a MULTIPLY rectangle at depth 8500, `GRADE` per theme) darkened everything under it, and only aircraft
+    (8640) were above. Ground units, guns, muzzle flashes, pads, ground pets and hero labels now use `unitDepth(y)`:
+    8501–8581, still sorted top to bottom, above the grade and below shots (8590+). Zombies and the map stay graded.
   - Recoil (owner 2026-12-04): the painted soldier moves as one piece. A shot nudges it back along the aim (0.45 of
     `s.recoil`) with a small shoulder punch (0.035 rad), and it leans only slightly toward the target (0.15). An earlier
     `artSplit` cut a rectangle round the gun out of the picture and slid it; that split the gun in two on every shot.
