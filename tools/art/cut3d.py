@@ -1,0 +1,36 @@
+# Cut soldier3d.py renders into game pictures (owner 2026-12-05: the 3D Rifleman).
+# usage: python3 tools/art/cut3d.py LOOKSDIR PREFIX REFLOOK   e.g. ... looks u/rifle/3d b0-m1
+# LOOKSDIR/<look>/d{0-4}.png + meta.json -> public/art/PREFIX/<look>-d{0-4}.webp, and PREFIX/<look>.webp (the
+# three-quarter view, for cards and panels), with artmeta rows [w, h, feet x, feet y, muzzle x, muzzle y]. One scale for
+# every look: REFLOOK's front view is as tall as the painted base picture (u/<cls>/base).
+import os, sys, json, glob
+from PIL import Image, ImageFilter, ImageEnhance
+L, PRE, REF = sys.argv[1:4]; ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+meta = json.load(open(f'{ROOT}/src/game/artmeta.json'))
+base = meta[f"{'/'.join(PRE.split('/')[:2])}/base"]
+for k in [k for k in meta if k.startswith(PRE + '/')]: del meta[k]
+os.makedirs(f'{ROOT}/public/art/{PRE}', exist_ok=True)
+for f in glob.glob(f'{ROOT}/public/art/{PRE}/*.webp'): os.remove(f)
+def outlined(p):
+  im = Image.open(p).convert('RGBA'); a = im.split()[3]
+  # punchier colour, to sit with the painted cartoon art (the renders come out soft and grey)
+  rgb = ImageEnhance.Contrast(ImageEnhance.Color(im.convert('RGB')).enhance(1.35)).enhance(1.12); im = rgb.convert('RGBA'); im.putalpha(a)
+  ol = a.filter(ImageFilter.MaxFilter(5))   # a dark cartoon edge, 2px at render size
+  dark = Image.new('RGBA', im.size, (24, 26, 22, 255)); dark.putalpha(ol); dark.alpha_composite(im); return dark
+r = outlined(f'{L}/{REF}/d0.png'); b = r.getbbox()
+f = base[1] * 0.98 / (b[3] - b[1])
+n = 0
+for d in sorted(os.listdir(L)):
+  mp = f'{L}/{d}/meta.json'
+  if not os.path.exists(mp): continue
+  rm = json.load(open(mp))
+  for di in range(5):
+    im = outlined(f'{L}/{d}/d{di}.png'); W, H = im.size; x0, y0, x1, y1 = im.getbbox()
+    c = im.crop((x0, y0, x1, y1)); c = c.resize((max(1, round(c.width * f)), max(1, round(c.height * f))), Image.LANCZOS)
+    m = rm[f'd{di}']; fx, fy = m['feet']; tx, ty = m['tip']
+    row = [c.width, c.height] + [round(v, 3) for v in ((fx * W - x0) / (x1 - x0), (fy * H - y0) / (y1 - y0), (tx * W - x0) / (x1 - x0), (ty * H - y0) / (y1 - y0))]
+    for nm in [f'{PRE}/{d}-d{di}'] + ([f'{PRE}/{d}'] if di == 1 else []):
+      c.save(f'{ROOT}/public/art/{nm}.webp', 'WEBP', quality=86, method=6); meta[nm] = row
+    n += 1
+json.dump(meta, open(f'{ROOT}/src/game/artmeta.json', 'w'), separators=(',', ':'))
+print('wrote', n, 'pictures; scale', round(f, 3))

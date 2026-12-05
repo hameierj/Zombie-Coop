@@ -68,8 +68,26 @@ export function artCanvas(p: string, h: number, outline = false): { key: string;
   return { key, canvas: c, pad: 0 };
 }
 
-/** A soldier's picture: its furthest path at that tier (the base look with no upgrades). */
-export function unitArt(cls: ClassId, tiers: readonly number[]): string | null {
+/** The 3D Rifleman's look for a build (owner 2026-12-05; must match tools/art/rifle3d.py): the body by the highest tier
+ * (helmet at 1, backpack at 2, patches at 4), the gun by the path past tier 3 (SCAR / marksman rifle on path 1, M4 /
+ * machine gun on path 2, the M1 otherwise), and attachments from tiers 1, 2 and 4 of paths 1 and 2 (a drum replaces the
+ * extended magazine). An Ultimate (`ult` = its path) has its own outfit. */
+export function rifleLook(t: readonly number[], ult?: number): string {
+  if (ult !== undefined) return `u${Math.max(0, Math.min(2, ult))}`;
+  const top = Math.max(t[0], t[1], t[2]), body = top >= 4 ? 3 : top >= 2 ? 2 : top >= 1 ? 1 : 0;
+  const gun = t[0] >= 5 ? 'p1t5' : t[0] >= 3 ? 'scar' : t[1] >= 5 ? 'p2t5' : t[1] >= 3 ? 'm4' : 'm1';
+  const a: string[] = [];
+  if (t[0] >= 1) a.push('reddot');
+  if (t[0] >= 2) a.push('suppressor');
+  if (t[0] >= 4) a.push('laser');
+  if (t[1] >= 1) a.push(t[1] >= 2 ? 'drum' : 'extmag');
+  if (t[1] >= 4 && gun !== 'p2t5') a.push('bipod');
+  a.sort();
+  return `b${body}-${gun}` + (a.length ? '-' + a.join('.') : '');
+}
+/** A soldier's picture: its furthest path at that tier (the base look with no upgrades). `ult`: the path of its Ultimate. */
+export function unitArt(cls: ClassId, tiers: readonly number[], ult?: number): string | null {
+  if (cls === 'rifle') { const k = `u/rifle/3d/${rifleLook(tiers, ult)}`; if (meta[k]) return k; }
   let p = 0;
   for (let i = 1; i < 3; i++) if ((tiers[i] ?? 0) > (tiers[p] ?? 0)) p = i;
   const t = tiers[p] ?? 0, key = t > 0 ? `u/${cls}/p${p}t${Math.min(5, t)}` : `u/${cls}/base`;
@@ -88,7 +106,7 @@ export function zombieArt(kind: string | undefined, lv: number, bossKind?: strin
 /** The height of a sheet's reference figure (its base unit or level-3 green), in that sheet's pixels: every picture
  * from one sheet is scaled by the same factor, so upgrades that add a tall hat or a glow come out bigger, not smaller. */
 export function refHeight(p: string): number {
-  const ref = p.startsWith('u/') ? p.replace(/\/[^/]+$/, '/base') : p.startsWith('h/') ? p.replace(/\/[^/]+$/, '/0') : p;
+  const ref = p.startsWith('u/') ? `u/${p.split('/')[1]}/base` :p.startsWith('h/') ? p.replace(/\/[^/]+$/, '/0') : p;
   const m = meta[ref] ?? meta[p];
   return m ? m[1] * m[3] : 1;
 }

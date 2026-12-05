@@ -1,0 +1,163 @@
+# Render a rigged 3D soldier holding a 3D gun (with attachments) into the game's 5 aiming directions (owner 2026-12-05:
+# the Rifleman built from Meshy models). Arms reach the gun by inverse kinematics; the gun sits at the right shoulder
+# pointing forward.
+# usage: python3 tools/art/soldier3d.py BODY_RIG.glb GUN.glb OUTDIR [att-name=ATT.glb ...]
+#   attachments: reddot, suppressor, laser, extmag, drum, bipod (placed on the gun by its size)
+# Writes OUTDIR/d{0-4}.png (0 toward the camera ... 4 away; the game mirrors the left side) and OUTDIR/meta.json with
+# the feet and the muzzle in each picture (0-1 of the picture).
+import bpy, sys, os, math, json, mathutils
+from mathutils import Vector, Matrix
+from bpy_extras.object_utils import world_to_camera_view
+args = [a for a in sys.argv[1:] if not a.startswith('-')]
+body, gunf, out = args[0], args[1], args[2]
+atts = dict(a.split('=', 1) for a in args[3:])
+GUNLEN = float(os.environ.get('GUNLEN', '1.05'))   # metres, muzzle to stock, for a 1.75 m soldier
+os.makedirs(out, exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene
+
+def imp(f):
+  before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f)
+  return [o for o in bpy.data.objects if o not in before]
+
+objs = imp(body)
+for o in objs:
+  if o.type == 'MESH' and o.name.lower().startswith('icosphere'): bpy.data.objects.remove(o)
+arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+if arm.animation_data: arm.animation_data.action = None
+for pb in arm.pose.bones: pb.matrix_basis = Matrix()
+bpy.context.view_layer.update()
+M = arm.matrix_world
+def bone(n): return next(b for b in arm.pose.bones if b.name.lower() == n.lower())
+def head(n): return M @ bone(n).head
+meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+
+def mesh_bounds(ms):
+  mn = Vector((1e9,) * 3); mx = -mn
+  dg = bpy.context.evaluated_depsgraph_get()
+  for o in ms:
+    e = o.evaluated_get(dg); me = e.to_mesh()
+    for v in me.vertices: p = e.matrix_world @ v.co; mn = Vector(map(min, mn, p)); mx = Vector(map(max, mx, p))
+    e.to_mesh_clear()
+  return mn, mx
+bmn, bmx = mesh_bounds(meshes); H = bmx.z - bmn.z; ground = bmn.z
+k = H / 1.75   # everything below is in metres for a 1.75 m soldier
+
+# ---- the gun: long axis along x in the file; the thin end is the muzzle ----
+gun = imp(gunf); gm = [o for o in gun if o.type == 'MESH']
+g = gm[0]
+if len(gm) > 1:
+  for o in gm: o.select_set(True)
+  bpy.context.view_layer.objects.active = g; bpy.ops.object.join()
+gmn, gmx = mesh_bounds([g]); L = gmx.x - gmn.x
+# thickness (height) near each end tells the stock (thick) from the muzzle (thin)
+vs = [g.matrix_world @ v.co for v in g.data.vertices]
+def tall(x0, x1):
+  zs = [v.z for v in vs if x0 <= v.x <= x1]; return (max(zs) - min(zs)) if zs else 0
+muzzle_pos = tall(gmx.x - L * 0.12, gmx.x) < tall(gmn.x, gmn.x + L * 0.12)
+s = GUNLEN * k / L
+# gun frame: origin at the stock end, +x toward the muzzle, z up
+stock = Vector((gmn.x if muzzle_pos else gmx.x, (gmn.y + gmx.y) / 2, (gmn.z + gmx.z) / 2))
+flip = 1 if muzzle_pos else -1
+G = Matrix.Diagonal((s * flip, s * flip, s, 1)) @ Matrix.Translation(-stock)   # (turned 180 about z when the muzzle is at -x)
+g.data.transform(G); g.matrix_world = Matrix()
+gmn, gmx = mesh_bounds([g]); L = gmx.x
+top, bot, width = gmx.z, gmn.z, gmx.y - gmn.y
+
+def place(name, f, at, along=0.0, sizex=None, sizez=None, sidey=0.0, rot=None):
+  """Put attachment `f` on the gun: `at` = its anchor (x along the gun, z), scaled to sizex long (or sizez tall)."""
+  ob = imp(f); m = [o for o in ob if o.type == 'MESH']
+  if len(m) > 1:
+    for o in m: o.select_set(True)
+    bpy.context.view_layer.objects.active = m[0]; bpy.ops.object.join()
+  a = m[0]; mn, mx = mesh_bounds([a])
+  if rot: a.data.transform(rot); mn, mx = mesh_bounds([a])
+  c = (mn + mx) / 2; ext = mx - mn
+  sc_ = (sizex / ext.x) if sizex else (sizez / ext.z)
+  a.data.transform(Matrix.Scale(sc_, 4) @ Matrix.Translation(-c)); a.matrix_world = Matrix()
+  mn, mx = mesh_bounds([a]); ext = mx - mn
+  x, z, anchor = at
+  dz = {'bottom': z - mn.z, 'top': z - mx.z, 'mid': z}[anchor]
+  dx = x - (mn.x if along == 'start' else (mx.x if along == 'end' else 0))
+  a.data.transform(Matrix.Translation((dx, sidey, dz)))
+  a.parent = g
+  return a
+
+def stand_up(m):   # rotation that stands a part's long axis upright (z)
+  return Matrix.Rotation(math.radians(90), 4, 'Y')
+added = {}
+if 'reddot' in atts: added['reddot'] = place('reddot', atts['reddot'], (L * 0.52, top - 0.01 * k, 'bottom'), sizex=0.13 * k)
+if 'suppressor' in atts: added['suppressor'] = place('suppressor', atts['suppressor'], (L - 0.005 * k, (top + bot) / 2 + (top - bot) * 0.22, 'mid'), along='start', sizex=0.2 * k)
+if 'laser' in atts: added['laser'] = place('laser', atts['laser'], (L * 0.72, (top + bot) / 2 + (top - bot) * 0.15, 'mid'), sizex=0.09 * k, sidey=-width * 0.6)
+if 'extmag' in atts: added['extmag'] = place('extmag', atts['extmag'], (L * 0.47, (top + bot) / 2, 'top'), sizez=0.3 * k, rot=stand_up(None) if False else None)
+if 'drum' in atts: added['drum'] = place('drum', atts['drum'], (L * 0.47, (top + bot) / 2 - 0.02 * k, 'top'), sizez=0.2 * k)
+if 'bipod' in atts: added['bipod'] = place('bipod', atts['bipod'], (L * 0.78, (top + bot) / 2, 'top'), sizez=0.22 * k)
+if 'extmag' in added or 'drum' in added: pass
+gall = [g] + list(added.values())
+amn, amx = mesh_bounds(gall)
+tip_local = Vector((amx.x, 0, (top + bot) / 2 + (top - bot) * 0.22))
+
+# ---- where the gun sits: stock at the right shoulder, pointing forward (-y), held level ----
+sh = head('RightArm'); chest = head('Spine')
+fwd = Vector((0, -1, 0))
+stock_at = Vector((sh.x * 0.55, sh.y - 0.06 * k, sh.z - 0.01 * k))
+# gun local x -> world -y (forward), local y -> world +x, local z -> up
+R = Matrix(((0, 1, 0), (-1, 0, 0), (0, 0, 1))).to_4x4()
+g.matrix_world = Matrix.Translation(stock_at) @ R
+bpy.context.view_layer.update()
+grip = g.matrix_world @ Vector((L * 0.32, 0, bot + (top - bot) * 0.35))
+fore = g.matrix_world @ Vector((L * 0.62, 0, bot + (top - bot) * 0.45))
+
+# ---- arms by inverse kinematics ----
+def ik(side, target, pole):
+  e = bpy.data.objects.new(f'{side}T', None); sc.collection.objects.link(e); e.location = target
+  p = bpy.data.objects.new(f'{side}P', None); sc.collection.objects.link(p); p.location = pole
+  c = bone(f'{side}ForeArm').constraints.new('IK'); c.target = e; c.pole_target = p; c.chain_count = 2; c.pole_angle = math.radians(-90)
+  return e
+ik('Right', grip, sh + Vector((-0.35 * k, 0.25 * k, -0.45 * k)))
+ik('Left', fore, head('LeftArm') + Vector((0.25 * k, -0.1 * k, -0.5 * k)))
+bpy.context.view_layer.update()
+# the hands follow the gun's direction a little
+for side in ('Right', 'Left'):
+  c = bone(f'{side}Hand').constraints.new('DAMPED_TRACK'); e = bpy.data.objects.new(f'{side}H', None); sc.collection.objects.link(e)
+  e.location = (grip if side == 'Right' else fore) + fwd * 0.3 * k; c.target = e; c.influence = 0.6
+bpy.context.view_layer.update()
+
+# ---- materials, light, camera (as render3d.py) ----
+for o in [o for o in bpy.data.objects if o.type == 'MESH']:
+  for slot in o.material_slots:
+    m = slot.material
+    if not m: continue
+    m.use_nodes = True; bsdf = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    if not bsdf: continue
+    bsdf.inputs['Roughness'].default_value = 0.8
+    if bsdf.inputs['Metallic'].is_linked: m.node_tree.links.remove(bsdf.inputs['Metallic'].links[0])
+    bsdf.inputs['Metallic'].default_value = 0
+piv = bpy.data.objects.new('pivot', None); sc.collection.objects.link(piv)
+for o in [o for o in bpy.data.objects if o.parent is None and o is not piv and o.type in ('ARMATURE', 'MESH', 'EMPTY')]:
+  mw = o.matrix_world.copy(); o.parent = piv; o.matrix_world = mw
+sc.render.engine = 'CYCLES'; sc.cycles.samples = int(os.environ.get('SAMPLES', '32')); sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False
+sc.render.resolution_x = sc.render.resolution_y = int(os.environ.get('RES', '640')); sc.render.film_transparent = True
+sc.view_settings.view_transform = 'Standard'
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 0.55
+sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 1.8; sun.rotation_euler = (math.radians(40), 0, math.radians(-30)); sc.collection.objects.link(sun)
+cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'
+cam.data.ortho_scale = H * 1.75
+TILT = math.radians(35)
+feet = Vector(((head('LeftFoot').x + head('RightFoot').x) / 2, (head('LeftFoot').y + head('RightFoot').y) / 2, ground))
+meta = {}
+# direction d: the soldier aims toward the camera (0), down-right (1), right (2), up-right (3), away (4)
+for di in range(5):
+  piv.rotation_euler = (0, 0, math.radians([0, 45, 90, 135, 180][di]))
+  bpy.context.view_layer.update()
+  fp = piv.matrix_world @ feet
+  tgt = Vector((fp.x, fp.y, ground + H * 0.5))
+  dirv = Vector((0, -math.cos(TILT), math.sin(TILT)))
+  cam.location = tgt + dirv * H * 5; cam.rotation_euler = (math.pi / 2 - TILT, 0, 0)
+  bpy.context.view_layer.update()
+  f2 = world_to_camera_view(sc, cam, fp)
+  t2 = world_to_camera_view(sc, cam, g.matrix_world @ tip_local)
+  sc.render.filepath = os.path.join(out, f'd{di}.png'); bpy.ops.render.render(write_still=True)
+  meta[f'd{di}'] = {'feet': [round(f2.x, 4), round(1 - f2.y, 4)], 'tip': [round(t2.x, 4), round(1 - t2.y, 4)]}
+  print('rendered', di, flush=True)
+json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'))

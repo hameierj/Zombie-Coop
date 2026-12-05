@@ -177,7 +177,7 @@ export interface Mods {
   /** Sees stealth zombies. Explosive (breaks armour; black zombies ignore it). */
   detect?: boolean; blast?: boolean;
   /** Boosts soldiers within AURA_SLOTS slots (this one included). */
-  aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean; dmgx?: number };
+  aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean; dmgx?: number; crit?: number };
   /** Signature moves (the highest tier's wins). zone: something left on the road. burst: extra shots fired all at once
    * every few seconds. power: one much harder shot every few seconds. spin: fires up to this much faster the longer it
    * keeps firing. */
@@ -210,7 +210,7 @@ export interface SoldierDef {
   cost: number; dmg: number; rate: number; range: number; targets: number; crit: number;
   splash?: number; knock?: number; ap?: boolean; burn?: number; blast?: boolean; detect?: boolean; income?: number; slow?: number; stun?: number;
   /** Never attacks: its marks and bounties apply to every zombie in its range instead. A boost it gives from the start. */
-  passive?: boolean; aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean; dmgx?: number };
+  passive?: boolean; aura?: { rate?: number; range?: number; dmg?: number; detect?: boolean; dmgx?: number; crit?: number };
   desc: string;
   /** Not playable yet (its paths come in a later update). */
   soon?: boolean;
@@ -297,29 +297,31 @@ export const SOLDIERS: SoldierDef[] = [
         t('Siege Breaker', 40000, '+14 damage, triple damage to big zombies, huge knockback.', { dmg: 14, bossDmg: 3, knock: 0.03 }),
       ] },
     ] },
-  // Rifleman: the all-rounder. Battle Rifle = damage and armour; Cryo = slows and freezes; Squad Leader = boosts and spotting.
+  // Rifleman (rework, owner 2026-12-05; docs: "Unit Rework: Rifleman"): the all-rounder, a basic army man. Firepower =
+  // damage and range (SCAR at tier 3); Attack speed = fire rate and crits (M4 at tier 3, a machine gun at 5); Support = an
+  // aura of damage, range, fire rate and crits for every soldier in its range (it keeps the M1).
   { cls: 'rifle', level: 1, cost: 400, dmg: 1, rate: 1.6, range: 0.5, targets: 2, crit: 0.05, desc: 'Steady medium-range fire.',
     paths: [
-      { name: 'Battle Rifle', tiers: [
-        t('Bigger Rounds', 180, '+1 damage.', { dmg: 1 }),
-        t('Marksman Scope', 350, '+8% range, 10% crits.', { range: 0.08, crit: 0.1 }),
-        t('Battle Rifle', 1100, '+1 damage, +2 pierce, breaks armour.', { dmg: 1, targets: 2, ap: true, evo: 0 }),
-        t('DMR', 3600, '+3 damage, +2 pierce, 15% more crits.', { dmg: 3, targets: 2, crit: 0.15, evo: 0 }),
-        t('Line Breaker', 36000, '+8 damage, +8 pierce, double damage to big zombies.', { dmg: 8, targets: 8, bossDmg: 2, evo: 0 }),
+      { name: 'Firepower', tiers: [
+        t('Red Dot Sight', 180, '+1 damage, +3% range.', { dmg: 1, range: 0.03 }),
+        t('Suppressor', 350, '+1 damage, +4% range.', { dmg: 1, range: 0.04 }),
+        t('SCAR', 1100, 'A SCAR battle rifle: +2 damage, +5% range, +2 pierce, breaks armour.', { dmg: 2, range: 0.05, targets: 2, ap: true }),
+        t('Laser Sight', 3600, '+3 damage, +5% range.', { dmg: 3, range: 0.05 }),
+        t('Marksman Rifle', 36000, 'A heavy marksman rifle: +8 damage, +8% range, +6 pierce, double damage to big zombies. Red tracers.', { dmg: 8, range: 0.08, targets: 6, bossDmg: 2 }),
       ] },
-      { name: 'Cryo', tiers: [
-        t('Chilled Rounds', 200, 'Slows zombies by 15%.', { slow: 0.15 }),
-        t('Frost Mag', 450, 'Slows by 25%, fires 20% faster.', { slow: 0.25, rate: 1.2 }),
-        t('Cryo Rounds', 1300, 'Slows by 50%. Throws a cryo canister at a spot you pick: zombies crossing the frost crawl at 40% speed.', { slow: 0.5, evo: 1, zone: { kind: 'frost', name: 'Frost patch', every: 8, dur: 5, r: 0.07, slow: 0.6, aimed: true } }),
-        t('Flash Freeze', 4000, 'Freezes 15% of the zombies it hits solid; +1 damage. The frost patch freezes a quarter of what steps on it.', { stun: 0.15, dmg: 1, evo: 1, zone: { kind: 'frost', name: 'Frost patch', every: 8, dur: 6, r: 0.08, slow: 0.6, stun: 0.25, aimed: true } }),
-        t('Absolute Zero', 32000, 'Slows by 70%, freezes 30%, ×1.5 fire rate, +4 pierce. A wide ice field freezes half of what steps on it.', { slow: 0.7, stun: 0.3, rate: 1.5, targets: 4, evo: 1, zone: { kind: 'frost', name: 'Ice field', every: 7, dur: 6, r: 0.1, slow: 0.8, stun: 0.5, aimed: true } }),
+      { name: 'Attack Speed', tiers: [
+        t('Extended Mag', 200, 'Fires 15% faster, +5% crits.', { rate: 1.15, crit: 0.05 }),
+        t('Drum Mag', 450, 'Fires 20% faster, +5% crits.', { rate: 1.2, crit: 0.05 }),
+        t('M4 Carbine', 1300, 'An M4: fires 30% faster, +5% crits, +1 pierce.', { rate: 1.3, crit: 0.05, targets: 1 }),
+        t('Bipod', 4000, 'Fires 30% faster, +10% crits.', { rate: 1.3, crit: 0.1 }),
+        t('Machine Gun', 32000, 'A light machine gun: fires 50% faster, +15% crits, +1 damage, +2 pierce. Blue tracers.', { rate: 1.5, crit: 0.15, dmg: 1, targets: 2 }),
       ] },
-      { name: 'Squad Leader', tiers: [
-        t('Quick Reload', 150, 'Fires 25% faster.', { rate: 1.25 }),
-        t('Comms', 350, 'Soldiers in its range get +5% range.', { aura: { range: 0.05 } }),
-        t('Squad Leader', 1200, 'Soldiers in its range fire 15% faster and see stealth zombies.', { aura: { rate: 1.15, detect: true }, detect: true }),
-        t('Fire Discipline', 4500, 'Soldiers in its range do +1 damage and fire 25% faster.', { aura: { dmg: 1, rate: 1.25 } }),
-        t('Legendary Sergeant', 30000, 'Soldiers in its range do +2 damage and fire 40% faster.', { aura: { dmg: 2, rate: 1.4 } }),
+      { name: 'Support', tiers: [
+        t('Squad Aura', 150, 'Soldiers in its range (it too) do 5% more damage, fire 5% faster, get +3% range and +3% crits.', { aura: { dmgx: 1.05, rate: 1.05, range: 0.03, crit: 0.03 } }),
+        t('Platoon Aura', 350, 'The aura: 10% more damage, 10% faster, +5% range, +5% crits.', { aura: { dmgx: 1.1, rate: 1.1, range: 0.05, crit: 0.05 } }),
+        t('Command Aura', 1200, 'The aura: 15% more damage, 15% faster, +7% range, +8% crits; soldiers in it see stealth zombies.', { aura: { dmgx: 1.15, rate: 1.15, range: 0.07, crit: 0.08, detect: true }, detect: true }),
+        t('Battalion Aura', 4500, 'The aura: 20% more damage, 20% faster, +9% range, +10% crits.', { aura: { dmgx: 1.2, rate: 1.2, range: 0.09, crit: 0.1 } }),
+        t('Commander', 30000, 'The aura: 30% more damage, 30% faster, +12% range, +15% crits. Sparks float in the air around it.', { aura: { dmgx: 1.3, rate: 1.3, range: 0.12, crit: 0.15 } }),
       ] },
     ] },
   // Sniper: the whole map in range, one target at a time. Anti-Materiel = huge hits; Marksman = fire rate; Overwatch = shrapnel, crits.
