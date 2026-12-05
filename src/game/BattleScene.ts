@@ -100,6 +100,8 @@ type Phase = 'stream' | 'intro' | 'horde' | 'end' | 'break' | 'wave' | 'over';
 interface Zombie {
   /** Painted zombies walk on a bendable mesh (`zWalkMesh`): legs step, the body bobs and lurches (owner 2026-12-05). */
   mesh?: Phaser.GameObjects.Mesh; meshKey?: string; rest?: Float32Array; gait?: number; meshA?: number;
+  /** The walk: last screen spot, speed in body heights a second (smoothed), and the stride's phase. */
+  lx?: number; ly?: number; vh?: number; wph?: number;
   /** Maze maps: walking toward the right of the screen (which way it faces). */
   goRight?: boolean;
   strain: ZombieId; variety: VarietyId; special: SpecialId | null; announced: boolean; tier: number; lnHp: number; hp: number; p: number; l: number; speed: number; horde: boolean; boss: boolean; atWall: boolean; slow: number; burn: number; vuln?: number; ult?: boolean;
@@ -3206,54 +3208,101 @@ export class BattleScene extends Phaser.Scene {
     z.mesh.setVisible(false); this.zMeshPool.push(z.mesh); z.mesh = undefined; z.meshKey = undefined;
     (s ?? z.sprite)?.setAlpha(z.meshA ?? 1);
   }
-  /** A painted zombie's walk (owner 2026-12-05: they slid along like cut-outs). The picture is a 3 x 7 mesh measured
-   * from the feet: the legs scissor and step (the foot going forward lifts), the body rises as the legs pass and sinks
-   * as a foot lands, it hunches forward and rocks with each lurching step, one leg drags (a limp), the arms bob and
-   * the head lolls. Feet stay on the ground. Big ones and bosses take heavier, smaller steps. */
+  /** Where a zombie picture's two feet are (fractions of its width): from its bottom rows, once per picture. */
+  private zFeetOf = new Map<string, [number, number, number]>();
+  private zFeet(key: string, src: { width: number; height: number }, fx: number): [number, number, number] {
+    let f = this.zFeetOf.get(key);
+    if (f) return f;
+    f = [Math.max(0.05, fx - 0.12), fx, Math.min(0.95, fx + 0.12)];
+    try {
+      const c = src as HTMLCanvasElement, W = c.width, H = c.height, y0 = Math.floor(H * 0.86), h = Math.max(1, Math.floor(H * 0.11));
+      const d = c.getContext('2d')!.getImageData(0, y0, W, h).data, col = new Array<boolean>(W).fill(false);
+      for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 100) col[x] = true;
+      const runs: [number, number][] = []; let st = -1;
+      for (let x = 0; x <= W; x++) { if (x < W && col[x]) { if (st < 0) st = x; } else if (st >= 0) { if (x - st > W * 0.03) runs.push([st, x - 1]); st = -1; } }
+      if (runs.length >= 2) {   // the two biggest runs are the feet, back one first
+        const two = runs.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, 2).sort((a, b) => a[0] - b[0]);
+        const a = (two[0][0] + two[0][1]) / 2 / W, b = (two[1][0] + two[1][1]) / 2 / W;
+        f = [a, (two[0][1] + two[1][0]) / 2 / W, b];
+      }
+    } catch { /* keep the guess */ }
+    this.zFeetOf.set(key, f);
+    return f;
+  }
+  /** A painted zombie's walk (owner 2026-12-05: they slid along like cut-outs, then took "baby steps"). The picture is
+   * a mesh with a column through each foot and one through the gap between them. The walk cycle is driven by how far
+   * the zombie actually moves on screen, so a planted foot stays put on the ground while the body passes over it and
+   * then swings forward (lifting) to the next step: nothing slides. Step length comes from speed in body heights a
+   * second (of game time, so 4x doesn't make walkers run): slow ones take short plodding steps, faster ones jog with
+   * longer strides and lean in, the fastest run with long strides, high knees, a deep lean and more bounce. One leg
+   * drags a little (`z.gait` sets each zombie's limp and lean); big ones and bosses stomp. */
   private zWalkMesh(z: Zombie, key: string, m: number[], k: number, crouchK: number, x: number, y: number, y0: number, goRight: boolean) {
     let me = z.mesh;
     if (!me) {
       me = this.zMeshPool.pop() ?? (() => { const n = this.add.mesh(0, 0, key); n.hideCCW = false; n.ignoreDirtyCache = true; return n; })();
-      me.setVisible(true); z.mesh = me; z.meshKey = undefined;
+      me.setVisible(true); z.mesh = me; z.meshKey = undefined; z.lx = undefined;
     }
     if (z.meshKey !== key) {
       const src = this.textures.get(key).getSourceImage() as { width: number; height: number }, W = src.width, H = src.height;
-      const us = [0, Math.max(0.2, Math.min(0.8, m[2])), 1], vs = [0, 0.18, 0.36, 0.52, 0.66, 0.8, 1];
+      const [fa, gap, fb] = this.zFeet(key, src, m[2]);
+      const us = [0, fa, gap, fb, 1], vs = [0, 0.2, 0.38, 0.52, 0.64, 0.76, 0.88, 1];
       const verts: number[] = [], uvs: number[] = [], idx: number[] = [];
       for (const vv of vs) for (const uu of us) { verts.push((uu - m[2]) * W, (m[3] - vv) * H); uvs.push(uu, vv); }
-      for (let r = 0; r < vs.length - 1; r++) for (let c = 0; c < 2; c++) { const a = r * 3 + c, b = a + 1, d = a + 3, e = d + 1; idx.push(a, d, b, b, d, e); }
+      const C = us.length;
+      for (let r = 0; r < vs.length - 1; r++) for (let c = 0; c < C - 1; c++) { const a = r * C + c, b = a + 1, d = a + C, e = d + 1; idx.push(a, d, b, b, d, e); }
       me.clear(); me.setTexture(key); me.addVertices(verts, uvs, idx); me.setOrtho(me.width, me.height);
       const top = Math.max(1, m[3] * H), rest = new Float32Array(me.vertices.length * 4);
-      me.vertices.forEach((v, i) => { rest[i * 4] = v.x; rest[i * 4 + 1] = v.y; rest[i * 4 + 2] = Math.max(0, v.y) / top; rest[i * 4 + 3] = i % 3 - 1; });
+      // which leg each column follows: -1 the back foot, 1 the front foot, 0 the gap between them (half of each)
+      me.vertices.forEach((v, i) => { const uu = v.u; rest[i * 4] = v.x; rest[i * 4 + 1] = v.y; rest[i * 4 + 2] = Math.max(0, v.y) / top; rest[i * 4 + 3] = uu < (fa + gap) / 2 ? -1 : uu > (gap + fb) / 2 ? 1 : 0; });   // (Phaser keeps a corner per triangle, so go by where it is in the picture)
       z.rest = rest; z.meshKey = key;
     }
     const g = z.gait ??= Math.random();
-    const heavy = z.boss || z.big ? 0.55 : 1, still = z.p >= 1 || (z.stun ?? 0) > 0;
-    // the walk cycle: one stride is two steps (z.phase moves 1 a step); the dragging leg takes longer
-    const ph = z.phase * Math.PI, limp = 0.3 + 0.25 * g, s1 = Math.sin(ph + limp * Math.sin(ph)), c1 = Math.cos(ph + limp * Math.sin(ph));
-    const amp = still ? 0.15 : heavy;
-    const rest = z.rest!, top = rest[1], Wd = Math.abs(rest[0]) + Math.abs(rest[6]);
-    const lean = (0.07 + 0.05 * g) * (z.boss ? 0.5 : 1) + (still ? 0 : 0.035 * Math.sin(ph + 0.7) * heavy);   // hunched, rocking with each step
-    const bob = (1 - Math.abs(s1)) * 0.042 * amp - (z.flash > 0 ? 0.02 : 0);   // up as the legs pass, down as a foot lands
-    const back = z.flash > 0 ? -0.06 : 0;   // a hit knocks the top back for a moment
-    const LEG = 0.36;
+    const rest = z.rest!, top = rest[1];   // model units: texture pixels; on screen they are k times that
+    const hScr = top * k;   // the zombie's height on screen
+    // how far it moved on screen this frame, and how fast that is in body heights a second of game time
+    const dt = Math.min(0.1, this.game.loop.delta / 1000), moved = z.lx === undefined ? 0 : Math.min(hScr * 0.5, Math.hypot(x - z.lx, y - (z.ly ?? y)));
+    z.lx = x; z.ly = y;
+    const still = z.p >= 1 || (z.stun ?? 0) > 0 || !!z.under;
+    const vh = dt > 0 ? moved / dt / hScr / Math.max(0.25, TD ? run.speed : 1) : 0;
+    z.vh = (z.vh ?? vh) + (vh - (z.vh ?? vh)) * Math.min(1, dt * 4);   // smoothed, so a corner doesn't flicker the gait
+    const heavy = z.boss || z.big;
+    // its own speed (1 = a level-1 green; slows count): about 1 walks, 1.5-1.9 jogs, 2.2 and up runs (Yellows sprint)
+    const f = z.speed * C.walkSec * (z.slow > 0 ? Math.max(0.2, 1 - z.slow) : 1);
+    const pace = still ? 0 : Math.min(1, Math.max(0, (f - 1.05) / 1.3));   // 0 a shuffling walk ... 1 a flat-out run
+    // step length (one foot to the other) on screen, and the walk cycle: one stride = two steps = 2 pi
+    const step = hScr * (heavy ? 0.3 + 0.1 * pace : 0.45 + 0.35 * pace);
+    if (!still) z.wph = ((z.wph ?? g * 6.28) + Math.PI * moved / Math.max(1, step)) % (Math.PI * 2);
+    const ph = z.wph ?? 0, D = step / k;   // the step in model units
+    const lift = top * (heavy ? 0.035 : 0.04 + 0.08 * pace), bobH = top * (heavy ? 0.03 : 0.018 + 0.03 * pace);
+    const lean = (heavy ? 0.04 : 0.05 + 0.03 * g + 0.13 * pace) + (z.flash > 0 ? -0.06 : 0);
+    // each foot: on the ground it moves back under the body at exactly the ground speed; in the air it swings forward
+    const foot = (u: number, drag: number): [number, number] => {
+      u = ((u % 1) + 1) % 1;
+      if (u < 0.5) return [D * (0.5 - 2 * u), 0];
+      const w = (u - 0.5) * 2, e = w * w * (3 - 2 * w);   // swing: ease out and in, lifted in the middle
+      return [D * (-0.5 + e), Math.sin(w * Math.PI) * lift * drag];
+    };
+    const settle = still ? 0 : 1;
+    const [ax, ay] = foot(ph / (Math.PI * 2), 1), [bx, by] = foot(ph / (Math.PI * 2) + 0.5, 0.55 + 0.25 * g);   // the front leg drags
+    const u2 = ph / Math.PI;   // the body is lowest as a foot lands, highest as the legs pass
+    const bob = still ? 0 : bobH * (0.5 - 0.5 * Math.cos(u2 * Math.PI * 2));
+    const rock = still ? 0 : 0.025 * Math.sin(ph * 2 + 0.6) * (heavy ? 0.6 : 1);
+    const LEG = 0.4;
     me.vertices.forEach((v, i) => {
       const x0 = rest[i * 4], y0v = rest[i * 4 + 1], t = rest[i * 4 + 2], side = rest[i * 4 + 3];
       const legW = Math.max(0, 1 - t / LEG), upW = Math.min(1, t / LEG);
-      let dx = 0, dy = 0;
-      // legs: scissor (the front foot forward while the back one goes back), and the foot that's swinging lifts
-      dx += Wd * legW * (0.13 * s1 * side + 0.04 * s1) * amp;
-      dy += top * legW * 0.065 * amp * (side > 0 ? Math.max(0, c1) : side < 0 ? Math.max(0, -c1) : 0);
-      // body: bob, hunch and rock, a hit leans it back; the arms (front, upper) bob on their own and the head lolls
-      dy += top * bob * upW;
-      dx += top * (lean + back) * Math.pow(t, 1.5);
-      if (side > 0 && t > 0.5) dy += top * 0.02 * amp * Math.sin(ph * 2 + 1.3);
-      if (t > 0.9) dx += top * 0.02 * Math.sin(this.time.now / 700 + g * 9);
+      const fx2 = side < 0 ? ax : side > 0 ? bx : (ax + bx) / 2, fy2 = side < 0 ? ay : side > 0 ? by : (ay + by) / 2;
+      let dx = fx2 * legW * settle, dy = fy2 * legW * settle;
+      dy += bob * upW;
+      dx += top * (lean + rock) * Math.pow(t, 1.5);
+      if (t > 0.55 && side > 0) dy += top * (0.012 + 0.02 * pace) * Math.sin(ph * 2 + 1.3) * settle;   // arms swing
+      if (t > 0.9) dx += top * 0.02 * Math.sin(this.time.now / 700 + g * 9);   // the head lolls
       v.x = x0 + dx; v.y = y0v * (y0v > 0 ? crouchK : 1) + dy;
     });
     me.setPosition(x, y).setDepth(y0).setScale(k * (goRight ? 1 : -1), k).setRotation((z.stun ?? 0) > 0 ? 0.18 * (goRight ? -1 : 1) : 0);
     (me as unknown as { preUpdate(): void }).preUpdate();
   }
+
 
   /** One dashed line per hired unit type at the edge of its range, with that type's gun as a marker. */
   private rangeIcons = new Map<ClassId, Phaser.GameObjects.Image>();
