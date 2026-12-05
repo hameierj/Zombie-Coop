@@ -9,7 +9,7 @@ import { myId, REJOIN_MS } from './net.ts';
 import { MAZE_SLOT, RANGE_UNITS, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf } from './maze.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
-import { SELL_BACK, AURA_SLOTS, AURA_MAX, ULT_MODS, ultCost, ultXp, type Mods } from './data.ts';
+import { SELL_BACK, AURA_SLOTS, ULT_MODS, ultCost, ultXp, type Mods } from './data.ts';
 import { bestBuildRange } from './rules.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
@@ -132,8 +132,9 @@ export const towerSlots = (gadgetId: number) => [TOWER_SLOT + gadgetId * 2, TOWE
 export const slotDist = (a: number, b: number) => {
   if (isSpot(a) || isSpot(b)) { if (!isSpot(a) || !isSpot(b)) return 99; const [x1, y1] = slotSpot(a), [x2, y2] = slotSpot(b); return Math.hypot(x1 - x2, y1 - y2) / AURA_UNIT; }
   if (a >= TOWER_SLOT || b >= TOWER_SLOT) return towerOf(a) === towerOf(b) ? 1 : 99; const [r1, c1] = slotRC(a), [r2, c2] = slotRC(b); return Math.hypot(r1 - r2, c1 - c2); };
-/** How far a soldier's boost reaches, in map units: its own range (capped). */
-export const auraUnits = (st: Stats) => Math.min(st.range, AURA_MAX) * RANGE_UNITS;
+/** How far a soldier's boost reaches, in map units: exactly its own range (owner 2026-12-05: no cap, so the boost
+ * circle and the range circle are the same). */
+export const auraUnits = (st: Stats) => st.range * RANGE_UNITS;
 /** The same in slotDist units, from where it stands (rooftop slots keep the old fixed reach). */
 export const auraReach = (st: Stats, slot: number) => (isSpot(slot) ? auraUnits(st) / AURA_UNIT : AURA_SLOTS);
 const shuffle = <T>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };

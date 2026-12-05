@@ -16,7 +16,7 @@ import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
 import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist , TOWER_SLOT, towerOf, towerSlots , AURA_UNIT, auraUnits } from '../core/td/run.ts';
-import { BOSS_STUN_REST, ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, AURA_MAX, soldierDef, type ZoneDef } from '../core/td/data.ts';
+import { BOSS_STUN_REST, ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, soldierDef, type ZoneDef } from '../core/td/data.ts';
 import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze, mazeArtReady } from './mazeart.ts';
@@ -642,7 +642,7 @@ export class BattleScene extends Phaser.Scene {
       }
       if (boosted) { const ay = cy - 62 * this.mz.k, s2 = 4 * px; g.fillStyle(0xb77bff, 1).fillTriangle(cx - s2, ay + s2 * 0.6, cx + s2, ay + s2 * 0.6, cx, ay - s2 * 0.9); }
       const pa = soldierDef(pend.cls).aura;
-      if (pa) this.buffMarks(g, gmx, gmy, Math.min(pend.range, AURA_MAX) * RANGE_UNITS, -1);
+      if (pa) this.buffMarks(g, gmx, gmy, pend.range * RANGE_UNITS, -1);
     } else if (gh.slot >= 0) { const b = this.slotBox(gh.slot); g.lineStyle(px * 1.2, gh.ok ? 0xffd34d : 0xff4a4a, 1).strokeRoundedRect(b.x, b.y, b.w, b.h, 3 * px); }
     const fit = this.tdFit(), sc = this.S * fit;
     if (!this.ghostImg) { this.ghostImg = this.add.image(0, 0, `hero-${pend.cls}-0`).setOrigin(0.5, 1).setDepth(9500); this.ghostGun = this.add.image(0, 0, `gun-${pend.cls}`).setOrigin(3 / GUN_W, 6 / GUN_H).setDepth(9501); }
