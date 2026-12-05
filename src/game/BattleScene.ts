@@ -3240,7 +3240,7 @@ export class BattleScene extends Phaser.Scene {
     const h = zH * fm[1] / base[1], t = this.artTex(fk, h);
     for (let i = 0; i < n; i++) this.artTex(`${nk}-${i}`, zH * artMeta(`${nk}-${i}`)![1] / base[1]);   // (load the rest of the cycle)
     if (!t) return null;
-    return { key: t.key, m: t.m, right, k: h / (fm[1] * fm[3]) * (fm[1] / t.h) };
+    return { key: t.key, m: t.m, right, k: h / (base[3] * t.h) };   // one scale for every frame (each frame's own anchor made it grow and shrink: a bob)
   }
   private zFeetOf = new Map<string, [number, number, number]>();
   private zFeet(key: string, src: { width: number; height: number }, fx: number): [number, number, number] {
