@@ -2314,7 +2314,7 @@ export class BattleScene extends Phaser.Scene {
       case 'pistol': {   // a sharp crack: flash, a bright streak, a spark where it lands. Two pistols take turns
         s.flashT = 0.05; s.alt = !s.alt;
         const o = evo === 1 ? (s.alt ? -2.2 : 2.2) * px * this.crowd : 0, nx = -Math.sin(s.aim) * o, ny = Math.cos(s.aim) * o;
-        this.tracer(mx + nx, my + ny, tx, ty, 1.2, fx?.col ?? 0xffe2b0, 0.09); this.tracer(mx + nx, my + ny, tx, ty, 0.5, 0xffffff, 0.06);
+        this.tracer(mx + nx, my + ny, tx, ty, 1.2, fx?.col ?? 0xffe2b0, 0.09);
         this.hitFx(tx, ty); this.light(tx, ty, 9, fx?.col ?? 0xffd89a, 0.6, 0.07); this.light(mx + nx, my + ny, 12, 0xffd89a, 0.6, 0.05);
         break;
       }
@@ -2396,7 +2396,7 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'rifle': {   // crisp single rounds: a hot core in a coloured sheath, and a flick of light on the hit
         s.flashT = 0.05; const c = fx?.col ?? 0xffd69a;
-        this.tracer(mx, my, tx, ty, fx?.col ? 1.7 : 1.3, c, 0.08); this.tracer(mx, my, tx, ty, 0.5, 0xffffff, 0.06);
+        this.tracer(mx, my, tx, ty, fx?.col ? 1.7 : 1.3, c, 0.08);
         this.hitFx(tx, ty); this.light(tx, ty, fx?.frost ? 14 : 9, c, 0.6, fx?.frost ? 0.16 : 0.07);
         if (fx?.frost) this.burst(tx, ty, 0xdff6ff, 3);
         break;
@@ -2437,7 +2437,7 @@ export class BattleScene extends Phaser.Scene {
       case 'mg': {   // a hose of tracers: every third round burns brighter, the muzzle never stops flickering
         s.flashT = 0.06; s.flashK = 1 + Math.random() * 0.5; s.n = (s.n ?? 0) + 1;
         const ex = tx + (Math.random() - 0.5) * 5 * px, ey = ty + (Math.random() - 0.5) * 5 * px, hot = s.n % 3 === 0, c = fx?.col ?? (hot ? 0xff9a4a : 0xffc878);
-        this.tracer(mx, my, ex, ey, hot ? 1.8 : 1.2, c, hot ? 0.09 : 0.07); if (hot) this.tracer(mx, my, ex, ey, 0.5, 0xffffff, 0.06);
+        this.tracer(mx, my, ex, ey, hot ? 1.8 : 1.2, c, hot ? 0.09 : 0.07);
         this.hitFx(ex, ey); if (hot) this.light(ex, ey, 9, c, 0.5, 0.06);
         if ((s.spinUp ?? 0) > 0.8 && Math.random() < 0.3) this.light(mx, my, 18, 0xff7a3a, 0.5, 0.06);
         break;
