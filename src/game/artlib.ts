@@ -37,15 +37,15 @@ export function artCanvas(p: string, h: number, outline = false): { key: string;
   const im = artImg(p);
   if (!im) return null;
   const H = Math.min(im.naturalHeight, Math.max(24, Math.ceil((h * 1.15) / 8) * 8)), key = `art:${p}@${H}`;
-  if (outline) {   // a thin white edge all round, so units stand out from busy map ground (owner 2026-12-03; thinned 2026-12-05,
-    // it was 3% of the height and looked too thick)
-    const base = artCanvas(p, h)!.canvas, P = Math.max(1, Math.round(H * 0.011)), ok = `${key}+o`;
+  if (outline) {   // a thin white edge all round, so units stand out from busy map ground (owner 2026-12-03; thinned twice 2026-12-05,
+    // it was 3% of the height, then 1.1%; now a hairline)
+    const base = artCanvas(p, h)!.canvas, P = Math.max(1, Math.round(H * 0.005)), ok = `${key}+o`;
     let o = scaled.get(ok);
     if (!o) {
       o = document.createElement('canvas'); o.width = base.width + P * 2; o.height = base.height + P * 2;
       const g = o.getContext('2d')!;
       for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; g.drawImage(base, P + Math.cos(a) * P, P + Math.sin(a) * P); }
-      g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(255,255,255,0.95)'; g.fillRect(0, 0, o.width, o.height);
+      g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(0, 0, o.width, o.height);
       g.globalCompositeOperation = 'source-over'; g.drawImage(base, P, P);
       scaled.set(ok, o);
     }
