@@ -465,6 +465,18 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
 - Zombies: `zWalkFrame` picks the direction from the road (`z.dang`) and steps through the cycle by distance walked (a
   cycle per 0.8 of its height); these zombies skip the bending mesh walk. Upgraded looks and other kinds are unchanged.
 
+## 3D models (owner 2026-12-05: Meshy models rendered into sprites)
+- The owner makes models on the Meshy website (Image to 3D from A-pose pictures, rigged and animated there) and sends
+  the FBX zip. Meshy's API is reachable from cloud sessions (key saved as a network secret for api.meshy.ai; it only
+  lists tasks made through the API). Blender runs here as the `bpy` pip module.
+- `tools/art/render3d.py -- MODEL.fbx OUT [frames]`: renders the animation from the game's camera (orthographic, 35°
+  down), 5 directions (0 toward the camera ... 4 away; the game mirrors the left), the camera following the hips so the
+  cycle runs in place; writes PNGs and the feet position of each.
+- `tools/art/sprites3d.py OUT z/green1 z/green1`: dark outline, one shared scale (the reference picture's height),
+  feet anchors; replaces `NAME-w<dir>-<frame>` in `public/art` and `artmeta.json`. The scene's `zWalkFrame` plays it
+  (12 frames: a cycle per 1.4 of its height).
+- Now in the game: the owner's goblin zombie running (Mixamo "Running") as the level-1 green.
+
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
 and prestige code is still there but unreachable. Model and balance numbers: `src/core/waves.ts`.
