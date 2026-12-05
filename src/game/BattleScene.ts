@@ -712,7 +712,6 @@ export class BattleScene extends Phaser.Scene {
     });
   }
   // ---------- heroes: tags over their heads, and their abilities (carried out by the host / solo game) ----------
-  private heroTags = new Map<number, Phaser.GameObjects.Text>();
   private rally = new Map<string, number>();
   private overwatch = new Map<number, number>();
   /** A hero attacking faster for a while (its id, until when, and how much). */
@@ -756,16 +755,6 @@ export class BattleScene extends Phaser.Scene {
   private tdFit() { return this.mz ? Math.max(0.3, Math.min(1.55, (ROAD_HW * 3.15 * this.mz.k) / (HERO_H * this.px))) : Math.max(0.6, Math.min(1.2, this.rowH() / 15.5)); }
   /** Seconds of Rally left for a player's soldiers (for the panel). */
   tdRallied(owner: string) { return Math.max(0, (this.rally.get(owner) ?? 0) - (run.s?.clock ?? 0)); }
-  private heroTag(u: Placed, x: number, y: number) {
-    let t = this.heroTags.get(u.id);
-    const txt = `${heroDef(u.hero!).icon} ${run.heroLevel(u)}`;
-    if (!t) {
-      t = this.add.text(x, y, txt, { fontFamily: 'Inter, system-ui, sans-serif', fontStyle: '800', fontSize: `${Math.round(7 * this.px)}px`, color: '#ffd34d', stroke: '#140c1c', strokeThickness: Math.max(2, this.px * 1.4) }).setOrigin(0.5, 1);
-      this.heroTags.set(u.id, t);
-    }
-    if (t.text !== txt) t.setText(txt);
-    t.setPosition(Math.round(x), Math.round(y)).setDepth(8589);
-  }
   private tdHeroTick(dt: number) {
     const now = run.s?.clock ?? 0;
     // Depreciation: zombies in Chad's range lose health (bosses less) and their armour
@@ -1326,7 +1315,6 @@ export class BattleScene extends Phaser.Scene {
     for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.gun.destroy(); s.gunArt?.destroy(); s.flash.destroy(); s.shade?.destroy(); s.craft?.destroy(); this.shooters.delete(key); }
     for (const id of this.flyers.keys()) if (!want.has(`td-${id}`)) this.flyers.delete(id);
     for (const [id, arr] of this.pets) if (!want.has(`td-${id}`)) { for (const p of arr) p.img.destroy(); this.pets.delete(id); }
-    for (const [id, t] of this.heroTags) if (!want.has(`td-${id}`)) { t.destroy(); this.heroTags.delete(id); }
     const px = this.px, fit = this.tdFit(), sc = this.S * fit;
     // Units draw above the battlefield's colour grade (owner 2026-12-05: soldiers looked dull next to the helicopter,
     // which flies above it), in a band between the grade (8500) and shots (8590), still sorted top to bottom.
@@ -1397,7 +1385,6 @@ export class BattleScene extends Phaser.Scene {
       if (gg) { if (!this.textures.exists(gg.key)) this.textures.addCanvas(gg.key, gg.canvas); gk = gg.key; }
       if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
       s.gun.setVisible(u.hero !== 'chad' && !art).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(UD(fy) + 0.01).setScale(sc);
-      if (u.hero) this.heroTag(u, fx, fy - HERO_H * px * fit - 2 * px);
       if (u.cls === 'zoo' || u.cls === 'drone') this.tdPets(u, st, fx, fy, dt, looks);
       s.flash.setScale(sc * (s.flashK ?? 1)).setRotation(s.aim);
       s.flashT -= dt;
@@ -1465,7 +1452,6 @@ export class BattleScene extends Phaser.Scene {
     }
     const alt = 24 * px * fit, bob = Math.sin(this.time.now / 300 + u.id) * 1.5 * px, ay = gy - alt + bob;
     const v = gearVehicle(u.cls, looks, Math.floor(this.time.now / 50) % 2);
-    if (u.hero) this.heroTag(u, gx, ay - 14 * px * fit);
     if (!this.textures.exists(v.key)) this.textures.addCanvas(v.key, v.canvas);
     if (!s.shade) s.shade = this.add.image(0, 0, v.key).setTintFill(0x000000).setAlpha(0.26).setDepth(4);
     if (!s.craft) s.craft = this.add.image(0, 0, v.key).setDepth(8640);
