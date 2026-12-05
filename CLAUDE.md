@@ -489,6 +489,12 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   put and only the legs and arms move; the feet leave the ground in the airborne part of a stride. `sprites3d.py` no
   longer clamps the anchor to the picture (it can be past 1, below the feet), and `zWalkFrame` scales every frame the
   same (`h / (base[3] * t.h)`; it used each frame's own anchor, so frames grew and shrank).
+- Death (owner 2026-12-05): Meshy action 183 "Shot and Fall Backward" on the same rig, rendered with `DEATH=1 START=0.17`
+  (camera stays where the hips start, 768px at 2.4x the height so the lying body fits at the walk's size per metre, the
+  idle lead-in skipped) and cut with `KIND=x SCALE=0.652` into `z/green1-x<dir>-<frame>` (10 frames). `zWalkFrame`
+  remembers the zombie's direction and size (`z.wzp/wdi/wright/wzH`); `kill` then calls `zDie`, which plays the fall in
+  0.75 s where it died, stamps the lying body into the decal layer (darkened; `stampAt` can now mirror, `flip`) and fades
+  the sprite. Reduced effects and zombies without death frames keep the old topple.
 - Now in the game (owner 2026-12-05: the Mummy Stagger was worse than the run, keep the run with arms up): the goblin's
   Running animation with `arms-zombie.json` as the level-1 green; `zWalkFrame` plays a loop per 1.4 of its height.
 

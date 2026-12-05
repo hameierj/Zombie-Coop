@@ -1,5 +1,8 @@
 # Render an animated 3D model (FBX from Meshy / Mixamo) into game sprites (owner 2026-12-05: 3D models for the 2.5D look).
 # usage: python3 tools/art/render3d.py -- MODEL.fbx OUTDIR [frames]   (env ARMS=pose.json: hold the arms in a pose saved by armpose.py)
+# DEATH=1 for a one-shot animation such as a death fall: the camera stays where the hips start (the body falls away from
+# its feet), the feet anchor is the ground there, the frame is 1.5x wider at 768px (the same size per metre), and the
+# last frame is the animation's end.
 # Writes OUTDIR/d{0-4}-{frame}.png (0 toward the camera, 1 down-right, 2 right, 3 up-right, 4 away; the game mirrors the
 # left side) seen from the game's camera (orthographic, tilted 35 degrees down), plus OUTDIR/meta.json with where the
 # feet are in each picture. Root motion is removed (the camera follows the hips), so the cycle runs in place.
@@ -30,7 +33,8 @@ print('action', act and act.name, f0, f1)
 hips = next((b for b in arm.pose.bones if 'hip' in b.name.lower()), arm.pose.bones[0])
 sc = bpy.context.scene
 sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False
-sc.render.resolution_x = sc.render.resolution_y = 512; sc.render.film_transparent = True
+DEATH = os.environ.get('DEATH') == '1'
+sc.render.resolution_x = sc.render.resolution_y = 768 if DEATH else 512; sc.render.film_transparent = True
 sc.view_settings.view_transform = 'Standard'
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 0.5
 sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 1.8; sun.rotation_euler = (math.radians(40), 0, math.radians(-30)); sc.collection.objects.link(sun)
@@ -46,7 +50,7 @@ def bounds():
     e.to_mesh_clear()
   return mn, mx
 mn, mx = bounds(); H = mx.z - mn.z; ground = mn.z; print('height', H)
-cam.data.ortho_scale = H * 1.6
+cam.data.ortho_scale = H * (2.4 if DEATH else 1.6)
 TILT = math.radians(35)
 # ARMS: hold each arm bone along a saved direction (body frame), whatever the animation does with the arms
 ARMS = json.load(open(os.environ['ARMS'])) if os.environ.get('ARMS') else None
@@ -70,19 +74,22 @@ def hold_arms():
       fr = sc.frame_current + sc.frame_subframe
       pb.keyframe_insert('rotation_quaternion', frame=fr); pb.keyframe_insert('location', frame=fr)
 meta = {}
-frames = [f0 + (f1 - f0) * i / NF for i in range(NF)]
+S0 = float(os.environ.get('START', '0'))   # skip this share of the action first (a death's idle lead-in)
+frames = [f0 + (f1 - f0) * (S0 + (1 - S0) * i / (NF - 1 if DEATH else NF)) for i in range(NF)]
 # Steady body (owner 2026-12-05: zombies bobbed up and down): each picture is pinned at the top of the head's average height above
 # the ground instead of the ground itself, so the head and body stay level and only the legs move (BOB=1 keeps the bounce)
 neck = next((b for b in arm.pose.bones if b.name.split(':')[-1].lower() == 'head'), hips)   # (its tail is the top of the head)
 hz = []
 for fr in frames:
   sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update(); hz.append((arm.matrix_world @ neck.tail).z)
-hz0 = sum(hz) / len(hz); STEADY = os.environ.get('BOB') != '1'
+hz0 = sum(hz) / len(hz); STEADY = os.environ.get('BOB') != '1' and not DEATH
+sc.frame_set(f0); bpy.context.view_layer.update(); hip0 = arm.matrix_world.inverted() @ (arm.matrix_world @ hips.head)   # (in the armature's own space)
 for di in range(5):
   piv.rotation_euler = (0, 0, math.radians([0, 45, 90, 135, 180][di]))
   for fi, fr in enumerate(frames):
     sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update(); hold_arms(); bpy.context.view_layer.update()
     hp = arm.matrix_world @ hips.head
+    if DEATH: hp = arm.matrix_world @ hip0   # (stays where the hips started, turned with the pivot)
     if di == 0 and fi == 0: print('hips', tuple(round(v, 3) for v in hp), 'bounds', tuple(round(v, 3) for v in mn), tuple(round(v, 3) for v in mx), flush=True)
     gz = ground + ((arm.matrix_world @ neck.tail).z - hz0 if STEADY else 0)
     if STEADY: np_ = arm.matrix_world @ neck.tail; hp = mathutils.Vector((np_.x, np_.y, hp.z))   # follow the head across the ground too (the tilted camera turns its sway into a bob)

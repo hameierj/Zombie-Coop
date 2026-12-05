@@ -99,7 +99,8 @@ const BOSS_PAY = 10;          // seconds of a swamped shredder before offering a
 type Phase = 'stream' | 'intro' | 'horde' | 'end' | 'break' | 'wave' | 'over';
 interface Zombie {
   /** Painted zombies walk on a bendable mesh (`zWalkMesh`): legs step, the body bobs and lurches (owner 2026-12-05). */
-  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; feetGap?: number; dang?: number; wx?: number; wy?: number; wd?: number; rest?: Float32Array; gait?: number; meshA?: number;
+  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; feetGap?: number; dang?: number; wx?: number; wy?: number; wd?: number; wzp?: string; wdi?: number; wright?: boolean; wzH?: number;   // (wzp...: the 3D walk last shown, for its death)
+  rest?: Float32Array; gait?: number; meshA?: number;
   /** The walk: last screen spot, speed in body heights a second (smoothed), and the stride's phase. */
   lx?: number; ly?: number; vh?: number; wph?: number;
   /** Maze maps: walking toward the right of the screen (which way it faces). */
@@ -260,7 +261,7 @@ export class BattleScene extends Phaser.Scene {
   private tracers: Tracer[] = [];
   private rings: Ring[] = [];
   /** Decal stamps queued this frame; drawn into the decal layer in one batch (one render-target pass, not one per splat). */
-  private stampQ: [string, number, number, number, number, number, number][] = [];
+  private stampQ: [string, number, number, number, number, number, number, boolean][] = [];
 
   private phase: Phase = 'stream';
   private phaseT = 0;
@@ -2246,7 +2247,9 @@ export class BattleScene extends Phaser.Scene {
     this.bloodSpray(x, y, z.boss ? 18 : 8);
     for (let i = 0; i < (z.boss ? 6 : 2); i++) this.stampAt(`fx-blood${Math.floor(Math.random() * 3)}`, fx0 + (Math.random() - 0.5) * 14 * this.px, fy0 - Math.random() * 3 * this.px, (this.px / 2) * (z.boss ? 1.6 : 0.8), 0.85);
     const s = z.sprite; this.zUnmesh(z, s);
-    if (s) {
+    const dk = s && z.wzp && !z.shredded && fxLevel < 2 ? `${z.wzp}-x${z.wdi ?? 2}` : '';
+    if (s && dk && artMeta(`${dk}-0`)) { z.sprite = undefined; this.zDie(z, s, dk, fx0, fy0); }
+    else if (s) {
       z.sprite = undefined;
       // the body stays on the street (stamped into the decal layer, darkened), while the sprite topples and fades
       if (!z.shredded) this.stampAt(s.texture.key, fx0, fy0 - 4 * this.px * s.scaleY / this.S, s.scaleX, 0.85, Math.random() < 0.5 ? 90 : -90, 0x8a7c74);
@@ -2907,9 +2910,9 @@ export class BattleScene extends Phaser.Scene {
   /** Screen shake, skipped at FPS Stability level 2 and above. */
   private shake(ms: number, amt: number, force = false) { if (TD && !force) return; if (fxLevel < 2) this.cameras.main.shake(ms, amt); }
   private light(x: number, y: number, r: number, tint: number, a = 0.8, life = 0.12) { const s = (r * this.px) / 64; this.part('glow', x, y, { s0: s, s1: s * 1.15, a, life, tint }); }
-  private stampAt(key: string, x: number, y: number, scale: number, alpha = 1, angle = 0, tint = 0xffffff) {
+  private stampAt(key: string, x: number, y: number, scale: number, alpha = 1, angle = 0, tint = 0xffffff, flip = false) {
     if (fxLevel >= 2 && Math.random() > FX_STAMP[fxLevel]) return;
-    if (this.stampQ.length < 120) this.stampQ.push([key, x, y, scale, alpha, angle, tint]);
+    if (this.stampQ.length < 120) this.stampQ.push([key, x, y, scale, alpha, angle, tint, flip]);
     if (++this.stamps > 2600) {   // keep the street readable: old gore fades out and the slate is wiped
       this.stamps = 0;
       const d = this.decals;
@@ -3031,7 +3034,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.stampQ.length && this.decals) {
       const tex = this.decals;
       tex.beginDraw();
-      for (const [key, x, y, scale, alpha, angle, tint] of this.stampQ) { this.stamp.setTexture(key).setScale(scale).setAlpha(alpha).setAngle(angle).setTint(tint).setPosition(x, y).setOrigin(0.5); tex.batchDraw(this.stamp); }
+      for (const [key, x, y, scale, alpha, angle, tint, flip] of this.stampQ) { this.stamp.setTexture(key).setFlipX(flip).setScale(scale).setAlpha(alpha).setAngle(angle).setTint(tint).setPosition(x, y).setOrigin(0.5); tex.batchDraw(this.stamp); }
       tex.endDraw();
       this.stampQ.length = 0;
     }
@@ -3240,7 +3243,34 @@ export class BattleScene extends Phaser.Scene {
     const h = zH * fm[1] / base[1], t = this.artTex(fk, h);
     for (let i = 0; i < n; i++) this.artTex(`${nk}-${i}`, zH * artMeta(`${nk}-${i}`)![1] / base[1]);   // (load the rest of the cycle)
     if (!t) return null;
+    z.wzp = zp; z.wdi = di; z.wright = right; z.wzH = zH;   // (a death animation picks up from here)
     return { key: t.key, m: t.m, right, k: h / (base[3] * t.h) };   // one scale for every frame (each frame's own anchor made it grow and shrink: a bob)
+  }
+  /** A 3D zombie's death (owner 2026-12-05): the rendered fall plays where it died, facing the way it walked, then the
+   * body lying on the road is stamped into the decal layer (darkened, like every corpse) and the sprite fades off it. */
+  private zDieN = new Map<string, number>();
+  private zDie(z: Zombie, s: Phaser.GameObjects.Sprite, dk: string, x: number, y: number) {
+    let n = this.zDieN.get(dk);
+    if (n === undefined) { n = 0; while (artMeta(`${dk}-${n}`)) n++; this.zDieN.set(dk, n); }
+    const base = artMeta(z.wzp!)!, right = z.wright ?? true, zH = z.wzH ?? 40;
+    const show = (i: number) => {
+      const fm = artMeta(`${dk}-${i}`)!, h = zH * fm[1] / base[1], t = this.artTex(`${dk}-${i}`, h);
+      if (!t || !s.active) return false;
+      s.setTexture(t.key).setOrigin(right ? t.m[2] : 1 - t.m[2], t.m[3]).setFlipX(!right).setScale(h / (base[3] * t.h)).setAngle(0).setPosition(x, y);
+      return true;
+    };
+    for (let i = 1; i < n; i++) this.artTex(`${dk}-${i}`, zH * artMeta(`${dk}-${i}`)![1] / base[1]);   // (load the whole fall)
+    s.clearTint(); show(0);
+    let i = 0;
+    const FALL = 750, HOLD = 250;
+    this.time.addEvent({ delay: FALL / n, repeat: n - 1, callback: () => {
+      if (!s.active) return;
+      i++; show(Math.min(i, n - 1));
+      if (i < n - 1) return;
+      const c = s.getCenter();
+      this.stampAt(s.texture.key, c.x, c.y, s.scaleX, 0.85, 0, 0x8a7c74, s.flipX);
+      this.tweens.add({ targets: s, alpha: 0, delay: HOLD, duration: 300, onComplete: () => s.destroy() });
+    } });
   }
   private zFeetOf = new Map<string, [number, number, number]>();
   private zFeet(key: string, src: { width: number; height: number }, fx: number): [number, number, number] {
