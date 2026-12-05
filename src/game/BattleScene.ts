@@ -16,6 +16,8 @@ import { game, WAVES } from '../core/state.ts';
 import * as W from '../core/waves.ts';
 import { log } from '../core/log.ts';
 import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , slotDist , TOWER_SLOT, towerOf, towerSlots , AURA_UNIT, auraUnits } from '../core/td/run.ts';
+/** Most spike traps one soldier can have out (they stay until used up). */
+const TRAP_MAX = 28;
 import { BOSS_STUN_REST, ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, soldierDef, type ZoneDef } from '../core/td/data.ts';
 import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
 import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
@@ -133,6 +135,10 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
   tx?: number; ty?: number; alt?: boolean; n?: number;
   /** A new hire: waits `wait` s, then runs in from the left edge (`run` 0→1) before taking position and firing. */
   wait?: number; run?: number; hop?: number;
+  /** Painted soldiers are drawn on a bendable mesh (owner 2026-12-05: they looked like stiff cardboard cut-outs). `bend` is
+   * how far the top of the picture leans forward (a share of its height), `sq` the squash (-) or stretch (+); both ride
+   * springs (`bv`, `sqv`) so a shot snaps them and they wobble back. `rest` holds each vertex's [x, y-up, height share]. */
+  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; rest?: Float32Array; bend?: number; bv?: number; sq?: number; sqv?: number;
   /** Painted art: where the gun's tip is on screen this frame (shots and flashes start there). */
   tip?: [number, number] }
 /** The light a coloured fire throws. */
@@ -146,6 +152,13 @@ interface Pet { img: Phaser.GameObjects.Image; kind: string; x: number; y: numbe
 /** Something a soldier left on the road (see ZoneDef). */
 interface Zone { id: number; by: number; def: ZoneDef; path: number; p: number; l: number; t: number; uses: number; seen: Set<Zombie>; pulse: number; age: number }
 /** How hard each gun kicks, and how big its muzzle flash is (tower defense). */
+/** How each kind of soldier moves when it attacks (owner 2026-12-05): a gun kicks the upper body back (heavy guns
+ * hard, with a squash), automatic fire shudders, a throw winds back then whips forward, a bow draws and snaps, melee lunges. */
+type AnimStyle = 'light' | 'heavy' | 'auto' | 'throw' | 'bow' | 'melee';
+const ANIM: Partial<Record<ClassId, AnimStyle>> = { shotgun: 'heavy', sniper: 'heavy', rail: 'heavy', mortar: 'heavy', grenade: 'heavy', mg: 'auto', flamer: 'auto', cryo: 'auto', tesla: 'auto', chemist: 'throw', banker: 'throw', bow: 'bow', farmer: 'melee', zoo: 'throw' };
+/** Seconds of wind-up before a throw or a bow shot. */
+const WIND: Partial<Record<AnimStyle, number>> = { throw: 0.2, bow: 0.28 };
+const BEND_ROWS = 8;
 const KICK: Partial<Record<ClassId, number>> = { cryo: 0.5, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
 /** The new units borrow an older gun's sound. */
 const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { cryo: 'flamer', chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
@@ -1313,7 +1326,7 @@ export class BattleScene extends Phaser.Scene {
   private tdShooters(dt: number) {
     const list = run.s?.soldiers ?? [];
     const want = new Set(list.map((u) => `td-${u.id}`));
-    for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.gun.destroy(); s.gunArt?.destroy(); s.flash.destroy(); s.shade?.destroy(); s.craft?.destroy(); this.shooters.delete(key); }
+    for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.mesh?.destroy(); s.gun.destroy(); s.gunArt?.destroy(); s.flash.destroy(); s.shade?.destroy(); s.craft?.destroy(); this.shooters.delete(key); }
     for (const id of this.flyers.keys()) if (!want.has(`td-${id}`)) this.flyers.delete(id);
     for (const [id, arr] of this.pets) if (!want.has(`td-${id}`)) { for (const p of arr) p.img.destroy(); this.pets.delete(id); }
     const px = this.px, fit = this.tdFit(), sc = this.S * fit;
@@ -1367,14 +1380,17 @@ export class BattleScene extends Phaser.Scene {
         const tilt = face * Math.max(-0.35, Math.min(0.35, Math.sin(s.aim))) * 0.15 + swing * 0.35;
         const back = Math.max(0, s.recoil) * px * fit * 0.45, rx = -Math.cos(s.aim) * back, ry = -Math.sin(s.aim) * back * 0.3;
         const rot = tilt - face * Math.max(0, kick) * 0.035;
-        const sx = k, sy = k * (1 + Math.sin(this.time.now / 700 + u.id) * 0.012);
+        const sx = k, sy = k;
         s.gunArt?.setVisible(false);
         s.body.setTexture(art.key).setOrigin(face < 0 ? 1 - m[2] : m[2], m[3]).setPosition(fx + rx, fy + ry).setDepth(UD(fy)).setFlipX(face < 0).setRotation(rot).setScale(sx, sy);
+        this.bendAnim(u, st, s, art.key, m, dt);
+        s.mesh!.setPosition(fx + rx, fy + ry).setDepth(UD(fy)).setRotation(rot).setScale(k * face, k).setVisible(s.body.visible);
+        s.body.setAlpha(0);
         // the gun tip: from the feet to the painted muzzle, turned with the picture
         const ox = (m[4] - m[2]) * art.w * sx * face, oy = (m[5] - m[3]) * art.h * sy, c = Math.cos(rot), sn = Math.sin(rot);
         s.tip = [fx + rx + ox * c - oy * sn, fy + ry + ox * sn + oy * c];
       } else {
-        s.tip = undefined; s.gunArt?.setVisible(false);
+        s.tip = undefined; s.gunArt?.setVisible(false); s.mesh?.setVisible(false); s.body.setAlpha(1);
         s.body.setTexture(this.gearTex(u.cls, looks, bob)).setOrigin(0.5, 1).setPosition(fx, fy).setDepth(UD(fy))
           .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
       }
@@ -1526,6 +1542,56 @@ export class BattleScene extends Phaser.Scene {
   }
   /** A unit that never attacks: what it does to zombies (marks them, makes them pay more) reaches everything in its
    * range. Now and then the Banker flips a coin and the Comms Specialist's aerial pings. */
+  /** A shot's jolt to the body springs (see `ANIM`). */
+  private animKick(s: Shooter, cls: ClassId) {
+    const r = Math.random();
+    switch (ANIM[cls] ?? 'light') {
+      case 'heavy': s.bv = (s.bv ?? 0) - 3.6; s.sqv = (s.sqv ?? 0) - 1.8; break;
+      case 'auto': s.bv = (s.bv ?? 0) - 0.7 - r * 0.6; s.sqv = (s.sqv ?? 0) - 0.4 - r * 0.3; break;
+      case 'throw': s.bv = (s.bv ?? 0) + 3.6; s.sqv = (s.sqv ?? 0) + 1.1; break;
+      case 'bow': s.bv = (s.bv ?? 0) + 2.2; s.sqv = (s.sqv ?? 0) + 0.6; break;
+      case 'melee': s.bv = (s.bv ?? 0) + 4.2; s.sqv = (s.sqv ?? 0) - 1; break;
+      default: s.bv = (s.bv ?? 0) - 1.9; s.sqv = (s.sqv ?? 0) - 0.8;
+    }
+  }
+  /** Painted soldiers: keep the bendable mesh on the right picture, run the body springs, and bend the picture. The top
+   * of the body leans and the feet stay planted, so a kick reads as the shoulders taking the recoil, a throw as the arm
+   * and torso whipping over, and the idle sway and breathing keep it alive between shots. */
+  private bendAnim(u: Placed, st: Stats, s: Shooter, key: string, m: number[], dt: number) {
+    if (!s.mesh) { const me = this.add.mesh(0, 0, key); me.hideCCW = false; me.setOrtho(me.width, me.height); me.ignoreDirtyCache = true; s.mesh = me; }
+    const me = s.mesh;
+    if (s.meshKey !== key) {   // build a grid of strips over the picture, measured from the feet (y up)
+      const src = this.textures.get(key).getSourceImage() as { width: number; height: number }, W = src.width, H = src.height;
+      const verts: number[] = [], uvs: number[] = [], idx: number[] = [];
+      for (let r = 0; r <= BEND_ROWS; r++) for (let c = 0; c <= 2; c++) { const uu = c / 2, vv = r / BEND_ROWS; verts.push((uu - m[2]) * W, (m[3] - vv) * H); uvs.push(uu, vv); }
+      for (let r = 0; r < BEND_ROWS; r++) for (let c = 0; c < 2; c++) { const a = r * 3 + c, b2 = a + 1, d = a + 3, e = d + 1; idx.push(a, d, b2, b2, d, e); }
+      me.clear(); me.setTexture(key); me.addVertices(verts, uvs, idx); me.setOrtho(me.width, me.height);   // the texture sets the size: pixels map 1:1 only with a matching projection
+      const top = m[3] * H, rest = new Float32Array(me.vertices.length * 3);
+      me.vertices.forEach((v, i) => { rest[i * 3] = v.x; rest[i * 3 + 1] = v.y; rest[i * 3 + 2] = Math.max(0, v.y) / Math.max(1, top); });
+      s.rest = rest; s.meshKey = key;
+    }
+    // where the springs want to be: a slow sway and breath, and a wind-up just before a throw or a bow shot
+    const now = this.time.now, style = ANIM[u.cls] ?? 'light', w = WIND[style];
+    let bt = Math.sin(now / 1150 + u.id * 1.7) * 0.012, qt = Math.sin(now / 640 + u.id) * 0.014;
+    const fighting = (s.idle ?? 9) < 1.6 || u.cls === 'banker';
+    if (w && fighting && this.phase === 'wave' && st.rate > 0 && 1 / st.rate > w * 1.6 && s.cd > 0 && s.cd < w) {
+      const f = 1 - s.cd / w;
+      bt = style === 'throw' ? -0.11 * f : -0.06 * f; qt = 0.035 * f;
+    }
+    let left = Math.min(0.1, dt);
+    while (left > 0) {   // small steps keep the springs steady at high game speeds
+      const h = Math.min(1 / 120, left); left -= h;
+      s.bv = (s.bv ?? 0) + ((bt - (s.bend ?? 0)) * 300 - (s.bv ?? 0) * 15) * h; s.bend = (s.bend ?? 0) + s.bv * h;
+      s.sqv = (s.sqv ?? 0) + ((qt - (s.sq ?? 0)) * 380 - (s.sqv ?? 0) * 14) * h; s.sq = (s.sq ?? 0) + s.sqv * h;
+    }
+    s.bend = Math.max(-0.13, Math.min(0.13, s.bend!)); s.sq = Math.max(-0.1, Math.min(0.1, s.sq!));
+    const rest = s.rest!, bend = s.bend, sq = s.sq, top = rest[1];   // the first vertex is the top-left corner
+    me.vertices.forEach((v, i) => {
+      const x = rest[i * 3], y = rest[i * 3 + 1], t = rest[i * 3 + 2];
+      v.x = x * (1 - sq * 0.55 * (0.4 + 0.6 * t)) + bend * top * Math.pow(t, 1.6);
+      v.y = y * (1 + sq);
+    });
+  }
   private tdField(u: Placed, st: Stats, s: Shooter, dt: number) {
     const px = this.px, k = this.crowd;
     if (!run.mirror && (st.mark || st.bounty)) for (const z of this.zombies) {
@@ -1537,7 +1603,7 @@ export class BattleScene extends Phaser.Scene {
     if (s.cd > 0) return;
     s.cd = 2.2 + Math.random() * 1.6;
     if (u.cls === 'banker') {
-      s.swing = { t: 0, dur: 0.16, from: 0.3, to: -1.1 };
+      s.swing = { t: 0, dur: 0.16, from: 0.3, to: -1.1 }; this.animKick(s, 'banker');
       const c = this.take('coin').setPosition(s.gun.x, s.gun.y - 4 * px * k).setScale(this.S * k).setDepth(8620).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL), y0 = c.y, kk = c.scaleY;
       this.tweens.add({ targets: c, x: c.x, duration: 620, onUpdate: (tw) => { c.y = y0 - Math.sin(tw.progress * Math.PI) * 20 * px * k; c.setScale(kk * Math.cos(tw.progress * 26), kk); }, onComplete: () => this.give(c.setScale(this.S)) });
     } else {
@@ -2182,6 +2248,7 @@ export class BattleScene extends Phaser.Scene {
       s.idle = 0;
       s.recoil = KICK[cls] ?? 1.5;
       s.flashK = FLASH_K[cls] ?? 1;
+      if (!s.shade) this.animKick(s, cls);
     } else {
       s.aim = Phaser.Math.Clamp(Math.atan2(ty - s.gun.y, tx - s.gun.x), -0.5, 0.5);
       s.recoil = cls === 'sniper' || cls === 'shotgun' ? 3 : 1.5;
@@ -2530,6 +2597,7 @@ export class BattleScene extends Phaser.Scene {
       onComplete: () => { img.clearTint(); this.give(img); land(); } });
   }
   /** Something lands on the road. Bombs go off at once; the rest stay a while. */
+  private zoneGame = 0;
   private tdDrop(by: number, def: ZoneDef, at: { path: number; p: number; l: number }) {
     const px = this.px, [x, y] = this.toScreen(at.p, at.l, at.path), R = this.zoneR({ def, ...at });
     const zn: Zone = { id: this.zoneId++, by, def, path: at.path, p: at.p, l: at.l, t: def.dur, uses: def.uses ?? 0, seen: new Set(), pulse: 0, age: 0 };
@@ -2538,9 +2606,12 @@ export class BattleScene extends Phaser.Scene {
     if (def.kind === 'frost') { this.light(x, y, 60, 0x9fe4ff, 0.8, 0.3); this.burst(x, y, 0xdff6ff, 12); }
     if (def.kind === 'gas') for (let i = 0; i < 8; i++) this.part('gas', x + (Math.random() - 0.5) * R, y + (Math.random() - 0.5) * R * 0.6, { vx: (Math.random() - 0.5) * 20 * px, vy: -6 * px, life: 1.6 + Math.random(), s0: R / 70, s1: R / 28, a: 0.7 });
     if (def.kind === 'shock') { this.light(x, y, 50, 0x8a7aff, 0.9, 0.25); this.spark(x, y); }
-    if (def.kind === 'mine' || def.kind === 'trap') {   // only a few of one soldier's are out at a time: the oldest goes
+    if (def.kind === 'mine' || def.kind === 'trap') {   // only so many of one soldier's are out at a time: the oldest goes
+      // Spike traps (owner 2026-12-05) stay until they are used up, wave after wave, up to TRAP_MAX per soldier (a basic
+      // Bloons TD6 Spike Factory's peak: a pile every 1.75 s that lasts 50 s). Mines keep a few at a time.
+      if (def.kind === 'trap') zn.t = Infinity;
       const mineOnes = this.zones.filter((o) => o.by === by && o.def.kind === def.kind);
-      if (mineOnes.length >= 4) this.zones = this.zones.filter((o) => o !== mineOnes[0]);
+      if (mineOnes.length >= (def.kind === 'trap' ? TRAP_MAX : 4)) this.zones = this.zones.filter((o) => o !== mineOnes[0]);
       this.burst(x, y, 0xb0a890, 4);
     }
     this.zones.push(zn);
@@ -2555,6 +2626,7 @@ export class BattleScene extends Phaser.Scene {
     const g = this.zoneG, px = this.px, now = this.time.now, R0 = Math.random;
     g.clear();
     if (!run.s || this.phase !== 'wave') { if (this.zones.length && !run.s) this.zones = []; }
+    if ((run.s?.startedAt ?? 0) !== this.zoneGame) { this.zoneGame = run.s?.startedAt ?? 0; this.zones = []; }   // a new game: traps left out don't carry over
     const live = !run.mirror && dt > 0 && this.phase === 'wave';
     const keep: Zone[] = [];
     for (const zn of this.zones) {
