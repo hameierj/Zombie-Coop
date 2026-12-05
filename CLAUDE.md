@@ -521,6 +521,21 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   three-quarter view for cards). `rifleLook` in `artlib.ts` must match `rifle3d.py`; `unitArt(cls, tiers, ult)` uses it
   and falls back to the painted pictures. `Placed.ultP` remembers the Ultimate's path for its outfit.
 - Upgrade buttons show the item a tier gives (owner 2026-12-05), not the whole soldier: `u/<cls>/item/p{p}t{t}` (`fitPic`
+- Laser sight (owner 2026-12-05: it should always show): the laser hangs under the barrel (`soldier3d.py`,
+  `export3d.py`), the renders store its lens (`artmeta` entries 7-8, `cut3d.py`), and the scene draws a short red beam
+  from it every frame along the gun's direction (`laserBeam`, `Shooter.lens`/`lensAng`).
+
+## Live 3D units (owner 2026-12-05 test; Settings → 3D units (test), off by default, `live3dOn` in prefs)
+- `src/game/live3d.ts` (three.js, loaded only when the switch is on): the Rifleman drawn live from light models in
+  `public/art/3d/rifle` (bodies ~7k triangles posed holding a rifle with a `mount` empty; guns with every attachment as an
+  `att-<name>` part and `tip` / `tip-suppressor` / `lens` empties; made by `tools/art/export3d.py` from the rigged Meshy
+  models). Bump `L3_V` in the scene when they change.
+- One small renderer draws each soldier into its own cell of an atlas canvas (35° orthographic camera, toon shading,
+  inverted-hull outline on welded geometry, colour boost), only when its look, facing or recoil changed; the atlas is as
+  big as the soldiers need, drawn 1.5x (`SS`) and scaled down. The scene shows each cell as the soldier's sprite
+  (`l3Begin`, `l3Tex`, the `f3` branch in `tdShooters`), so depth sorting, shots and flashes work as before; the model
+  turns to the exact aim (`s.aim` → ground yaw), and the muzzle and lens come from the model. Falls back to the pictures
+  until the models load. Turning it on also turns the FPS counter on.
   in `td.ts`, `.tp-item`), cut by `tools/art/items.py` from the Gemini attachment / gun pictures and knowledge icons.
 
 ## Wave survival (step 1, single player, built)
