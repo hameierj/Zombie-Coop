@@ -1460,7 +1460,7 @@ export class BattleScene extends Phaser.Scene {
       s.gun.setVisible(u.hero !== 'chad' && !art).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(UD(fy) + 0.01).setScale(sc);
       if (u.cls === 'zoo' || u.cls === 'drone') this.tdPets(u, st, fx, fy, dt, looks);
       s.flash.setScale(sc * (s.flashK ?? 1) * (s.tip ? FLASH_ART : 1) * (s.flashS ?? 1) * (0.75 + 0.25 * Math.max(0, s.flashT) / 0.06)).setRotation(s.aim + (s.flashJ ?? 0));
-      s.flashT -= dt;
+      s.flashT -= TD ? dt / Math.max(1, run.speed) : dt;   // (the muzzle flash on the real clock too, like tracers)
       s.flash.setVisible(s.flashT > 0);
       if (s.flashT > 0) { const [mx, my] = s.flashAt ?? this.muzzle(s); s.flash.setPosition(mx, my).setDepth(UD(fy) + 0.02); }
       if (dt > 0 && this.phase === 'wave') { this.tdFire(u, st, s, dt); if (st.zone?.aimed) this.tdZoneAimed(u, st, s, dt); }
@@ -3042,8 +3042,10 @@ export class BattleScene extends Phaser.Scene {
       if (this.loDraw.length) { lo.fill(0x000000, 1); lo.beginDraw(); lo.batchDraw(this.loDraw); lo.endDraw(); }
       this.loDraw.length = 0;
     }
-    for (const t of this.tracers) t.t += dt;
-    this.tracers = this.tracers.filter((t) => t.t < t.life);
+    // Shots are drawn on the real clock, not the game clock (owner 2026-12-05: at 2x the Rifleman's tracer was gone
+    // before it was ever drawn): a tracer lasts its life in real seconds whatever the speed, and always shows for at
+    // least one frame (it ages after it is drawn, below).
+    const vdt = TD ? dt / Math.max(1, run.speed) : dt;
     for (const r of this.rings) r.t += dt;
     this.rings = this.rings.filter((r) => r.t < r.life);
     if (this.stampQ.length && this.decals) {
@@ -3063,6 +3065,8 @@ export class BattleScene extends Phaser.Scene {
       g.lineStyle(W, t.col, 0.95 * fade).lineBetween(ax, ay, bx, by);
       if (TD && t.w >= 1) g.lineStyle(Math.max(1, W * 0.38), 0xffffff, 0.9 * fade).lineBetween(ax + (bx - ax) * 0.35, ay + (by - ay) * 0.35, bx, by);
     }
+    for (const t of this.tracers) t.t += vdt;
+    this.tracers = this.tracers.filter((t) => t.t < t.life);
     for (const r of this.rings) { const f = r.t / r.life; g.lineStyle(this.px * (2.4 * (1 - f) + 0.4), 0xffe6be, 0.55 * (1 - f)).strokeEllipse(r.x, r.y, r.r * f * 2, r.r * f * 1.1); }
   }
 
