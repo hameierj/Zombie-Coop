@@ -190,7 +190,9 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   `hue: 'b'`, Cutting Beam = a beam, slows = icy tracers…). Units and zombies are drawn bigger (`tdFit`, `zK`).
 - **Zombie art:** `tdZombie(kind, look, lv, frame)` in `art.ts`: 8-step shamble (`paintZombie`), each kind its own
   outfit (`TD_KINDS`: Red riot armour, Black blast suit, White parka, Purple cultist, Grey welder), greens wear one
-  layer per level (`TD_GREEN`) and lose one per hit. No tint for kinds any more (big ones and bosses keep theirs).
+  layer per level (`TD_GREEN`). They keep their look when hit (owner 2026-12-05: an armoured zombie shouldn't
+  downgrade): `gLook` draws a green at the highest level it has reached (`z.lvLook`), so hits only slow it (`GREEN_SPEED`)
+  and a regrowing green still visibly grows. No tint for kinds any more (big ones and bosses keep theirs).
 - **Guns show what was bought** (owner 2026-11-29): `drawGearGun` in `art.ts` adds one part per tier owned, picked
   by `gunPartOf` from the tier's name first ("Marksman Scope" a scope, "Extended Mags" a magazine, a second magazine
   a drum…) and then from what it does, in its path's colour; tier 5 glows. A whole-weapon swap happens at whichever

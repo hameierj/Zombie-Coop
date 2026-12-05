@@ -99,7 +99,7 @@ const BOSS_PAY = 10;          // seconds of a swamped shredder before offering a
 type Phase = 'stream' | 'intro' | 'horde' | 'end' | 'break' | 'wave' | 'over';
 interface Zombie {
   /** Painted zombies walk on a bendable mesh (`zWalkMesh`): legs step, the body bobs and lurches (owner 2026-12-05). */
-  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; feetGap?: number; dang?: number; wx?: number; wy?: number; wd?: number; wzp?: string; wdi?: number; wright?: boolean; wzH?: number;   // (wzp...: the 3D walk last shown, for its death)
+  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; feetGap?: number; dang?: number; wx?: number; wy?: number; wd?: number; wzp?: string; wdi?: number; wright?: boolean; wzH?: number; lvLook?: number;   // (wzp...: the 3D walk last shown, for its death)
   rest?: Float32Array; gait?: number; meshA?: number;
   /** The walk: last screen spot, speed in body heights a second (smoothed), and the stride's phase. */
   lx?: number; ly?: number; vh?: number; wph?: number;
@@ -1165,6 +1165,9 @@ export class BattleScene extends Phaser.Scene {
   }
   /** A green's level now (its health in levels, rounded up). */
   private gLevel(z: Zombie) { return Math.max(0, Math.min(5, Math.ceil(z.hp * (z.hpMax ?? 1) - 1e-6))); }
+  /** The level a green is drawn at (owner 2026-12-05: a zombie keeps its look when hit, an armoured one doesn't lose its
+   * armour piece by piece): the highest it has been, so hits never strip it but regrowing still shows. */
+  private gLook(z: Zombie) { return (z.lvLook = Math.max(z.lvLook ?? 0, this.gLevel(z))); }
   /** Hits a zombie would cost if it got through now: what's left of it plus everything it breaks into. */
   private tdLeft(z: Zombie) {
     // a boss costs most of your lives, fewer the more it was worn down
@@ -1294,11 +1297,11 @@ export class BattleScene extends Phaser.Scene {
     const [x, y] = this.zombieCenter(z);
     this.floatText(z.armoured ? 'CLANK' : 'NO EFFECT', x, y - 14 * this.px, false);
   }
-  /** A green that lost (or regrew) levels changes colour and speed. */
+  /** A green that lost (or regrew) levels changes speed (and colour only when it regrows past its best). */
   private tdGreenLook(z: Zombie) {
     const lv = this.gLevel(z);
     if (lv === z.gLv || lv <= 0) return;
-    z.gLv = lv; z.tint = GREEN_TINT[lv];
+    z.gLv = lv; z.tint = GREEN_TINT[this.gLook(z)];   // (the look keeps its highest level; only the speed drops)
     z.speed = (GREEN_SPEED[lv] * (0.94 + Math.random() * 0.12)) / C.walkSec;
   }
   /** Regrowing greens get a level back every 2.5 s they go unhit, up to level 5... no further than they started. */
@@ -3167,13 +3170,13 @@ export class BattleScene extends Phaser.Scene {
       let tex = `z-${look}-${frame}`;
       if (TD) {   // tower defense: each kind's own outfit, an 8-step shamble, and a lurch from side to side
         const f8 = z.p >= 1 || crouch ? (Math.floor(z.phase) % 2) * 4 : Math.floor(z.phase * 2) % TD_ZOMBIE_FRAMES;
-        const t = tdZombie(z.boss ? 'boss' : z.kind ?? 'old', look, z.kind === 'green' ? this.gLevel(z) || 1 : 0, f8);
+        const t = tdZombie(z.boss ? 'boss' : z.kind ?? 'old', look, z.kind === 'green' ? this.gLook(z) || 1 : 0, f8);
         if (!this.textures.exists(t.key)) this.textures.addCanvas(t.key, t.canvas);
         tex = t.key;
         z.sprite.setRotation((z.stun ?? 0) > 0 ? 0.22 * (z.sprite.flipX ? -1 : 1) : Math.sin(z.phase * Math.PI * 0.5) * (z.boss || z.big ? 0.035 : 0.07));
       }
       // painted art: one picture per kind (greens by level, bosses by kind), walked with a bob, a sway and a squash
-      const zp = TD ? zombieArt(z.boss ? undefined : z.kind, z.kind === 'green' ? this.gLevel(z) || 1 : 0, z.boss ? z.bossKind : undefined) : null;
+      const zp = TD ? zombieArt(z.boss ? undefined : z.kind, z.kind === 'green' ? this.gLook(z) || 1 : 0, z.boss ? z.bossKind : undefined) : null;
       const zH = ZOMBIE_H * RES * sc * this.S * ART_ZOMBIE * (z.boss ? 1.1 : z.big ? 0.85 : 1);   // the painted big ones are bulkier
       const za = zp ? this.artTex(zp, zH) : null;
       if (za) {
