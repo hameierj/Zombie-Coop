@@ -152,7 +152,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   them. Online status and lobby invites use presence/broadcast on the `zombie-coop-online` channel. Test the SQL
   against a local Postgres (`/usr/lib/postgresql/16`), never by creating rows in the real project.
 - **Heroes** (`src/core/td/heroes.ts`; `placeHero`/`useAbility`/`heroPath`/`heroSoul` in `run.ts`; `tdAbility` and
-  `tdHeroTick` in the scene; `heroPanel`/`abilityBar`/`showHeroes` in `td.ts`): one per player, a `Placed` with `hero`
+  `tdHeroTick` in the scene; `heroPanel`/`abilityBar`/`showHeroes` in `td.ts`): one per player (no level tag on the map, owner 2026-12-05: the level shows in its panel), a `Placed` with `hero`
   set. There is a hero for every kind of soldier except the Cryo Trooper (owner 2026-11-29; 20 in `HEROES`), drawn as that soldier.
   - Levels 1-20 from hero XP (every kill and wave cleared; `heroXpFor` is 24 x (lv-1)^2, slowed from 16). Every
     level gives something (`heroTrack`): steady growth (`per`), two abilities, and major upgrades at 5, 10, 15 and 20
@@ -380,7 +380,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     picture and draws a white edge round it, for soldiers, heroes, aircraft, pads and the drag ghost (not zombies).
   - Bright units (owner 2026-12-05: soldiers looked dull next to the helicopter): the battlefield's colour grade
     (`dusk`, a MULTIPLY rectangle at depth 8500, `GRADE` per theme) darkened everything under it, and only aircraft
-    (8640) were above. Ground units, guns, muzzle flashes, pads, ground pets and hero labels now use `unitDepth(y)`:
+    (8640) were above. Ground units, guns, muzzle flashes, pads, and ground pets now use `unitDepth(y)`:
     8501–8581, still sorted top to bottom, above the grade and below shots (8590+). Zombies and the map stay graded.
   - Recoil (owner 2026-12-04): the painted soldier moves as one piece. A shot nudges it back along the aim (0.45 of
     `s.recoil`) with a small shoulder punch (0.035 rad), and it leans only slightly toward the target (0.15). An earlier
