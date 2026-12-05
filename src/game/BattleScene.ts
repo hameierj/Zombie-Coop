@@ -139,6 +139,9 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
    * how far the top of the picture leans forward (a share of its height), `sq` the squash (-) or stretch (+); both ride
    * springs (`bv`, `sqv`) so a shot snaps them and they wobble back. `rest` holds each vertex's [x, y-up, height share]. */
   mesh?: Phaser.GameObjects.Mesh; meshKey?: string; rest?: Float32Array; bend?: number; bv?: number; sq?: number; sqv?: number;
+  /** The picture it is changing from (owner 2026-12-05: pose changes popped): the old pose stays under the new one, at its
+   * own scale `k0`, until the new one has faded in, then fades out. `kCur` is the current picture's scale. */
+  mesh0?: Phaser.GameObjects.Mesh; meshKey0?: string; rest0?: Float32Array; k0?: number; kCur?: number; fadeT?: number; fadeDur?: number;
   /** Painted art: where the gun's tip is on screen this frame (shots and flashes start there). */
   tip?: [number, number] }
 /** The light a coloured fire throws. */
@@ -164,7 +167,9 @@ const FLASH_ART = 1.8;
 /** Guns that leave a puff of smoke at the muzzle on every shot (the machine gun on some). */
 const SMOKY = new Set<ClassId>(['pistol', 'rifle', 'mg', 'shotgun', 'sniper', 'engineer', 'rail', 'grenade', 'mortar']);
 /** Seconds after a shot that a soldier with pose pictures shows its recoil, and keeps aiming. */
-const POSE_KICK = 0.11, POSE_AIM = 1.4;
+const POSE_KICK = 0.14, POSE_AIM = 1.4;
+/** Seconds a pose change takes: into the recoil almost at once, back out of it softer, in and out of aiming gently. */
+const fadeFor = (from: string, to: string) => (to.endsWith('-kick') ? 0.05 : from.endsWith('-kick') ? 0.13 : 0.18);
 const KICK: Partial<Record<ClassId, number>> = { cryo: 0.5, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
 /** The new units borrow an older gun's sound. */
 const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { cryo: 'flamer', chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
@@ -1332,7 +1337,7 @@ export class BattleScene extends Phaser.Scene {
   private tdShooters(dt: number) {
     const list = run.s?.soldiers ?? [];
     const want = new Set(list.map((u) => `td-${u.id}`));
-    for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.mesh?.destroy(); s.gun.destroy(); s.gunArt?.destroy(); s.flash.destroy(); s.shade?.destroy(); s.craft?.destroy(); this.shooters.delete(key); }
+    for (const [key, s] of this.shooters) if (!want.has(key)) { s.body.destroy(); s.mesh?.destroy(); s.mesh0?.destroy(); s.gun.destroy(); s.gunArt?.destroy(); s.flash.destroy(); s.shade?.destroy(); s.craft?.destroy(); this.shooters.delete(key); }
     for (const id of this.flyers.keys()) if (!want.has(`td-${id}`)) this.flyers.delete(id);
     for (const [id, arr] of this.pets) if (!want.has(`td-${id}`)) { for (const p of arr) p.img.destroy(); this.pets.delete(id); }
     const px = this.px, fit = this.tdFit(), sc = this.S * fit;
@@ -1381,6 +1386,7 @@ export class BattleScene extends Phaser.Scene {
       // moment after each shot; a pose that isn't loaded yet falls back to the standing picture.
       const pose = ap0 && (s.idle ?? 9) < POSE_KICK && artMeta(`${ap0}-kick`) ? `${ap0}-kick` : ap0 && (s.idle ?? 9) < POSE_AIM && artMeta(`${ap0}-aim`) ? `${ap0}-aim` : null;
       const tex = (p: string) => this.artTex(p, HERO_H * RES * sc * ART_SOLDIER / refHeight(p) * (artMeta(p)?.[1] ?? 1), true);
+      if (ap0 && artMeta(`${ap0}-aim`)) { tex(`${ap0}-aim`); if (artMeta(`${ap0}-kick`)) tex(`${ap0}-kick`); }   // load the poses before they are needed
       const pa = pose ? tex(pose) : null, ap = pa ? pose : ap0;
       const art = pa ?? (ap0 ? tex(ap0) : null);
       if (art) {
@@ -1395,13 +1401,16 @@ export class BattleScene extends Phaser.Scene {
         s.gunArt?.setVisible(false);
         s.body.setTexture(art.key).setOrigin(face < 0 ? 1 - m[2] : m[2], m[3]).setPosition(fx + rx, fy + ry).setDepth(UD(fy)).setFlipX(face < 0).setRotation(rot).setScale(sx, sy);
         this.bendAnim(u, st, s, art.key, m, dt);
-        s.mesh!.setPosition(fx + rx, fy + ry).setDepth(UD(fy)).setRotation(rot).setScale(k * face, k).setVisible(s.body.visible);
+        s.kCur = k;
+        const fa = s.fadeDur ? Math.min(1, (s.fadeT ?? 0) / s.fadeDur) : 1;   // the new pose comes in on top, then the old one goes
+        s.mesh!.setPosition(fx + rx, fy + ry).setDepth(UD(fy) + 0.001).setRotation(rot).setScale(k * face, k).setVisible(s.body.visible).setAlpha(Math.min(1, fa * 2));
+        if (s.mesh0) { const a0 = 1 - Math.max(0, fa * 2 - 1); s.mesh0.setPosition(fx + rx, fy + ry).setDepth(UD(fy)).setRotation(rot).setScale((s.k0 ?? k) * face, s.k0 ?? k).setVisible(s.body.visible && a0 > 0.01).setAlpha(a0); }
         s.body.setAlpha(0);
         // the gun tip: from the feet to the painted muzzle, turned with the picture
         const ox = (m[4] - m[2]) * art.w * sx * face, oy = (m[5] - m[3]) * art.h * sy, c = Math.cos(rot), sn = Math.sin(rot);
         s.tip = [fx + rx + ox * c - oy * sn, fy + ry + ox * sn + oy * c];
       } else {
-        s.tip = undefined; s.gunArt?.setVisible(false); s.mesh?.setVisible(false); s.body.setAlpha(1);
+        s.tip = undefined; s.gunArt?.setVisible(false); s.mesh?.setVisible(false); s.mesh0?.setVisible(false); s.body.setAlpha(1);
         s.body.setTexture(this.gearTex(u.cls, looks, bob)).setOrigin(0.5, 1).setPosition(fx, fy).setDepth(UD(fy))
           .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
       }
@@ -1569,7 +1578,16 @@ export class BattleScene extends Phaser.Scene {
    * of the body leans and the feet stay planted, so a kick reads as the shoulders taking the recoil, a throw as the arm
    * and torso whipping over, and the idle sway and breathing keep it alive between shots. */
   private bendAnim(u: Placed, st: Stats, s: Shooter, key: string, m: number[], dt: number) {
-    if (!s.mesh) { const me = this.add.mesh(0, 0, key); me.hideCCW = false; me.setOrtho(me.width, me.height); me.ignoreDirtyCache = true; s.mesh = me; }
+    const newMesh = () => { const me = this.add.mesh(0, 0, key); me.hideCCW = false; me.setOrtho(me.width, me.height); me.ignoreDirtyCache = true; return me; };
+    if (!s.mesh) s.mesh = newMesh();
+    if (s.meshKey && s.meshKey !== key) {   // a new pose: the current picture becomes the one fading out
+      const from = s.meshKey;
+      [s.mesh, s.mesh0] = [s.mesh0 ?? newMesh(), s.mesh];
+      [s.meshKey, s.meshKey0] = [s.meshKey0, from];
+      [s.rest, s.rest0] = [s.rest0, s.rest];
+      s.k0 = s.kCur; s.fadeT = 0; s.fadeDur = fadeFor(from, key);
+    }
+    s.fadeT = (s.fadeT ?? 0) + dt;
     const me = s.mesh;
     if (s.meshKey !== key) {   // build a grid of strips over the picture, measured from the feet (y up)
       const src = this.textures.get(key).getSourceImage() as { width: number; height: number }, W = src.width, H = src.height;
@@ -1596,12 +1614,17 @@ export class BattleScene extends Phaser.Scene {
       s.sqv = (s.sqv ?? 0) + ((qt - (s.sq ?? 0)) * 380 - (s.sqv ?? 0) * 14) * h; s.sq = (s.sq ?? 0) + s.sqv * h;
     }
     s.bend = Math.max(-0.13, Math.min(0.13, s.bend!)); s.sq = Math.max(-0.1, Math.min(0.1, s.sq!));
-    const rest = s.rest!, bend = s.bend, sq = s.sq, top = rest[1];   // the first vertex is the top-left corner
-    me.vertices.forEach((v, i) => {
-      const x = rest[i * 3], y = rest[i * 3 + 1], t = rest[i * 3 + 2];
-      v.x = x * (1 - sq * 0.55 * (0.4 + 0.6 * t)) + bend * top * Math.pow(t, 1.6);
-      v.y = y * (1 + sq);
-    });
+    const bend = s.bend, sq = s.sq;
+    const deform = (mesh: Phaser.GameObjects.Mesh, rest: Float32Array) => {
+      const top = rest[1];   // the first vertex is the top-left corner
+      mesh.vertices.forEach((v, i) => {
+        const x = rest[i * 3], y = rest[i * 3 + 1], t = rest[i * 3 + 2];
+        v.x = x * (1 - sq * 0.55 * (0.4 + 0.6 * t)) + bend * top * Math.pow(t, 1.6);
+        v.y = y * (1 + sq);
+      });
+    };
+    deform(me, s.rest!);
+    if (s.mesh0 && s.rest0 && (s.fadeT ?? 9) < (s.fadeDur ?? 0)) deform(s.mesh0, s.rest0);
   }
   private tdField(u: Placed, st: Stats, s: Shooter, dt: number) {
     const px = this.px, k = this.crowd;
