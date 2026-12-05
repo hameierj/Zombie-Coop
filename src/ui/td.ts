@@ -721,6 +721,9 @@ function tierPic(cls: ClassId, m: Mods) {
 }
 /** A soldier as it looks with path `p` taken to tier `t` (default: one more than it has): what an upgrade button buys. */
 function fitPic(cls: ClassId, tiers: readonly number[], p: number, t = tiers[p] + 1) {
+  // a soldier with item pictures shows the attachment or kit a tier gives (owner 2026-12-05), not the whole soldier
+  const item = artSrc(`u/${cls}/item/p${p}t${Math.min(5, t)}`);
+  if (item) return `<img class="px tp-gun tp-item" src="${item}" alt="">`;
   const n = [tiers[0], tiers[1], tiers[2]] as [number, number, number]; n[p] = Math.min(5, t);
   return `<img class="px tp-gun" src="${unitPic(cls, n)}" alt="">`;
 }
