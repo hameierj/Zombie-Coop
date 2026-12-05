@@ -500,6 +500,25 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
 - Now in the game (owner 2026-12-05: the Mummy Stagger was worse than the run, keep the run with arms up): the goblin's
   Running animation with `arms-zombie.json` as the level-1 green; `zWalkFrame` plays a loop per 1.4 of its height.
 
+## Rifleman rework (owner 2026-12-05; design in the Claude doc "Unit Rework: Rifleman")
+- Rules for every unit's rework: gun swaps at tiers 3 and 5, attachments stay on, one Ultimate per path (not built yet:
+  Ultimates are still 5-5-5 + `ULT_MODS`), a knowledge tree of a General branch plus one branch per path (not built yet).
+- Paths (`data.ts`): Firepower (damage + range; Red Dot, Suppressor, SCAR, Laser Sight, Marksman Rifle), Attack Speed
+  (fire rate + crits; Extended Mag, Drum Mag, M4 Carbine, Bipod, Machine Gun), Support (an aura of damage share `dmgx`,
+  rate, range and crits for soldiers in range, itself included; stealth sight at 3; `aura.crit` is new in `withAuras`).
+  Numbers are starting points, not balanced. Bullets: white, orange from Firepower 1, red at Firepower 5, blue at Attack
+  Speed 5 (`shotFx`); Support 5 sheds gold sparks.
+- 3D art: Gemini drew A-pose fronts and backs (4 body stages, 3 Ultimate outfits), guns and attachments
+  (prompts: scratchpad `rifle/jobs.py`); Meshy made models (multi-image / image to 3D, 30 credits each), decimated to
+  120k triangles in Blender (`decimate.py`, rigging refuses over 380k) and rigged by Meshy (`rig.py`). Models are kept
+  in the session scratchpad only (`rifle/3d`), not in git.
+- `tools/art/soldier3d.py BODY GUN OUT [att=file …]`: puts the gun at the right shoulder (thin end = muzzle), attachments
+  by the gun's size, arms by IK, renders the 5 directions with the feet and muzzle. `tools/art/rifle3d.py` renders every
+  look (39: body by highest tier, gun by the path past 3, attachments from tiers 1/2/4, `u0-u2` Ultimates);
+  `tools/art/cut3d.py` outlines and scales them into `public/art/u/rifle/3d/<look>-d{0-4}` plus `<look>` (the
+  three-quarter view for cards). `rifleLook` in `artlib.ts` must match `rifle3d.py`; `unitArt(cls, tiers, ult)` uses it
+  and falls back to the painted pictures. `Placed.ultP` remembers the Ultimate's path for its outfit.
+
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
 and prestige code is still there but unreachable. Model and balance numbers: `src/core/waves.ts`.

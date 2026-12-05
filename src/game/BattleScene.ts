@@ -1392,7 +1392,7 @@ export class BattleScene extends Phaser.Scene {
       const face = s.face ?? 1, kick = Math.max(-1, Math.min(1, s.recoil / 4));
       s.idle = (s.idle ?? 9) + dt;
       // 2.5D pilot (owner 2026-12-05): a look with direction pictures (`-d0` down ... `-d4` up, the left side mirrored)
-      const dirLook = u.hero ? null : unitArt(u.cls, looks), dirs = !!dirLook && !!artMeta(`${dirLook}-d0`);
+      const dirLook = u.hero ? null : unitArt(u.cls, looks, u.ult ? u.ultP ?? 0 : undefined), dirs = !!dirLook && !!artMeta(`${dirLook}-d0`);
       if (s.idle > 1.2 && !dirs) {   // nothing to shoot: the gun comes back level and sweeps slowly
         const rest = (face < 0 ? Math.PI : 0) + Math.sin(this.time.now / 900 + u.id) * 0.12 * face;
         s.aim += Phaser.Math.Angle.Wrap(rest - s.aim) * Math.min(1, dt * 5);
@@ -1402,7 +1402,7 @@ export class BattleScene extends Phaser.Scene {
       if (s.swing) { s.swing.t += dt; const f = Math.min(1, s.swing.t / s.swing.dur), e = 1 - (1 - f) ** 3; swing = face * (s.swing.from + (s.swing.to - s.swing.from) * e); if (f >= 1 && s.swing.t > s.swing.dur + 0.08) s.swing = undefined; }
       if (s.dash) { s.dash = Math.max(0, s.dash - dt * 4.5); const d = Math.sin(s.dash * Math.PI) * 9 * px * fit * (s.dashK ?? 1); fx += Math.cos(s.aim) * d; fy += Math.sin(s.aim) * d * 0.7; }
       // painted art: one picture with the weapon in hand, flipped to face the target and tipped toward it
-      const ap0 = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
+      const ap0 = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks, u.ult ? u.ultP ?? 0 : undefined);
       // Pose pictures (owner 2026-12-05, the Rifleman first): `-aim` while it has something to shoot, `-kick` for a
       // moment after each shot; a pose that isn't loaded yet falls back to the standing picture.
       let pose = ap0 && (s.idle ?? 9) < POSE_KICK && artMeta(`${ap0}-kick`) ? `${ap0}-kick` : ap0 && (s.idle ?? 9) < POSE_AIM && artMeta(`${ap0}-aim`) ? `${ap0}-aim` : null;
@@ -1444,6 +1444,11 @@ export class BattleScene extends Phaser.Scene {
         s.tip = undefined; s.kickOff = undefined; s.gunArt?.setVisible(false); s.mesh?.setVisible(false); s.mesh0?.setVisible(false); s.body.setAlpha(1);
         s.body.setTexture(this.gearTex(u.cls, looks, bob)).setOrigin(0.5, 1).setPosition(fx, fy).setDepth(UD(fy))
           .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
+      }
+      // the Rifleman's Commander aura (Support 5, or its Ultimate): gold sparks drift up around it (owner 2026-12-05)
+      if (u.cls === 'rifle' && !u.hero && (u.ult ? u.ultP === 2 : u.tiers[2] >= 5) && Math.random() < dt * 6) {
+        const a = Math.random() * 6.283, r = (10 + Math.random() * 22) * px * fit;
+        this.part('spark', fx + Math.cos(a) * r, fy - 6 * px * fit + Math.sin(a) * r * 0.5, { vx: (Math.random() - 0.5) * 8 * px, vy: -(14 + Math.random() * 12) * px, life: 1.1 + Math.random() * 0.6, s0: 0.32, s1: 0.04, damp: 0.5, tint: 0xffd84a });
       }
       s.recoil = s.recoil > 0 ? Math.max(0, s.recoil - dt * 22) : Math.min(0, s.recoil + dt * 22);   // (a melee lunge is a negative kick)
       const gx = fx + (face * (HERO_GRIP.x - HERO_W / 2) * px - Math.cos(s.aim) * s.recoil * px) * fit;
@@ -1528,7 +1533,7 @@ export class BattleScene extends Phaser.Scene {
     s.recoil = 0;
     const plane = u.cls === 'plane', face = s.face ?? 1;
     // painted aircraft (nose to the right: the plane seen from above, the helicopter from the side)
-    const cp = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
+    const cp = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks, u.ult ? u.ultP ?? 0 : undefined);
     const cw = VEH_W * RES * sc * 0.95 * 1.5, ca = cp ? this.artTex(cp, cw * (artMeta(cp)![1] / artMeta(cp)![0]), true) : null;
     if (ca) { s.craft.setTexture(ca.key).setPosition(gx, ay).setScale(cw / ca.w * (ca.m[0] / artMeta(cp!)![0])); const cs = this.artTex(cp!, cw * (artMeta(cp!)![1] / artMeta(cp!)![0]))!; s.shade.setTexture(cs.key).setScale((cw / cs.w) * 0.85, (cw / cs.w) * (plane ? 0.85 : 0.35)); }   // the shadow without the white edge
     else s.craft.setTexture(v.key).setPosition(gx, ay).setScale(sc * 0.95);
@@ -2429,7 +2434,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'rifle': {   // crisp single rounds: a hot core in a coloured sheath, and a flick of light on the hit
-        s.flashT = 0.05; const c = fx?.col ?? 0xffd69a;
+        s.flashT = 0.05; const c = fx?.col ?? 0xf2f6ff;   // (white until an upgrade colours it)
         this.tracer(mx, my, tx, ty, fx?.col ? 1.7 : 1.3, c, 0.08);
         this.hitFx(tx, ty); this.light(tx, ty, fx?.frost ? 14 : 9, c, 0.6, fx?.frost ? 0.16 : 0.07);
         if (fx?.frost) this.burst(tx, ty, 0xdff6ff, 3);
@@ -2612,6 +2617,13 @@ export class BattleScene extends Phaser.Scene {
     // the Farmer jabs until Wide Sweep (or the scythe) makes it a sweep; on the tractor it charges
     if (u.cls === 'farmer') return { ...tint, style: u.tiers[1] >= 3 ? 'tractor' : u.tiers[0] >= 2 ? 'sweep' : 'stab' };
     if ((u.cls === 'heli' || u.cls === 'plane') && st.blast) return { ...tint, rocket: true };
+    // Rifleman bullets (owner 2026-12-05): white, yellow-orange from Firepower 1, red tracers at Firepower 5, blue at
+    // Attack Speed 5 (an Ultimate keeps its path's colour)
+    if (u.cls === 'rifle') {
+      const p = u.ult ? u.ultP ?? 0 : -1, t = u.tiers;
+      const col = p === 0 || (!u.ult && t[0] >= 5) ? 0xff3a2a : p === 1 || (!u.ult && t[1] >= 5) ? 0x4aa8ff : !u.ult && t[0] >= 1 ? 0xffb02a : undefined;
+      if (col !== undefined) return { ...tint, col };
+    }
     return tint;
   }
   /** What makes a shot feel like a shot: a spent case flipping out, a puff of smoke from the big guns. */
@@ -3005,7 +3017,7 @@ export class BattleScene extends Phaser.Scene {
         const add = p.kind === 'fire' || p.kind === 'flame' || p.kind === 'spark' || p.kind === 'glow';
         p.img.setBlendMode(add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL)
           .setDepth(p.kind === 'smoke' || p.kind === 'gas' ? 8450 : p.kind === 'blood' || p.kind === 'debris' ? 8400 : p.kind === 'glow' ? 8550 : 8600);
-        if (p.kind === 'glow') p.img.setTint(p.tint); else if (p.kind === 'blood') p.img.setTint(0x7a0a0a); else if (p.kind === 'debris') p.img.setTint(p.tint === 0xffffff ? 0x2a2622 : p.tint); else p.img.clearTint();
+        if (p.kind === 'glow') p.img.setTint(p.tint); else if (p.kind === 'blood') p.img.setTint(0x7a0a0a); else if (p.kind === 'debris') p.img.setTint(p.tint === 0xffffff ? 0x2a2622 : p.tint); else if (p.kind === 'spark' && p.tint !== 0xffffff) p.img.setTint(p.tint); else p.img.clearTint();
       }
       const img = p.img;
       const sc = p.s0 + (p.s1 - p.s0) * (p.kind === 'fire' || p.kind === 'flame' ? Math.sqrt(f) : f);

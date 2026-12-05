@@ -51,6 +51,8 @@ export interface Placed { id: number; cls: ClassId; slot: number; tiers: Tiers; 
   aim?: { path: number; p: number; l: number };
   /** It has taken its Ultimate: all three paths at tier 5 and ULT_MODS on top (one per type per player). */
   ult?: boolean;
+  /** The path that was at tier 5 when it took its Ultimate (its look: the 3D Rifleman has one per path). */
+  ultP?: number;
   /** Planes: which route it flies (0 round its base, 1 round the map, 2 a figure of eight across, 3 up and down). */
   route?: number;
   /** The wave it was placed in (Knowledge training perks make it stronger for every wave since). */
@@ -487,7 +489,7 @@ export class Run {
     if (!u || !this.s || this.s.over || u.owner !== by || !this.ultReady(u) || this.ultOwned(u.cls, by) || (by === this.me && !this.ultOpen(u.cls))) return false;
     const c = this.ultPrice(u.cls);
     if (!this.pay(c, by)) return false;
-    u.tiers = [5, 5, 5]; u.ult = true; u.spent += c;
+    u.ultP = u.tiers.indexOf(5); u.tiers = [5, 5, 5]; u.ult = true; u.spent += c;
     this.statsCache.clear();
     this.save();
     this.emit('upgrade', { id, p: 0 }); this.emit('change');

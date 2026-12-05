@@ -12,7 +12,7 @@ export interface Stats {
   execute: number; bossDmg: number; bossStun?: number;
   /** Sees stealth zombies; explosive hits (break armour, black zombies ignore them). */
   detect: boolean; blast: boolean;
-  aura: { rate: number; range: number; dmg: number; detect?: boolean; dmgx?: number } | null;
+  aura: { rate: number; range: number; dmg: number; detect?: boolean; dmgx?: number; crit?: number } | null;
   /** Signature moves from the highest tier that has one (see Mods). */
   zone?: ZoneDef; burst?: { every: number; shots: number }; power?: { every: number; mult: number }; spin?: number;
   /** Money (see Mods). */
@@ -29,7 +29,7 @@ export function mods(cls: ClassId, tiers: Tiers): Mods[] {
 /** A soldier's own stats (before auras from its neighbours). */
 export function baseStats(cls: ClassId, tiers: Tiers, extra: Mods[] = []): Stats {
   const d = soldierDef(cls);
-  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: d.slow ?? 0, stun: d.stun ?? 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, detect: !!d.detect, blast: !!d.blast, aura: d.aura ? { rate: d.aura.rate ?? 1, range: d.aura.range ?? 0, dmg: d.aura.dmg ?? 0, detect: !!d.aura.detect, dmgx: d.aura.dmgx ?? 1 } : null };
+  const s: Stats = { dmg: d.dmg, rate: d.rate, range: d.range, targets: d.targets, crit: d.crit, critx: 2, splash: d.splash ?? 0, slow: d.slow ?? 0, stun: d.stun ?? 0, burn: d.burn ?? 0, knock: d.knock ?? 0, mark: 0, ap: !!d.ap, execute: 0, bossDmg: 1, detect: !!d.detect, blast: !!d.blast, aura: d.aura ? { rate: d.aura.rate ?? 1, range: d.aura.range ?? 0, dmg: d.aura.dmg ?? 0, detect: !!d.aura.detect, dmgx: d.aura.dmgx ?? 1, crit: d.aura.crit ?? 0 } : null };
   if (d.income) s.income = d.income;
   let dmgMul = 1;
   // the gun art follows the path that's furthest along (tier 3+)
@@ -42,7 +42,7 @@ export function baseStats(cls: ClassId, tiers: Tiers, extra: Mods[] = []): Stats
     if (m.detect) s.detect = true; if (m.blast) s.blast = true; if (m.bossStun) s.bossStun = Math.max(s.bossStun ?? 0, m.bossStun);
     if (m.bounty) s.bounty = Math.max(s.bounty ?? 0, m.bounty); if (m.income) s.income = (s.income ?? 0) + m.income; if (m.interest && m.interest.pct >= (s.interest?.pct ?? 0)) s.interest = m.interest;
     if (m.zone) s.zone = m.zone; if (m.pzone) s.pzone = m.pzone; if (m.burst) s.burst = m.burst; if (m.power) s.power = m.power; if (m.spin) s.spin = Math.max(s.spin ?? 0, m.spin);
-    if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect), dmgx: Math.max(s.aura?.dmgx ?? 1, m.aura.dmgx ?? 1) };
+    if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect), dmgx: Math.max(s.aura?.dmgx ?? 1, m.aura.dmgx ?? 1), crit: Math.max(s.aura?.crit ?? 0, m.aura.crit ?? 0) };
   }
   // the weapon swaps at whichever tier says it does (a Revolver at tier 2 is a revolver from tier 2): the swap from the
   // highest tier bought wins, and the path that's further along breaks a tie
@@ -69,10 +69,10 @@ export function bestBuildRange(cls: ClassId) {
 /** Stats with the auras of soldiers nearby (`near` = their stats and distance in slots). */
 export function withAuras(s: Stats, near: { stats: Stats; dist: number; reach?: number }[], cls: ClassId): Stats {
   const out = { ...s };
-  let rate = 1, range = 0, dmg = 0, dmgx = 1;
-  for (const n of near) if (n.stats.aura && n.dist <= (n.reach ?? AURA_SLOTS)) { rate = Math.max(rate, n.stats.aura.rate); range = Math.max(range, n.stats.aura.range); dmg = Math.max(dmg, n.stats.aura.dmg); dmgx = Math.max(dmgx, n.stats.aura.dmgx ?? 1); if (n.stats.aura.detect) out.detect = true; }
+  let rate = 1, range = 0, dmg = 0, dmgx = 1, crit = 0;
+  for (const n of near) if (n.stats.aura && n.dist <= (n.reach ?? AURA_SLOTS)) { rate = Math.max(rate, n.stats.aura.rate); range = Math.max(range, n.stats.aura.range); dmg = Math.max(dmg, n.stats.aura.dmg); dmgx = Math.max(dmgx, n.stats.aura.dmgx ?? 1); crit = Math.max(crit, n.stats.aura.crit ?? 0); if (n.stats.aura.detect) out.detect = true; }
   // a flat bonus first, then the share (the Comms Specialist's Firepower), so slow heavy guns gain as much as fast light ones
-  out.rate *= rate; out.dmg = (out.dmg + dmg) * dmgx; out.range = Math.min(cls === 'sniper' ? 1 : 0.95, out.range + range);
+  out.rate *= rate; out.dmg = (out.dmg + dmg) * dmgx; out.range = Math.min(cls === 'sniper' ? 1 : 0.95, out.range + range); out.crit = Math.min(0.9, out.crit + crit);
   return out;
 }
 /** Damage per second against one zombie (crits averaged in). */
