@@ -56,7 +56,7 @@ const BOSS_HEADSHOT = 10;
 /** Painted soldiers and zombies are drawn this much taller than the code-drawn ones were (the art reads better a bit bigger). */
 const ART_SOLDIER = 1.45, ART_ZOMBIE = 1.12;
 /** Bump when the live 3D models (public/art/3d) change. */
-const L3_V = 1;
+const L3_V = 2;
 /** At most this many zombies walk on a bending mesh at once; any more use the plain picture (crowded late waves). */
 const ZWALK_MAX = 150;
 /** Every zombie and boss picture, loaded when the battle starts so nothing pops in mid-wave. */
