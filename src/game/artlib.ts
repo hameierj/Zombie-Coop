@@ -5,7 +5,7 @@ import META from './artmeta.json';
 import type { ClassId } from '../core/model.ts';
 
 /** Bump when the art files change, so the offline cache fetches the new ones. */
-export const ART_V = 5;
+export const ART_V = 6;
 export type ArtMeta = [number, number, number, number, number, number];
 const meta = META as unknown as Record<string, ArtMeta>;
 export const hasArt = (p: string) => p in meta;

@@ -453,7 +453,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 Only the Rifleman's base look and the level-1 green so far; the owner decides with us what comes next.
 - Pictures (Gemini 3 Pro image model from our painted art, cut by `tools/art/dirs.py SHEETS`): `u/rifle/base-d0..d4`
   aiming down, down-right, right, up-right, up (the left side is mirrored) and `z/green1-w<dir>-<frame>` walk cycles
-  (4-6 frames per direction, anchored on the torso). Generating per-direction walk sheets often ignored the direction;
+  (4 frames per direction, all from one 2K sheet with a row per direction, `GSIZE=2K` in `tools/gemini-art.py`). Owner
+  2026-12-05: arms always raised forward in the same pose in every direction (an arms guide picture as a third
+  reference), and the frames are lined up on the head, so a zombie walking down the screen walks straight instead of
+  shuffling side to side. Generating per-direction walk sheets often ignored the direction;
   giving the right facing as a second reference image helped. Sheets kept in the scratchpad `dir8/`.
 - Soldiers: a look with `-d0` art picks the picture nearest its aim (`dirs` in `tdShooters`; no tilt, no idle sweep back
   to sideways, no `-kick` pose, turning is instant in `fadeFor`). The muzzle is each picture's gun tip in `artmeta.json`.

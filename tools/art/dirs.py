@@ -44,7 +44,7 @@ def save(name, arrs, target, tip=None, torso=False):
     nm = name(k); im.save(f'{ROOT}/public/art/{nm}.webp', 'WEBP', quality=84, method=6)
     a = np.asarray(im)[..., 3]; H, W = a.shape
     bx = np.where((a[int(H * 0.88):] > 60).any(0))[0]; ax = round(float(bx.mean()) / W, 3)
-    if torso: ax = round(float(np.where(a[int(H * 0.3):int(H * 0.55)] > 140)[1].mean()) / W, 3)   # (walk frames: hold the body still, not the feet)
+    if torso: ax = round(float(np.where(a[int(H * 0.03):int(H * 0.2)] > 140)[1].mean()) / W, 3)   # (walk frames: line them up on the head, or a zombie walking down the screen shuffles from side to side)
     tx, ty = tip(a) if tip else (ax, 0.5)
     meta[nm] = [W, H, ax, 0.99, round(float(tx), 3), round(float(ty), 3)]; print(nm, meta[nm])
 # --- the Rifleman, aiming, five ways ---
@@ -60,11 +60,9 @@ base = meta['u/rifle/base']
 for d in range(5): save(lambda k, d=d: f'u/rifle/base-d{d}', [R[d]], base[1] * 0.96, tipper(d))
 # --- the level-1 green, walking ---
 g = meta['z/green1']; tgt = g[1] * 0.98
-Sw = figures(f'{S}/walk-S.png')[1:]                              # (its first frame turns aside)
-SE = figures(f'{S}/walks.png', (0, 0, 1024, 1024))               # the first sheet tried: three-quarter front, facing right
-E = grid(f'{S}/green1-walk.png', 1, 8, 4, 4)                     # profile
-NE = grid(f'{S}/green1-walk.png', 2, 8, 4, 4)                    # three-quarter back
-N = figures(f'{S}/walk-N.png')
-for d, fr in enumerate([Sw, SE, E, NE, N]):
+# (owner 2026-12-05: arms always raised forward the same way in every direction) one 2K sheet, a row per direction
+G = figures(f'{S}/v2/grid-a.png'); assert len(G) == 20, len(G)
+rows = [G[r * 4:r * 4 + 4] for r in range(5)]
+for d, fr in enumerate(rows):
   print('dir', d, len(fr), 'frames'); save(lambda k, d=d: f'z/green1-w{d}-{k}', fr, tgt, torso=True)
 json.dump(meta, open(f'{ROOT}/src/game/artmeta.json', 'w'), separators=(',', ':'))
