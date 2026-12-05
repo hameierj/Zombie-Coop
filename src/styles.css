@@ -2012,6 +2012,7 @@ body.td #modal { z-index: 70; }   /* Report a problem opens over the settings ca
 .st-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .st-row small { color: var(--muted); font-size: 11.5px; }
 .st-row > i { font-style: normal; color: var(--muted); font-size: 20px; }
+.st-row > .st-val { font-style: normal; font-weight: 800; color: #8ef0a6; font-size: 17px; min-width: 34px; text-align: center; padding: 3px 8px; border-radius: 8px; background: #1b2a1f; }
 .st-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: #0f141b; padding: 4px; border-radius: 10px; }
 .st-seg button { padding: 8px 0; border-radius: 7px; border: 0; background: transparent; color: var(--muted); font-weight: 700; }
 .st-seg button.on { background: #3fb661; color: #fff; }

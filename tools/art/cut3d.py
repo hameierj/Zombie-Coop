@@ -24,9 +24,10 @@ for d in sorted(os.listdir(L)):
   mp = f'{L}/{d}/meta.json'
   if not os.path.exists(mp): continue
   rm = json.load(open(mp))
-  if os.path.exists(f'{L}/{d}/meta-q.json'): rm.update(json.load(open(f'{L}/{d}/meta-q.json')))
-  # d0-d4 every 45°, and for the 16-direction test q1 q3 q5 q7 in between (22.5°)
-  for dn in [f'd{i}' for i in range(5)] + [k for k in ('q1', 'q3', 'q5', 'q7') if k in rm]:
+  for x in ('q', 'o'):
+    if os.path.exists(f'{L}/{d}/meta-{x}.json'): rm.update(json.load(open(f'{L}/{d}/meta-{x}.json')))
+  # d0-d4 every 45°, for the 16-direction test q1 q3 q5 q7 in between (22.5°), for 32 o1 ... o15 (11.25°)
+  for dn in [f'd{i}' for i in range(5)] + [k for k in ['q1', 'q3', 'q5', 'q7'] + [f'o{i}' for i in range(1, 16, 2)] if k in rm]:
     di = int(dn[1]) if dn[0] == 'd' else -1
     im = outlined(f'{L}/{d}/{dn}.png'); W, H = im.size; x0, y0, x1, y1 = im.getbbox()
     c = im.crop((x0, y0, x1, y1)); c = c.resize((max(1, round(c.width * f)), max(1, round(c.height * f))), Image.LANCZOS)
