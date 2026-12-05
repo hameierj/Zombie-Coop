@@ -429,7 +429,9 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     stays put on the ground while the body passes over it. The gait comes from the zombie's own speed (1 = a level-1
     green, slows count): `pace` 0 is a short shuffling walk (greens 1-2), about 0.5 a jog (greens 3-5, Black, White,
     Purple), 1 a long-striding run with a forward lean (Yellows); stride, foot lift, bob and lean all grow with pace.
-    Big ones and bosses take short heavy stomps. Arms swing, the head lolls, one leg drags (`z.gait`). Low graphics
+    Each foot moves at most 40% of the gap between the painted feet, so the legs never cross and the picture never
+    folds or tears (owner 2026-12-05: the wave-10 boss was sliced with the map showing through); big ones and bosses
+    don't scissor their legs at all, they only bob and sway. Arms swing, the head lolls, one leg drags (`z.gait`). Low graphics
     and anything over `ZWALK_MAX` (150) walking at once keep the plain picture. Test clip: scratchpad `zmix.cjs`.
   - Shot effects (owner 2026-12-05: lacklustre next to the painted soldiers): tracers are a glowing streak with a
     white-hot core sized by `crowd` (the draw loop of `this.tracers`), muzzle flashes `FLASH_ART` (1.8x) bigger on painted

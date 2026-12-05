@@ -99,7 +99,7 @@ const BOSS_PAY = 10;          // seconds of a swamped shredder before offering a
 type Phase = 'stream' | 'intro' | 'horde' | 'end' | 'break' | 'wave' | 'over';
 interface Zombie {
   /** Painted zombies walk on a bendable mesh (`zWalkMesh`): legs step, the body bobs and lurches (owner 2026-12-05). */
-  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; rest?: Float32Array; gait?: number; meshA?: number;
+  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; feetGap?: number; rest?: Float32Array; gait?: number; meshA?: number;
   /** The walk: last screen spot, speed in body heights a second (smoothed), and the stride's phase. */
   lx?: number; ly?: number; vh?: number; wph?: number;
   /** Maze maps: walking toward the right of the screen (which way it faces). */
@@ -3223,7 +3223,7 @@ export class BattleScene extends Phaser.Scene {
       if (runs.length >= 2) {   // the two biggest runs are the feet, back one first
         const two = runs.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, 2).sort((a, b) => a[0] - b[0]);
         const a = (two[0][0] + two[0][1]) / 2 / W, b = (two[1][0] + two[1][1]) / 2 / W;
-        f = [a, (two[0][1] + two[1][0]) / 2 / W, b];
+        if (b - a > 0.08 && a > 0.03 && b < 0.97) f = [a, (two[0][1] + two[1][0]) / 2 / W, b];
       }
     } catch { /* keep the guess */ }
     this.zFeetOf.set(key, f);
@@ -3254,7 +3254,7 @@ export class BattleScene extends Phaser.Scene {
       const top = Math.max(1, m[3] * H), rest = new Float32Array(me.vertices.length * 4);
       // which leg each column follows: -1 the back foot, 1 the front foot, 0 the gap between them (half of each)
       me.vertices.forEach((v, i) => { const uu = v.u; rest[i * 4] = v.x; rest[i * 4 + 1] = v.y; rest[i * 4 + 2] = Math.max(0, v.y) / top; rest[i * 4 + 3] = uu < (fa + gap) / 2 ? -1 : uu > (gap + fb) / 2 ? 1 : 0; });   // (Phaser keeps a corner per triangle, so go by where it is in the picture)
-      z.rest = rest; z.meshKey = key;
+      z.rest = rest; z.meshKey = key; z.feetGap = (fb - fa) * W;
     }
     const g = z.gait ??= Math.random();
     const rest = z.rest!, top = rest[1];   // model units: texture pixels; on screen they are k times that
@@ -3283,7 +3283,12 @@ export class BattleScene extends Phaser.Scene {
       return [D * (-0.5 + e), Math.sin(w * Math.PI) * lift * drag];
     };
     const settle = still ? 0 : 1;
-    const [ax, ay] = foot(ph / (Math.PI * 2), 1), [bx, by] = foot(ph / (Math.PI * 2) + 0.5, 0.55 + 0.25 * g);   // the front leg drags
+    let [ax, ay] = foot(ph / (Math.PI * 2), 1), [bx, by] = foot(ph / (Math.PI * 2) + 0.5, 0.55 + 0.25 * g);   // the front leg drags
+    // the legs may never slide past each other, or the picture folds over itself and tears (owner 2026-12-05: a boss
+    // was sliced up with the map showing through): each foot moves at most 40% of the gap between the painted feet,
+    // and big ones and bosses only stomp in place (their pictures are wide; scissoring them warps the whole body)
+    const sc = heavy ? 0 : Math.min(1, ((z.feetGap ?? 0) * 0.4) / Math.max(1e-6, D * 0.5));
+    ax *= sc; bx *= sc; if (heavy) { ay = 0; by = 0; }
     const u2 = ph / Math.PI;   // the body is lowest as a foot lands, highest as the legs pass
     const bob = still ? 0 : bobH * (0.5 - 0.5 * Math.cos(u2 * Math.PI * 2));
     const rock = still ? 0 : 0.025 * Math.sin(ph * 2 + 0.6) * (heavy ? 0.6 : 1);
