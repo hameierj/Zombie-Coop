@@ -1,5 +1,5 @@
 # Render an animated 3D model (FBX from Meshy / Mixamo) into game sprites (owner 2026-12-05: 3D models for the 2.5D look).
-# usage: python3 tools/art/render3d.py MODEL.fbx OUTDIR [frames]
+# usage: python3 tools/art/render3d.py -- MODEL.fbx OUTDIR [frames]   (env ARMS=pose.json: hold the arms in a pose saved by armpose.py)
 # Writes OUTDIR/d{0-4}-{frame}.png (0 toward the camera, 1 down-right, 2 right, 3 up-right, 4 away; the game mirrors the
 # left side) seen from the game's camera (orthographic, tilted 35 degrees down), plus OUTDIR/meta.json with where the
 # feet are in each picture. Root motion is removed (the camera follows the hips), so the cycle runs in place.
@@ -48,12 +48,33 @@ def bounds():
 mn, mx = bounds(); H = mx.z - mn.z; ground = mn.z; print('height', H)
 cam.data.ortho_scale = H * 1.6
 TILT = math.radians(35)
+# ARMS: hold each arm bone along a saved direction (body frame), whatever the animation does with the arms
+ARMS = json.load(open(os.environ['ARMS'])) if os.environ.get('ARMS') else None
+def pbone(n): return next(b for b in arm.pose.bones if b.name.split(':')[-1].lower() == n.lower())
+def hold_arms():
+  if not ARMS: return
+  for side in ('Left', 'Right'):
+    for n in (side + 'Arm', side + 'ForeArm', side + 'Hand'):
+      bpy.context.view_layer.update(); M = arm.matrix_world
+      up = (M @ pbone('neck').head - M @ pbone('hips').head).normalized()
+      sd = M @ pbone('RightArm').head - M @ pbone('LeftArm').head
+      fwd = up.cross(sd).normalized(); sd = fwd.cross(up).normalized()
+      want = (mathutils.Matrix((sd, fwd, up)).transposed() @ mathutils.Vector(ARMS[n])).normalized()
+      pb = pbone(n); cur = (M @ pb.tail - M @ pb.head).normalized()
+      if cur.length < 1e-6: continue
+      q = cur.rotation_difference(want)   # world-space turn, then into the bone's own space
+      wm = M @ pb.matrix; R = q.to_matrix().to_4x4(); loc = wm.translation.copy()
+      nw = R @ wm; nw.translation = loc
+      pb.matrix = M.inverted() @ nw
+      # key it into the animation at this frame, or the render re-applies the animation over it
+      fr = sc.frame_current + sc.frame_subframe
+      pb.keyframe_insert('rotation_quaternion', frame=fr); pb.keyframe_insert('location', frame=fr)
 meta = {}
 frames = [f0 + (f1 - f0) * i / NF for i in range(NF)]
 for di in range(5):
   piv.rotation_euler = (0, 0, math.radians([0, 45, 90, 135, 180][di]))
   for fi, fr in enumerate(frames):
-    sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update()
+    sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update(); hold_arms(); bpy.context.view_layer.update()
     hp = arm.matrix_world @ hips.head
     if di == 0 and fi == 0: print('hips', tuple(round(v, 3) for v in hp), 'bounds', tuple(round(v, 3) for v in mn), tuple(round(v, 3) for v in mx), flush=True)
     tgt = mathutils.Vector((hp.x, hp.y, ground + H * 0.5))
