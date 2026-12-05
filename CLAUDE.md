@@ -372,7 +372,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   `map/<look>-ground|road`, `map/water|lava`.
 - **Code:** `src/game/artlib.ts` (lazy loading, `onArt`, `artCanvas` smooth downscale, `unitArt`/`heroArt`/`zombieArt`,
   `refHeight`). Until a picture loads (or when there is none) the old code-drawn art is used, so nothing breaks.
-  - White outline (owner 2026-12-03: units blended into the maps): `artCanvas(p, h, true)` / `artTex(…, true)` pads the
+  - White outline (owner 2026-12-03: units blended into the maps; thinned 2026-12-05 to 1.1% of the height, min 1px,
+    from 3%): `artCanvas(p, h, true)` / `artTex(…, true)` pads the
     picture and draws a white edge round it, for soldiers, heroes, aircraft, pads and the drag ghost (not zombies).
   - Recoil (owner 2026-12-04): the painted soldier moves as one piece. A shot nudges it back along the aim (0.45 of
     `s.recoil`) with a small shoulder punch (0.035 rad), and it leans only slightly toward the target (0.15). An earlier
