@@ -5,7 +5,7 @@
 import type { ClassId } from '../core/model.ts';
 import { game } from '../core/state.ts';
 import { run, SPEEDS, TARGETING, AUTO_BONUS, type Placed, type Targeting , FRONT_RANGE , TOWER_SLOT, towerSlots , TOWER_RANGE } from '../core/td/run.ts';
-import { ULTIMATES, ultXp, FLYERS, ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
+import { ULTIMATES, ultXp, ultInfo, FLYERS, ZTYPES, CAMO, REGROW, rbe, CATEGORIES, DIFFS, DIFF_BOUNTY, MAPS, SOLDIERS, unlockXp, diffDef, modeDef, modesFor, soldierDef, type DiffId, type MapId, type ModeId } from '../core/td/data.ts';
 import { baseStats, canUpgrade, dps, price, type Stats } from '../core/td/rules.ts';
 import { armedIcon, iconUrl, zombieIcon, tdZombieIcon } from '../game/art.ts';
 import { artSrc, unitArt, heroArt, zombieArt } from '../game/artlib.ts';
@@ -341,8 +341,8 @@ function onClick(e: Event) {
       break;
     }
     case 'up': if (u && run.upgrade(u.id, Number(arg))) sfx.buy(); else sfx.denied(); break;
-    case 'ult': if (u && run.ultimate(u.id)) { sfx.buy(); flashNote(`👑 ${ULTIMATES[u.cls].name}`); } else sfx.denied(); break;
-    case 'ult-unlock': if (run.unlockUlt(arg as ClassId)) { sfx.allocate(); flashNote(`⭐ ${ULTIMATES[arg].name} unlocked`); } else sfx.denied(); break;
+    case 'ult': if (u && run.ultimate(u.id)) { sfx.buy(); flashNote(`👑 ${ultInfo(u.cls, run.ultPath(u)).name}`); } else sfx.denied(); break;
+    case 'ult-unlock': { const [c, p] = (arg ?? '').split(':'); if (run.unlockUlt(c as ClassId, +p || 0)) { sfx.allocate(); flashNote(`⭐ ${ultInfo(c as ClassId, +p || 0).name} unlocked`); } else sfx.denied(); break; }
     case 'target': targetPick = !targetPick; sfx.click(); break;
     case 'route': if (u) { run.setRoute(u.id, ((u.route ?? 0) + 1) % ROUTES.length); sfx.click(); } break;
     case 'tips-toggle': run.tipsOn = !run.tipsOn; sfx.click(); showRunMenu(); break;
@@ -577,8 +577,8 @@ function shopHtml() {
     if (!run.levelOk(d.cls) || d.soon) return `<div class="td-cardw" data-help="${esc(`${help} Unlocks at level ${d.level}.`)}"><button class="td-card soon" disabled><img class="px" src="${unitPic(d.cls)}" alt="${esc(name(d.cls))}"><span>🔒 Lv ${d.level}</span></button></div>`;
     if (banned) return `<div class="td-cardw" data-help="${esc(`${name(d.cls)} isn't allowed in ${run.mode.name}.`)}"><button class="td-card soon" disabled><img class="px" src="${unitPic(d.cls)}" alt="${esc(name(d.cls))}"><span>🚫</span></button></div>`;
     // a crown in the corner once you have this soldier's Ultimate on the map (owner 2026-12-01)
-    const ult = run.ultOwned(d.cls), crown = ult ? `<i class="tc-ult" aria-hidden="true">👑</i>` : '';
-    return `<div class="td-cardw" data-help="${esc(`${help} Drag it onto the map.${ult ? ` Your ${ULTIMATES[d.cls].name} (its Ultimate) is on the map.` : ''}`)}"><button class="td-card ${can ? 'can' : ''} ${pending === d.cls ? 'on' : ''} ${ult ? 'maxed' : ''}" data-td="card" data-arg="${d.cls}" aria-label="${esc(name(d.cls))}, ${money(c)}${ult ? ', Ultimate on the map' : ''}">
+    const nu = run.ultCount(d.cls), ult = nu > 0, crown = ult ? `<i class="tc-ult" aria-hidden="true">👑${nu > 1 ? nu : ''}</i>` : '';
+    return `<div class="td-cardw" data-help="${esc(`${help} Drag it onto the map.${ult ? ` You have ${nu} of its Ultimates on the map (one per path).` : ''}`)}"><button class="td-card ${can ? 'can' : ''} ${pending === d.cls ? 'on' : ''} ${ult ? 'maxed' : ''}" data-td="card" data-arg="${d.cls}" aria-label="${esc(name(d.cls))}, ${money(c)}${ult ? ', Ultimate on the map' : ''}">
       ${crown}<img class="px" src="${unitPic(d.cls)}" alt=""><span>${money(c)}</span></button></div>`;
   }).join('');
 }
@@ -782,20 +782,22 @@ function targetPicker(u: Placed) {
   return `<div class="tp-menu"><div class="tp-col"><h5>Focus</h5>${(['first', 'last', 'strong', 'close'] as Targeting[]).map(opt).join('')}</div>
     <div class="tp-col"><h5>All <small>${util.length ? `spreads its ${util.join(' + ')}` : 'no effect to spread yet: works like Focus'}</small></h5>${(['all-first', 'all-last', 'all-strong', 'all-close'] as Targeting[]).map(opt).join('')}</div></div>`;
 }
-/** The Ultimate's card on a soldier's panel: shown once a path is at tier 5. What it is, and the next step toward it. */
+/** The Ultimate's card on a soldier's panel: shown once a path is at tier 5. What it is, a big picture of how it looks
+ * (owner 2026-12-05), and the next step toward it. One Ultimate per path. */
 function ultCard(u: Placed, mine: boolean) {
   if (u.hero || (!u.ult && !u.tiers.includes(5))) return '';
-  const d = ULTIMATES[u.cls], xp = run.soldierXp(u.cls), what = `${d.line} All three paths at tier 5 at once, ×2.5 damage, 25% faster, more range. One per soldier type.`;
-  const wrap = (cls: string, inner: string, help = what) => `<div class="up-ult ${cls}" data-help="${esc(`${d.name}: ${help}`)}"><div class="uu-h"><b>👑 ${esc(d.name)}</b><em>Ultimate</em></div>${inner}</div>`;
+  const p = run.ultPath(u), d = ultInfo(u.cls, p), xp = run.soldierXp(u.cls);
+  const what = `${d.line}${d.own ? '' : ' All three paths at tier 5 at once, ×2.5 damage, 25% faster, more range.'} One Ultimate per path: up to three of this soldier.`;
+  const pic = artSrc(unitArt(u.cls, u.tiers, p));
+  const wrap = (cls: string, inner: string, help = what) => `<div class="up-ult ${cls} ${pic ? 'pic' : ''}" data-help="${esc(`${d.name}: ${help}`)}">${pic ? `<img class="uu-pic" src="${pic}" alt="">` : ''}<div class="uu-main"><div class="uu-h"><b>👑 ${esc(d.name)}</b><em>Ultimate</em></div>${inner}</div></div>`;
   if (u.ult) return wrap('have', `<span class="uu-t">${esc(d.line)}</span>`);
   const span = (s: string) => `<span class="uu-t">${s}</span>`;
   if (!mine) return wrap('', span(esc(what)));
-  if (!run.ultReady(u)) return wrap('wait', span('Take a second path to tier 2 first.'));
-  const other = run.ultOwned(u.cls);
-  if (other) return wrap('wait', span(`You already have ${esc(d.name)} on the map: one per soldier type.`));
-  if (!run.ultOpen(u.cls)) {
+  if (!run.ultReady(u)) return wrap('wait', `${span(esc(d.line))}${span('Take a second path to tier 2 first.')}`);
+  if (run.ultOwned(u.cls, run.me, p)) return wrap('wait', span(`You already have ${esc(d.name)} on the map: one per path.`));
+  if (!run.ultOpen(u.cls, p)) {
     const c = ultXp(u.cls), ready = xp >= c;
-    return wrap(ready ? 'ready' : 'wait', `${span(esc(d.line))}<button class="uu-btn ${ready ? 'unlock' : 'locked'}" data-td="ult-unlock" data-arg="${u.cls}" ${ready ? '' : `disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%"`}>${ready ? `⭐ Unlock for ${short(c)} XP` : `🔒 ⭐ ${short(xp)} / ${short(c)} XP`}</button>`);
+    return wrap(ready ? 'ready' : 'wait', `${span(esc(d.line))}<button class="uu-btn ${ready ? 'unlock' : 'locked'}" data-td="ult-unlock" data-arg="${u.cls}:${p}" ${ready ? '' : `disabled style="--p:${Math.min(100, Math.round(xp / c * 100))}%"`}>${ready ? `⭐ Unlock for ${short(c)} XP` : `🔒 ⭐ ${short(xp)} / ${short(c)} XP`}</button>`);
   }
   const c = run.ultPrice(u.cls), can = run.canAfford(c);
   return wrap('ready', `${span(esc(d.line))}<button class="uu-btn ${can ? 'can' : 'poor'}" data-td="ult" ${can ? '' : 'disabled'}>👑 Ascend · ${money(c)}</button>`);
@@ -805,7 +807,7 @@ function soldierPanel(u: Placed) {
   const owner = run.coop && !mine ? `<i>${esc(run.player(u.owner)?.name ?? '')}'s</i>` : '';
   const stat = `${d.passive ? `<i data-help="Kills by soldiers in its range, and zombies that died in its range.">🤝 <b>${u.kills.toLocaleString('en-US')}</b> assists</i>`
     : `<i data-help="Damage per second against one zombie, with boosts from soldiers nearby.">⚔ <b>${fmtDps(dpsOf(st))}</b> DPS</i><i>💀 <b>${u.kills.toLocaleString('en-US')}</b></i>`}${mine && !run.mode.sandbox ? `<i data-help="${esc(`${name(u.cls)} XP: spend it to unlock tiers.`)}">⭐ <b>${short(xp)}</b> XP</i>` : ''}${owner}`;
-  const frame = (body: string) => upFrame({ title: u.ult ? `👑 ${esc(ULTIMATES[u.cls].name)}` : esc(name(u.cls)), pic: `<img class="px" src="${unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
+  const frame = (body: string) => upFrame({ title: u.ult ? `👑 ${esc(ultInfo(u.cls, run.ultPath(u)).name)}` : esc(name(u.cls)), pic: `<img class="px" src="${artSrc(unitArt(u.cls, u.tiers, u.ult ? run.ultPath(u) : undefined)) ?? unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
     stat, body, sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'sell') : '' });
   if (targetPick) return frame(targetPicker(u));
   const rows = d.paths!.map((p, i) => {

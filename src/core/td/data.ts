@@ -796,6 +796,27 @@ export const ULTIMATES: Record<string, { name: string; line: string }> = {
   plane: { name: 'The Ace of Aces', line: 'Air superiority, a flying fortress and a sky battleship.' },
 };
 export const ULT_MODS: Mods = { dmgMul: 2.5, rate: 1.25, range: 0.08 };
+/** Reworked units (owner 2026-12-05, the Rifleman first): one Ultimate per path. It keeps the soldier's own build (the
+ * path at 5 and the second path) and its look and gun, and adds that path's power instead of every path at 5. A player
+ * can have one of each, so up to three of the same unit at Ultimate. Units not reworked yet also get one per path (the
+ * path that reached 5), each with the old all-paths-at-5 power. Numbers are starting points. */
+export const PATH_ULTS: Partial<Record<ClassId, { name: string; line: string; mods: Mods }[]>> = {
+  rifle: [
+    { name: 'Spec Ops', line: 'All-black special operations kit and the skull half mask. Keeps the marksman rifle and red tracers, and hits far harder.',
+      mods: { dmgMul: 3, range: 0.06, targets: 2, crit: 0.1 } },
+    { name: 'Army Ranger', line: 'Ranger kit, the machine gun and blue tracers, firing faster than ever.',
+      mods: { rate: 1.8, dmgMul: 1.6, crit: 0.15, targets: 1 } },
+    { name: 'The General', line: 'A commander’s uniform and the trusty rifle, with a huge aura that drives every soldier nearby.',
+      mods: { dmgMul: 1.6, rate: 1.2, range: 0.08, aura: { dmgx: 1.5, rate: 1.4, range: 0.18, crit: 0.25, detect: true } } },
+  ],
+};
+/** An Ultimate's name and line for path `p` (a reworked unit's own, or the unit's shared one with the path's name). */
+export function ultInfo(c: ClassId, p: number): { name: string; line: string; own: boolean } {
+  const r = PATH_ULTS[c]?.[p];
+  if (r) return { name: r.name, line: r.line, own: true };
+  const u = ULTIMATES[c], pn = soldierDef(c).paths?.[p]?.name;
+  return { name: pn ? `${u.name} · ${pn}` : u.name, line: u.line, own: false };
+}
 /** An Ultimate's price before the difficulty's multiplier: three times the soldier's dearest tier 5, at least $150,000. */
 export const ultCost = (c: ClassId) => Math.max(150000, 3 * Math.max(...soldierDef(c).paths!.map((p) => p.tiers[4].cost)));
 /** The soldier XP that unlocks its Ultimate (once, for good): six times a tier 5 unlock. */
