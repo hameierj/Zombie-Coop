@@ -1142,6 +1142,7 @@ export class BattleScene extends Phaser.Scene {
   tdStartWave() {
     if (!run.active || this.phase !== 'break') return;
     if (run.mirror) { run.forward?.('go', {}); return; }
+    run.s!.hold = false;
     const n = run.s!.wave, def = this.tdDef(n);
     this.tdw = { n, def, t: 0, i: 0, bossOut: !def.boss, bossDown: false };
     if (def.boss) { const bd = M.BOSSES[M.hordeDef(def.boss.kind).boss]; this.showBanner(`WAVE ${n}`, `BOSS WAVE · ${bd.name.toUpperCase()}`, 'warn', 1500); this.cameras.main.flash(250, 255, 40, 40); sfx.hordeStart(); }
@@ -1180,7 +1181,7 @@ export class BattleScene extends Phaser.Scene {
   private tdTick(dt: number) {
     // auto waves: the next one starts by itself after a short beat
     if (run.mirror) return;   // a co-op guest draws the host's game; it doesn't run its own
-    if (this.phase === 'break' && run.active && (run.autoWave || run.mode.rush) && this.phaseT >= (run.mode.rush ? 0.15 : AUTO_DELAY)) this.tdStartWave();   // Rush Hour: no breaks
+    if (this.phase === 'break' && run.active && !run.s?.hold && (run.autoWave || run.mode.rush) && this.phaseT >= (run.mode.rush ? 0.15 : AUTO_DELAY)) this.tdStartWave();   // Rush Hour: no breaks
     if (this.phase !== 'wave' || !run.s) return;
     run.s.clock = (run.s.clock ?? 0) + dt;   // hero cooldowns run on wave time
     this.tdHeroTick(dt);

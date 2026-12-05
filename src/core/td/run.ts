@@ -78,6 +78,9 @@ export interface RunSave {
   v: 2; diff: DiffId; map?: MapId; mode?: ModeId; wave: number; lives: number; soldiers: Placed[]; players: Player[]; nextId: number; kills: number;
   /** Set once the final wave is cleared; play can go on (Endless). */
   won?: boolean; over?: boolean; startedAt: number;
+  /** Set when the final wave is cleared (owner 2026-12-05): AUTO is switched off and the next wave waits for the
+   * player to press Start, even in Rush Hour. Cleared when a wave starts. */
+  hold?: boolean;
   /** The run as it stood when the current wave's break began (JSON, without this field): Retry puts it back, so every
    * purchase, placement and sale since then is undone and the cash is back (owner 2026-12-01). */
   retry?: string;
@@ -387,6 +390,8 @@ export class Run {
     const final = n === this.diff.waves && !s.won;
     if (final) {
       s.won = true;
+      s.hold = true;
+      this.profile.autoWave = false;
       const md = this.mode;
       if (!md.sandbox) {
         if (!this.profile.medals.includes(s.diff)) this.profile.medals.push(s.diff);
