@@ -168,8 +168,10 @@ const FLASH_ART = 1.8;
 const SMOKY = new Set<ClassId>(['pistol', 'rifle', 'mg', 'shotgun', 'sniper', 'engineer', 'rail', 'grenade', 'mortar']);
 /** Seconds after a shot that a soldier with pose pictures shows its recoil, and keeps aiming. */
 const POSE_KICK = 0.14, POSE_AIM = 1.4;
-/** Seconds a pose change takes: into the recoil almost at once, back out of it softer, in and out of aiming gently. */
-const fadeFor = (from: string, to: string) => (to.endsWith('-kick') ? 0.05 : from.endsWith('-kick') ? 0.13 : 0.18);
+/** Seconds a pose change blends over. Firing and recoil swap at once (owner 2026-12-05: a blend there showed both
+ * pictures, two guns, and looked like two shots); raising and lowering the gun blends very briefly. The flashing these
+ * blends were first added for was a blank frame on every rebuild (fixed in `bendAnim`), not the swap itself. */
+const fadeFor = (from: string, to: string) => (to.includes('-kick@') || from.includes('-kick@') ? 0 : 0.07);
 const KICK: Partial<Record<ClassId, number>> = { cryo: 0.5, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
 /** The new units borrow an older gun's sound. */
 const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { cryo: 'flamer', chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
