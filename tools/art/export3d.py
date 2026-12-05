@@ -91,12 +91,12 @@ def place(g, f, at, along=0.0, sizex=None, sizez=None, sidey=0.0):
   a.data.transform(Matrix.Translation((dx, sidey, dz)))
   return a
 
-def attach(g, name, f, k=1.0):
+def attach(g, name, f, k=1.0, barrel_bot=None):
   L, top, bot, width = gun_dims(g)
   if name == 'reddot': return place(g, f, (L * 0.52, top - 0.01 * k, 'bottom'), sizex=0.13 * k)
   if name == 'suppressor': return place(g, f, (L - 0.005 * k, (top + bot) / 2 + (top - bot) * 0.22, 'mid'), along='start', sizex=0.2 * k)
   # the laser hangs under the barrel (owner 2026-12-05: so it and its beam always show)
-  if name == 'laser': return place(g, f, (L * 0.7, bot + (top - bot) * 0.05, 'top'), sizex=0.11 * k)
+  if name == 'laser': return place(g, f, (L * 0.7, (barrel_bot if barrel_bot is not None else bot) + 0.004 * k, 'top'), sizex=0.11 * k)
   if name == 'extmag': return place(g, f, (L * 0.47, (top + bot) / 2, 'top'), sizez=0.3 * k)
   if name == 'drum': return place(g, f, (L * 0.47, (top + bot) / 2 - 0.02 * k, 'top'), sizez=0.2 * k)
   if name == 'bipod': return place(g, f, (L * 0.78, (top + bot) / 2, 'top'), sizez=0.22 * k)
@@ -104,10 +104,12 @@ def attach(g, name, f, k=1.0):
 if MODE == 'gun':
   gunf, out, attdir = args[1], args[2], args[3]; T = int(args[4]) if len(args) > 4 else 1500
   g = load_gun(gunf, 1.0); L, top, bot, width = gun_dims(g)
-  g.name = 'gun'; slim(g, T); flat(g)
+  g.name = 'gun'
+  barrel_bot = min((v.co.z for v in g.data.vertices if L * 0.62 <= v.co.x <= L * 0.78), default=(top + bot) / 2)
+  slim(g, T); flat(g)
   parts = [g]
   for n in ('reddot', 'suppressor', 'laser', 'extmag', 'drum', 'bipod'):
-    a = attach(g, n, f'{attdir}/att-{n}.glb'); a.name = f'att-{n}'; slim(a, 400); flat(a); parts.append(a)
+    a = attach(g, n, f'{attdir}/att-{n}.glb', barrel_bot=barrel_bot); a.name = f'att-{n}'; slim(a, 400); flat(a); parts.append(a)
   # the muzzle, and the laser's lens (front end of the laser part, its middle height)
   tip = bpy.data.objects.new('tip', None); sc.collection.objects.link(tip)
   tip.location = (L, 0, (top + bot) / 2 + (top - bot) * 0.22); parts.append(tip)

@@ -5,7 +5,7 @@
 // Wave survival (WAVES, see waves.ts): zombies come in numbered waves with a break between them, at the wave's tier.
 // Every 10th wave ends with a boss. Zombies that reach the barricade damage the base; when it falls the run is over.
 // (The idle game's endless stream and optional hordes are still here, unused while WAVES is on.)
-import { showRanges, skipAnims, live3dOn } from '../core/prefs';
+import { showRanges, skipAnims, live3dOn, dirCount } from '../core/prefs';
 import type { Live3D } from './live3d.ts';
 import { titleUp } from '../ui/title.ts';
 import { overlayUp } from '../ui/unlocks.ts';
@@ -56,7 +56,7 @@ const BOSS_HEADSHOT = 10;
 /** Painted soldiers and zombies are drawn this much taller than the code-drawn ones were (the art reads better a bit bigger). */
 const ART_SOLDIER = 1.45, ART_ZOMBIE = 1.12;
 /** Bump when the live 3D models (public/art/3d) change. */
-const L3_V = 1;
+const L3_V = 2;
 /** At most this many zombies walk on a bending mesh at once; any more use the plain picture (crowded late waves). */
 const ZWALK_MAX = 150;
 /** Every zombie and boss picture, loaded when the battle starts so nothing pops in mid-wave. */
@@ -1417,12 +1417,17 @@ export class BattleScene extends Phaser.Scene {
       if (ap0 && artMeta(`${ap0}-aim`)) { tex(`${ap0}-aim`); if (artMeta(`${ap0}-kick`)) tex(`${ap0}-kick`); }   // load the poses before they are needed
       let dirAng: number | undefined;
       if (dirs && ap0) {   // the picture that points closest to where it aims: always facing its last target
-        for (let d = 0; d < 5; d++) tex(`${ap0}-d${d}`);
+        // 16 directions (Settings test, owner 2026-12-05): 9 pictures 22.5° apart, the in-betweens named q1 q3 q5 q7,
+        // and 32 (11.25°): 17 pictures, the extra in-betweens named o1 o3 ... o15
+        const want = dirCount(), n32 = want === 32 && !!artMeta(`${ap0}-o1`), n16 = !n32 && want >= 16 && !!artMeta(`${ap0}-q1`);
+        const steps = n32 ? 16 : n16 ? 8 : 4;
+        const dn = (i: number) => (n32 ? (i % 4 === 0 ? `d${i / 4}` : i % 2 === 0 ? `q${i / 2}` : `o${i}`) : n16 ? (i % 2 ? `q${i}` : `d${i / 2}`) : `d${i}`);
+        for (let d = 0; d <= steps; d++) tex(`${ap0}-${dn(d)}`);
         const ang = Math.atan2(Math.sin(s.aim), Math.cos(s.aim) * face);
-        const d = Math.max(0, Math.min(4, Math.round((Math.PI / 2 - ang) / (Math.PI / 4))));
-        pose = `${ap0}-d${d}`;
+        const d = Math.max(0, Math.min(steps, Math.round((Math.PI / 2 - ang) / (Math.PI / steps))));
+        pose = `${ap0}-${dn(d)}`;
         // that picture's gun direction on screen (the ground squashed by the 35° camera), mirrored to the facing
-        const ga = Math.PI / 2 - d * Math.PI / 4, sa = Math.atan2(Math.sin(ga) * Math.sin(35 * Math.PI / 180), Math.cos(ga));
+        const ga = Math.PI / 2 - d * Math.PI / steps, sa = Math.atan2(Math.sin(ga) * Math.sin(35 * Math.PI / 180), Math.cos(ga));
         dirAng = face < 0 ? Math.PI - sa : sa;
       }
       const pa = pose ? tex(pose) : null, ap = pa ? pose : ap0;

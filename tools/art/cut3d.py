@@ -14,8 +14,8 @@ for f in glob.glob(f'{ROOT}/public/art/{PRE}/*.webp'): os.remove(f)
 def outlined(p):
   im = Image.open(p).convert('RGBA'); a = im.split()[3]
   # punchier colour, to sit with the painted cartoon art (the renders come out soft and grey)
-  rgb = ImageEnhance.Contrast(ImageEnhance.Color(im.convert('RGB')).enhance(1.35)).enhance(1.12); im = rgb.convert('RGBA'); im.putalpha(a)
-  ol = a.filter(ImageFilter.MaxFilter(5))   # a dark cartoon edge, 2px at render size
+  rgb = ImageEnhance.Contrast(ImageEnhance.Color(im.convert('RGB')).enhance(1.3)).enhance(1.08); im = rgb.convert('RGBA'); im.putalpha(a)
+  ol = a.filter(ImageFilter.MaxFilter(5 if im.width <= 700 else 7))   # a dark cartoon edge, ~2px at a 640 render
   dark = Image.new('RGBA', im.size, (24, 26, 22, 255)); dark.putalpha(ol); dark.alpha_composite(im); return dark
 r = outlined(f'{L}/{REF}/d0.png'); b = r.getbbox()
 f = base[1] * 0.98 / (b[3] - b[1])
@@ -24,13 +24,18 @@ for d in sorted(os.listdir(L)):
   mp = f'{L}/{d}/meta.json'
   if not os.path.exists(mp): continue
   rm = json.load(open(mp))
-  for di in range(5):
-    im = outlined(f'{L}/{d}/d{di}.png'); W, H = im.size; x0, y0, x1, y1 = im.getbbox()
+  for x in ('q', 'o'):
+    if os.path.exists(f'{L}/{d}/meta-{x}.json'): rm.update(json.load(open(f'{L}/{d}/meta-{x}.json')))
+  # d0-d4 every 45°, for the 16-direction test q1 q3 q5 q7 in between (22.5°), for 32 o1 ... o15 (11.25°)
+  for dn in [f'd{i}' for i in range(5)] + [k for k in ['q1', 'q3', 'q5', 'q7'] + [f'o{i}' for i in range(1, 16, 2)] if k in rm]:
+    di = int(dn[1]) if dn[0] == 'd' else -1
+    im = outlined(f'{L}/{d}/{dn}.png'); W, H = im.size; x0, y0, x1, y1 = im.getbbox()
     c = im.crop((x0, y0, x1, y1)); c = c.resize((max(1, round(c.width * f)), max(1, round(c.height * f))), Image.LANCZOS)
-    m = rm[f'd{di}']; fx, fy = m['feet']; tx, ty = m['tip']
+    c = c.filter(ImageFilter.UnsharpMask(radius=1.2, percent=70, threshold=2))   # crisp after the big reduction
+    m = rm[dn]; fx, fy = m['feet']; tx, ty = m['tip']
     row = [c.width, c.height] + [round(v, 3) for v in ((fx * W - x0) / (x1 - x0), (fy * H - y0) / (y1 - y0), (tx * W - x0) / (x1 - x0), (ty * H - y0) / (y1 - y0))]
     if 'lens' in m: lx, ly = m['lens']; row += [round((lx * W - x0) / (x1 - x0), 3), round((ly * H - y0) / (y1 - y0), 3)]   # the laser's lens
-    for nm in [f'{PRE}/{d}-d{di}'] + ([f'{PRE}/{d}'] if di == 1 else []):
+    for nm in [f'{PRE}/{d}-{dn}'] + ([f'{PRE}/{d}'] if di == 1 else []):
       c.save(f'{ROOT}/public/art/{nm}.webp', 'WEBP', quality=86, method=6); meta[nm] = row
     n += 1
 json.dump(meta, open(f'{ROOT}/src/game/artmeta.json', 'w'), separators=(',', ':'))

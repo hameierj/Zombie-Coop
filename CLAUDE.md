@@ -452,7 +452,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - Sizes (owner 2026-12-03: bigger everywhere): `ART_SOLDIER` 1.45, aircraft 1.5× `VEH_W`; the CSS block at the end of
     `styles.css` sizes painted `img[src*="art/"]` by height (they are upright figures, the old icons were wide guns).
     Dock cards (owner 2026-12-03, ~50% bigger): the picture fills the card and the price is laid over its foot on a
-    dark fade; landscape card rows are 108px.
+    dark fade; landscape card rows are 108px. Dock cards, the roster, the knowledge page and the tree's default portrait
+    always show the painted standing picture `u/<cls>/base` (`unitPic` with no tiers; owner 2026-12-05), never a 3D render.
 
 ## 2.5D pilot (owner 2026-12-05: "everything looks super flat", units should turn to shoot; chose 2.5D sprites from our art)
 Only the Rifleman's base look and the level-1 green so far; the owner decides with us what comes next.
@@ -515,6 +516,9 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   Attack Speed, Support for the Rifleman; ids `rifle-r<chain><step>`; old ids drop out and their points come back).
   Rally Point (`RALLY_PERK`) gives every Rifleman a small aura, drawn as a faint ring when it has no Support upgrades.
   The Night Vision Goggles have no picture on the soldier yet.
+  Rule for every unit (owner 2026-12-05): the knowledge branches are themed after the paths, but no perk is path based;
+  every perk works on every soldier of that type, whatever its upgrades or Ultimate (`need` [0, 0, 0]), and the page
+  says so (`isReworked`, `.kn-all`). Write perk text without path conditions.
 - Paths (`data.ts`): Firepower (damage + range; Red Dot, Suppressor, SCAR, Laser Sight, Marksman Rifle), Attack Speed
   (fire rate + crits; Extended Mag, Drum Mag, M4 Carbine, Bipod, Machine Gun), Support (an aura of damage share `dmgx`,
   rate, range and crits for soldiers in range, itself included; stealth sight at 3; `aura.crit` is new in `withAuras`).
@@ -530,10 +534,19 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   `tools/art/cut3d.py` outlines and scales them into `public/art/u/rifle/3d/<look>-d{0-4}` plus `<look>` (the
   three-quarter view for cards). `rifleLook` in `artlib.ts` must match `rifle3d.py`; `unitArt(cls, tiers, ult)` uses it
   and falls back to the painted pictures. `Placed.ultP` remembers the Ultimate's path for its outfit.
+  Render quality (owner 2026-12-05: "looks a bit low quality"): Cycles at 1024 px, 96 samples, denoised, a key, fill and
+  rim light (the old single sun looked flat); `cut3d.py` sharpens after the reduction. About 1 minute a look, 2 at once.
+  The laser hangs from the barrel's underside near 0.7 of the gun (`barrel_bot`), not the gun's lowest point (the magazine).
 - Upgrade buttons show the item a tier gives (owner 2026-12-05), not the whole soldier: `u/<cls>/item/p{p}t{t}` (`fitPic`
 - Laser sight (owner 2026-12-05: it should always show): the laser hangs under the barrel (`soldier3d.py`,
   `export3d.py`), the renders store its lens (`artmeta` entries 7-8, `cut3d.py`), and the scene draws a short red beam
   from it every frame along the gun's direction (`laserBeam`, `Shooter.lens`/`lensAng`).
+
+## Turning directions (owner 2026-12-05 test; Settings → Turning directions (test): 8 / 16 / 32, `dirCount` in prefs)
+- The 3D Rifleman pictures come every 45° (`u/rifle/3d/<look>-d0..d4`), with in-betweens for 16 directions (22.5°:
+  `-q1/q3/q5/q7`, rendered with `HALF=1 tools/art/rifle3d.py`) and 32 (11.25°: `-o1/o3/…/o15`, `QUART=1`). They are saved
+  as `q*.png`/`o*.png` with `meta-q.json`/`meta-o.json` and cut by `cut3d.py` with the rest. `tdShooters` picks among
+  5, 9 or 17 pictures (`dn`), mirrored for the left, falling back to fewer when a set is missing. Live 3D overrides it.
 
 ## Live 3D units (owner 2026-12-05 test; Settings → 3D units (test), off by default, `live3dOn` in prefs)
 - `src/game/live3d.ts` (three.js, loaded only when the switch is on): the Rifleman drawn live from light models in

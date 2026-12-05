@@ -21,10 +21,10 @@ import { coop, myName, setMyName } from './coop.ts';
 import { friends } from '../core/td/friends.ts';
 import { HEROES as HERO_DEFS, heroDef, heroXpFor, heroTiers, heroTrack, abilityOpen, abilityName, abilityIcon, HERO_MAX, type HeroId } from '../core/td/heroes.ts';
 import { winKey, xpForLevel } from '../core/td/run.ts';
-import { KNOWLEDGE, CAMP, unitChains, UNIT_PERK_COUNT, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, knowLock, type KnowCat } from '../core/td/knowledge.ts';
+import { KNOWLEDGE, CAMP, unitChains, isReworked, UNIT_PERK_COUNT, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, knowLock, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
-import { graphics, setGraphics, showFps, setShowFps, type Graphics, live3dOn, setLive3d } from '../core/prefs.ts';
+import { graphics, setGraphics, showFps, setShowFps, type Graphics, live3dOn, setLive3d, dirCount, setDirCount } from '../core/prefs.ts';
 import { fpsMeter } from './ui.ts';
 import * as transfer from './transfer.ts';
 
@@ -424,6 +424,7 @@ function onClick(e: Event) {
     case 'pl-shuffle': { const pl = sfx.playlist(); sfx.setPlaylist(pl.ids, !pl.shuffle); sfx.click(); showJukebox(); break; }
     case 'gfx': setGraphics(arg as Graphics); sfx.click(); showSettings(); break;
     case 'fps': setShowFps(!showFps()); fpsMeter(); sfx.click(); showSettings(); break;
+    case 'dirs': setDirCount(dirCount() === 8 ? 16 : dirCount() === 16 ? 32 : 8); sfx.click(); showSettings(); break;
     case 'live3d': setLive3d(!live3dOn()); if (live3dOn() && !showFps()) { setShowFps(true); fpsMeter(); } sfx.click(); showSettings(); break;
     case 'set-name': { const v = ($('#td-name') as HTMLInputElement | null)?.value.trim(); if (v) { setMyName(v); sfx.buy(); } showSettings(); break; }
     case 'erase': if (confirm('Erase all your Zombie Co-op progress (level, XP, soldier unlocks, knowledge, medals, records)? This can\'t be undone.')) {
@@ -756,8 +757,9 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
 }
 /** A gadget's painted picture (its emoji until the art exists). */
 const gPic = (d: { id: string; icon: string }) => { const src = artSrc(`g/${d.id}`); return src ? `<img class="art" src="${src}" alt="">` : d.icon; };
-/** A soldier's picture with the gun of its furthest path. */
-const unitPic = (cls: ClassId, tiers?: [number, number, number]) => artSrc(unitArt(cls, tiers ?? [0, 0, 0])) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
+/** A soldier's picture with the gun of its furthest path. With no tiers (dock cards, roster, knowledge): the painted
+ * standing picture, which reads better at card size than a 3D render (owner 2026-12-05). */
+const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers ? artSrc(unitArt(cls, tiers)) : artSrc(`u/${cls}/base`) ?? artSrc(unitArt(cls, [0, 0, 0]))) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
 function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane', cryo: 'Cryo Trooper' } as Record<ClassId, string>)[cls]; }
 /** Damage per second against one zombie: shots (crits averaged in) plus burn. */
 const dpsOf = (st: Stats) => dps(st) + st.burn;
@@ -933,6 +935,7 @@ function showKnowCat() {
   const title = camp ? `${CAMP.icon} Camp` : `<img class="px kn-ti" src="${unitPic(knowCat as ClassId)}" alt=""> ${esc(name(knowCat as ClassId))}`;
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="know" aria-label="Back">↩</button><h2>${title} Knowledge</h2></div>
     <div class="kn-bar"><span class="kn-pts">📘 <b>${run.knowPoints}</b></span></div>
+    ${!camp && isReworked(knowCat) ? `<p class="sub small kn-all">Every perk works on every ${esc(name(knowCat as ClassId))}, whatever its upgrades or Ultimate. The branches are just themed after its paths.</p>` : ''}
     <div class="kn-tree four">${chains.map((label, ch) => `<div class="kn-chain"><span class="kn-clabel">${esc(label)}</span>${[0, 1, 2].map((st) => node(ch, st)).join('<i class="kn-arrow">▼</i>')}</div>`).join('')}</div>${selHtml}`);
 }
 let rosterTab = 'infantry';
@@ -1042,7 +1045,8 @@ function showSettings() {
       <div class="st-seg">${gfx.map(([k, l]) => `<button class="${k === g ? 'on' : ''}" data-td="gfx" data-arg="${k}" aria-pressed="${k === g}">${l}</button>`).join('')}</div>
       <p class="sub small">Graphics: Auto trims effects when your phone starts to slow down. Looks only, never gameplay.</p>
       <button class="st-row" data-td="fps" role="switch" aria-checked="${showFps()}"><span>⏱️</span><div><b>FPS counter</b><small>Frames per second over the battlefield</small></div><i class="sw ${showFps() ? 'on' : ''}"></i></button>
-      <button class="st-row" data-td="live3d" role="switch" aria-checked="${live3dOn()}"><span>🧊</span><div><b>3D units (test)</b><small>The Rifleman as a live 3D model that turns freely to aim. Turns the FPS counter on too, to see how your phone copes</small></div><i class="sw ${live3dOn() ? 'on' : ''}"></i></button></section>
+      <button class="st-row" data-td="live3d" role="switch" aria-checked="${live3dOn()}"><span>🧊</span><div><b>3D units (test)</b><small>The Rifleman as a live 3D model that turns freely to aim. Turns the FPS counter on too, to see how your phone copes</small></div><i class="sw ${live3dOn() ? 'on' : ''}"></i></button>
+      <button class="st-row" data-td="dirs"><span>🧭</span><div><b>Turning directions (test)</b><small>How many directions the 3D-rendered Rifleman turns in: tap to switch 8 → 16 → 32 (pictures, not the live model; 3D units overrides it)</small></div><em class="st-val">${dirCount()}</em></button></section>
     <section class="st-sec"><h4>Commander</h4>${nameBox()}<button class="btn sm" data-td="set-name">Save name</button></section>
     <section class="st-sec"><h4>Help</h4>
       <button class="st-row" data-td="help"><span>❓</span><div><b>How to play</b></div><i>›</i></button>

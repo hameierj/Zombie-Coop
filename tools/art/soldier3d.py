@@ -63,6 +63,8 @@ G = Matrix.Diagonal((s * flip, s * flip, s, 1)) @ Matrix.Translation(-stock)   #
 g.data.transform(G); g.matrix_world = Matrix()
 gmn, gmx = mesh_bounds([g]); L = gmx.x
 top, bot, width = gmx.z, gmn.z, gmx.y - gmn.y
+# the underside of the barrel where the laser hangs (the gun's lowest point is its magazine or grip, far below)
+barrel_bot = min((v.co.z for v in g.data.vertices if L * 0.62 <= v.co.x <= L * 0.78), default=(top + bot) / 2)
 
 def place(name, f, at, along=0.0, sizex=None, sizez=None, sidey=0.0, rot=None):
   """Put attachment `f` on the gun: `at` = its anchor (x along the gun, z), scaled to sizex long (or sizez tall)."""
@@ -89,7 +91,7 @@ added = {}
 if 'reddot' in atts: added['reddot'] = place('reddot', atts['reddot'], (L * 0.52, top - 0.01 * k, 'bottom'), sizex=0.13 * k)
 if 'suppressor' in atts: added['suppressor'] = place('suppressor', atts['suppressor'], (L - 0.005 * k, (top + bot) / 2 + (top - bot) * 0.22, 'mid'), along='start', sizex=0.2 * k)
 # the laser hangs under the barrel (owner 2026-12-05: so it, and its beam, always show)
-if 'laser' in atts: added['laser'] = place('laser', atts['laser'], (L * 0.7, bot + (top - bot) * 0.05, 'top'), sizex=0.11 * k)
+if 'laser' in atts: added['laser'] = place('laser', atts['laser'], (L * 0.7, barrel_bot + 0.004 * k, 'top'), sizex=0.11 * k)
 if 'extmag' in atts: added['extmag'] = place('extmag', atts['extmag'], (L * 0.47, (top + bot) / 2, 'top'), sizez=0.3 * k, rot=stand_up(None) if False else None)
 if 'drum' in atts: added['drum'] = place('drum', atts['drum'], (L * 0.47, (top + bot) / 2 - 0.02 * k, 'top'), sizez=0.2 * k)
 if 'bipod' in atts: added['bipod'] = place('bipod', atts['bipod'], (L * 0.78, (top + bot) / 2, 'top'), sizez=0.22 * k)
@@ -140,19 +142,27 @@ for o in [o for o in bpy.data.objects if o.type == 'MESH']:
 piv = bpy.data.objects.new('pivot', None); sc.collection.objects.link(piv)
 for o in [o for o in bpy.data.objects if o.parent is None and o is not piv and o.type in ('ARMATURE', 'MESH', 'EMPTY')]:
   mw = o.matrix_world.copy(); o.parent = piv; o.matrix_world = mw
-sc.render.engine = 'CYCLES'; sc.cycles.samples = int(os.environ.get('SAMPLES', '32')); sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False
-sc.render.resolution_x = sc.render.resolution_y = int(os.environ.get('RES', '640')); sc.render.film_transparent = True
+sc.render.engine = 'CYCLES'; sc.cycles.samples = int(os.environ.get('SAMPLES', '96')); sc.cycles.device = 'CPU'; sc.cycles.use_denoising = True
+sc.render.resolution_x = sc.render.resolution_y = int(os.environ.get('RES', '1024')); sc.render.film_transparent = True
 sc.view_settings.view_transform = 'Standard'
-w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 0.55
-sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 1.8; sun.rotation_euler = (math.radians(40), 0, math.radians(-30)); sc.collection.objects.link(sun)
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 0.36
+def light(n, e, rx, rz, ang=4):   # a key from the front left, a fill from the right, a rim from behind (shape, not flat)
+  o = bpy.data.objects.new(n, bpy.data.lights.new(n, 'SUN')); o.data.energy = e; o.data.angle = math.radians(ang)
+  o.rotation_euler = (math.radians(rx), 0, math.radians(rz)); sc.collection.objects.link(o); return o
+light('key', 2.0, 42, -35); light('fill', 0.7, 60, 70, 20); light('rim', 2.2, -60, 160, 6)
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'
 cam.data.ortho_scale = H * 1.75
 TILT = math.radians(35)
 feet = Vector(((head('LeftFoot').x + head('RightFoot').x) / 2, (head('LeftFoot').y + head('RightFoot').y) / 2, ground))
 meta = {}
 # direction d: the soldier aims toward the camera (0), down-right (1), right (2), up-right (3), away (4)
-for di in range(5):
-  piv.rotation_euler = (0, 0, math.radians([0, 45, 90, 135, 180][di]))
+# HALF=1 (owner 2026-12-05, the 16-direction test): the in-between angles instead, saved as q1 q3 q5 q7 (22.5° steps)
+# QUART=1 (the 32-direction test): the angles between those, saved as o1 o3 ... o15 (11.25° steps)
+QUART = os.environ.get('QUART') == '1'
+HALF = os.environ.get('HALF') == '1' or QUART
+PFX, STEP = ('o', 11.25) if QUART else ('q', 22.5)
+for di in (range(1, 16, 2) if QUART else [1, 3, 5, 7] if HALF else range(5)):
+  piv.rotation_euler = (0, 0, math.radians(di * STEP if HALF else [0, 45, 90, 135, 180][di]))
   bpy.context.view_layer.update()
   fp = piv.matrix_world @ feet
   tgt = Vector((fp.x, fp.y, ground + H * 0.5))
@@ -161,9 +171,10 @@ for di in range(5):
   bpy.context.view_layer.update()
   f2 = world_to_camera_view(sc, cam, fp)
   t2 = world_to_camera_view(sc, cam, g.matrix_world @ tip_local)
-  sc.render.filepath = os.path.join(out, f'd{di}.png'); bpy.ops.render.render(write_still=True)
-  meta[f'd{di}'] = {'feet': [round(f2.x, 4), round(1 - f2.y, 4)], 'tip': [round(t2.x, 4), round(1 - t2.y, 4)]}
+  nm = f'{PFX}{di}' if HALF else f'd{di}'
+  sc.render.filepath = os.path.join(out, f'{nm}.png'); bpy.ops.render.render(write_still=True)
+  meta[nm] = {'feet': [round(f2.x, 4), round(1 - f2.y, 4)], 'tip': [round(t2.x, 4), round(1 - t2.y, 4)]}
   if lens_local is not None:
-    l2 = world_to_camera_view(sc, cam, g.matrix_world @ lens_local); meta[f'd{di}']['lens'] = [round(l2.x, 4), round(1 - l2.y, 4)]
+    l2 = world_to_camera_view(sc, cam, g.matrix_world @ lens_local); meta[nm]['lens'] = [round(l2.x, 4), round(1 - l2.y, 4)]
   print('rendered', di, flush=True)
-json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'))
+json.dump(meta, open(os.path.join(out, f'meta-{PFX}.json' if HALF else 'meta.json'), 'w'))
