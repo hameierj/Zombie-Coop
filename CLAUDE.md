@@ -407,7 +407,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     shot (`POSE_KICK` 0.14 s), falling back to the standing picture until a pose loads. Poses are loaded as soon as the
     soldier is on the map. Changes cross-fade (owner 2026-12-05: swaps looked like flashing): a second mesh (`Shooter.mesh0`)
     keeps the old picture underneath while the new one fades in on top, then the old one fades out, so the soldier is
-    never see-through (`fadeFor`: 0.05 s into the recoil, 0.13 s out of it, 0.18 s in and out of aiming). Made with the Gemini 3 Pro image model (the Flash
+    never see-through (`fadeFor`: 0.05 s into the recoil, 0.13 s out of it, 0.18 s in and out of aiming).
+    Phaser places a mesh's points on screen in its `preUpdate`, which runs before the scene's update, so `bendAnim` calls
+    it again after moving the points; without that, a mesh rebuilt for a new pose drew nothing for a frame (the blink the
+    owner saw on every shot). Made with the Gemini 3 Pro image model (the Flash
     model drifted the proportions or ignored the pose): "redraw this exact character AIMING" from the standing picture,
     then "one instant later, just after he fires" from the aim; cut and sized by `tools/art/poses.py`. Tier-5 glows
     sometimes drop out of the poses.
