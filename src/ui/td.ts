@@ -31,7 +31,7 @@ import * as transfer from './transfer.ts';
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (n: number) => `$${Math.floor(n).toLocaleString('en-US')}`;
-type Scene = { tdPend: { cls: ClassId; range: number } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdNudge: boolean; tdGhostPeek(): { slot: number; ok: boolean; x: number; y: number } | null; tdGhostSet(cx: number, cy: number): void; tdCanvasScale(): number; tdRallied(owner: string): number; tdAiming: number; tdAimOk(u: Placed, st: ReturnType<typeof run.stats>, r: { path?: number; p: number; l: number }): boolean; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number; armour?: number } | null; tdSideOf(slot: number): number; tdSideOfRoad(p: number, l: number, path?: number): number };
+type Scene = { tdPend: { cls: ClassId; range: number; hero?: string } | null; tdGhostClient(x: number, y: number, touch: boolean): void; tdGhostDrop(): number; tdGhostClear(): void; tdNudge: boolean; tdGhostPeek(): { slot: number; ok: boolean; x: number; y: number } | null; tdGhostSet(cx: number, cy: number): void; tdCanvasScale(): number; tdRallied(owner: string): number; tdAiming: number; tdAimOk(u: Placed, st: ReturnType<typeof run.stats>, r: { path?: number; p: number; l: number }): boolean; tdSel: number; tdGsel: number; tdPlacing: boolean; tdStartWave(): void; tdInfo(): { phase: string; n: number; left: number }; tdBoss(): { name: string; frac: number; tint: number; armour?: number } | null; tdSideOf(slot: number): number; tdSideOfRoad(p: number, l: number, path?: number): number };
 const scene = () => (window as unknown as { zscene?: Scene }).zscene;
 const TARGET_NAME: Record<Targeting, string> = { first: 'First', last: 'Last', strong: 'Strong', close: 'Close', 'all-first': 'All · First', 'all-last': 'All · Last', 'all-strong': 'All · Strong', 'all-close': 'All · Close' };
 const TARGET_DESC: Record<Targeting, string> = { first: 'The one furthest along the road', last: 'The one furthest back', strong: 'The one with the most health', close: 'The one nearest this soldier',
@@ -465,7 +465,7 @@ function tick() {
     document.body.classList.toggle('td-nudge', nudging);   // (no scrolling while a finger is sliding a soldier into place)
     sc.tdSel = sel; sc.tdGsel = gsel; sc.tdAiming = aiming && sel >= 0 ? run.soldierAt(sel)?.id ?? -1 : -1; sc.tdPlacing = !!pending || !!hPending || (sel >= 0 && !run.soldierAt(sel));
     const pc = pending ?? (hPending ? heroDef(hPending).look : null);
-    sc.tdPend = run.s && pc ? { cls: pc, range: pending ? run.ownStats({ cls: pending, tiers: [0, 0, 0], slot: 0 } as Placed).range : run.ownStats({ cls: pc, tiers: [0, 0, 0], slot: 0, hero: hPending! } as Placed).range } : null;
+    sc.tdPend = run.s && pc ? { cls: pc, range: pending ? run.ownStats({ cls: pending, tiers: [0, 0, 0], slot: 0 } as Placed).range : run.ownStats({ cls: pc, tiers: [0, 0, 0], slot: 0, hero: hPending! } as Placed).range, hero: pending ? undefined : hPending ?? undefined } : null;
   }
   const s = run.s;
   $('#th-cash').textContent = money(run.myCash);

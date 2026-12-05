@@ -602,7 +602,7 @@ export class BattleScene extends Phaser.Scene {
   /** The UI's "place this soldier" mode: empty slots pulse. */
   tdPlacing = false;
   /** What the player is about to place (set by the UI each tick): a soldier type, or a hero drawn as one. */
-  tdPend: { cls: ClassId; range: number } | null = null;
+  tdPend: { cls: ClassId; range: number; hero?: string } | null = null;
   /** The soldier being dragged into place: where it would go, and whether it can. */
   private ghost: { slot: number; ok: boolean; x: number; y: number } | null = null;
   private ghostImg?: Phaser.GameObjects.Image;
@@ -688,7 +688,8 @@ export class BattleScene extends Phaser.Scene {
     this.ghostGun!.setTexture(`gun-${pend.cls}`).setPosition(fx + (HERO_GRIP.x - HERO_W / 2) * px * fit, fy - (HERO_H - HERO_GRIP.y) * px * fit).setScale(sc).setVisible(true).setAlpha(gh.ok ? 0.9 : 0.55);
     if (FLYERS[pend.cls]) this.ghostGun!.setVisible(false);
     // painted art: the whole figure (or the helipad / hangar)
-    const gp = FLYERS[pend.cls] ? `u/${pend.cls}/pad` : unitArt(pend.cls, [0, 0, 0]);
+    // (a hero shows its own level-1 picture, not the soldier it's drawn as: owner 2026-12-05, Chad looked like a Pistoleer)
+    const gp = FLYERS[pend.cls] ? `u/${pend.cls}/pad` : (pend.hero ? heroArt(pend.hero, 1) : null) ?? unitArt(pend.cls, [0, 0, 0]);
     const ga = gp ? this.artTex(gp, HERO_H * RES * sc * (FLYERS[pend.cls] ? 0.9 : ART_SOLDIER), true) : null;
     if (ga) {
       const k = (HERO_H * RES * sc * (FLYERS[pend.cls] ? 0.9 : ART_SOLDIER)) / (FLYERS[pend.cls] ? ga.m[1] : refHeight(gp!)) * (ga.m[1] / ga.h);
