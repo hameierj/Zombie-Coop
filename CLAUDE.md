@@ -285,6 +285,9 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   Reading is forgiving (`cleanCode`, owner 2026-12-03: a full paste was refused): the code is found by its `ZC1z:` tag
   anywhere in the paste, line breaks, invisible characters, quotes and words added after it are dropped, and the share
   sheet sends the code alone (a title used to land on a line before it). A refused paste is logged with its length.
+- **Profit so far** (owner 2026-12-05; `profit` in `td.ts`): an income unit's panel chip starts at minus `Placed.spent`
+  (place + upgrades + Ultimate) and climbs with `Placed.earned`: red "−$X to break even", then green "+$X profit".
+  Shown for anything with income, interest or bounty, or that has earned anything.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
 - **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;

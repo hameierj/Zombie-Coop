@@ -539,6 +539,15 @@ function dockHtml(info: ReturnType<Scene['tdInfo']> | undefined) {
   const grid = dockTab === 'gadgets' ? gadgetsHtml() : dockTab === 'heroes' ? heroesHtml() : shopHtml();
   return `${top}<div class="tb-go">${go}</div>${tabs}<div class="tb-grid">${grid}</div>`;
 }
+/** Profit so far for a unit that makes money (owner 2026-12-05): it starts at minus everything spent on it (placing,
+ * upgrades, an Ultimate) and climbs with its earnings, so the player can see when it has paid for itself. */
+function profit(u: Placed, st: Stats): { net: number; text: string; help: string } | null {
+  const earns = !!(st.income || st.interest || st.bounty) || (u.earned ?? 0) >= 1;
+  if (!earns) return null;
+  const got = Math.floor(u.earned ?? 0), net = got - u.spent, f = (n: number) => `$${Math.abs(n).toLocaleString('en-US')}`;
+  const text = net < 0 ? `−${f(net)} to break even` : `+${f(net)} profit`;
+  return { net, text, help: `Profit so far: it has made ${f(got)} this game (wave income, interest and the extra from zombies it made pay more) and cost ${f(u.spent)} to place and upgrade. ${net < 0 ? `${f(net)} more and it has paid for itself.` : 'It has paid for itself.'}` };
+}
 /** Tell the player (once) when a soldier on the roof has earned enough XP to unlock its next tier, mid-game. */
 const readyTold = new Set<string>();
 let readyAt = 0;
@@ -625,7 +634,7 @@ function heroPanel(u: Placed) {
   const route = u.cls === 'plane' && mine ? `<div class="bz"><button class="bz-aim" data-td="route" data-help="Tap to change the route it flies: ${ROUTES.join(', ')}.">✈️ ${ROUTES[u.route ?? 0]} ▸</button></div>` : '';
   const bar = `<span class="hp-bar"><i style="width:${lv >= HERO_MAX ? 100 : Math.min(100, ((xp - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%"></i></span>`;
   return upFrame({ title: `${d.icon} ${esc(d.name)} <em class="hp-lv">Lv ${lv}</em>`, pic: `<img class="px" src="${heroPic(u.hero!, lv)}" alt="">`, picAct: `data-td="hero-info" data-arg="${u.hero}"`, u: st.rate ? u : undefined,
-    stat: `${st.rate ? `⚔ ${fmtDps(dpsOf(st))} · ` : ''}${u.kills} kills${(u.earned ?? 0) >= 1 ? ` · 🏦 $${Math.floor(u.earned!).toLocaleString('en-US')} earned` : ''}${u.hero === 'mercy' ? ` · 👻 ${u.souls ?? 0}` : ''}`, extra: bar,
+    stat: `${st.rate ? `⚔ ${fmtDps(dpsOf(st))} · ` : ''}${u.kills} kills${profit(u, st) ? ` · 🏦 ${profit(u, st)!.text}` : ''}${u.hero === 'mercy' ? ` · 👻 ${u.souls ?? 0}` : ''}`, extra: bar,
     body: `${route}${boostsHtml(u)}${path}${abil}${next}<p class="hp-pass" data-help="${esc(d.passive)}">⭐ ${esc(d.passive)}${lv >= HERO_MAX ? '' : ` <em>Level 20: ${esc(d.lv20)}</em>`}</p>`,
     sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'hsell', String(u.id)) : '' });
 }
@@ -729,7 +738,8 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
   }
   if (u.cls === 'heli') out.push(`<i class="bz-sig" data-help="The helicopter flies anywhere on the map: it chases the zombie its targeting picks (First, Last, Strong or Close) and fights whatever is in range of where it is. It comes back to its pad between waves.">🚁 Hunts across the whole map</i>`);
   if (u.cls === 'plane') { const r = u.route ?? 0; out.push(mine ? `<button class="bz-aim" data-td="route" data-help="The plane fires on zombies anywhere on the map as it flies. Tap to change its route: ${ROUTES.join(', ')}.">✈️ ${ROUTES[r]} ▸</button>` : `<i class="bz-sig">✈️ ${ROUTES[r]}</i>`); }
-  if ((u.earned ?? 0) >= 1) out.push(`<i class="bz-sig earned" data-help="Cash this unit has made this game: its wave income and interest, and the extra from zombies it made pay more.">🏦 $${Math.floor(u.earned!).toLocaleString('en-US')} earned</i>`);
+  const pr = profit(u, st);
+  if (pr) out.push(`<i class="bz-sig earned ${pr.net < 0 ? 'neg' : ''}" data-help="${esc(pr.help)}">🏦 ${pr.text}</i>`);
   const cashNow = run.player(u.owner)?.cash ?? 0, wave = Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, cashNow * st.interest.pct) : 0));
   if (wave > 0) out.push(`<i class="bz-sig" data-help="Pays its owner at the end of every wave${st.interest ? ` (${Math.round(st.interest.pct * 100)}% of your cash, up to $${st.interest.cap.toLocaleString('en-US')}${st.income ? `, plus $${st.income}` : ''})` : ''}.">💰 +$${wave.toLocaleString('en-US')} a wave</i>`);
   if (wave > 0 || st.bounty) { const pi = run.passiveInfo(u.owner); out.push(`<i class="bz-sig ${pi.used >= pi.cap ? 'capped' : ''}" data-help="Passive income is capped each wave: everything your units pay at the end of the wave, plus the extra cash from bounties, can add up to $${pi.cap.toLocaleString('en-US')} this wave ($500 + $100 a wave). More income units than that add nothing.">🧾 Cap $${pi.used.toLocaleString('en-US')} / $${pi.cap.toLocaleString('en-US')}</i>`); }
