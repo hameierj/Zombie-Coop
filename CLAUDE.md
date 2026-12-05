@@ -118,9 +118,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - A long press on anything with `data-help` shows that text above it (`#tdtip`). A long press never buys.
   - A double tap on a soldier card (`doubleTap`) opens its upgrade tree (`showInfo`), and on a hero card, the hero's
     page. The tree has ◀ ▶ through the soldiers, a portrait card, and a 3 × 5 grid of round tier badges. Tapping a tier
-    opens a bubble under its row with what it does and a ⭐ Unlock-with-XP button. Full screen (owner 2026-12-03): on
-    wide screens the big portrait on the left shows the tapped tier's picture, what it does and Unlock (`.tt-pdesc`)
-    instead of the bubble; badges scale with the screen. The idle tabs, rail and AUTO
+    shows it in the big portrait (owner 2026-12-05: the wide layout is the standard on every screen; the bubble is gone):
+    on the left on wide screens, on top in portrait, with its picture, what it does and ⭐ Unlock (`.tt-pdesc`); badges
+    scale with the screen. A sixth column holds each path's Ultimate (`k` 5 in `infoTier`: its picture framed in the badge,
+    `tt-ult-unlock`). The idle tabs, rail and AUTO
   menu are hidden by `body.td` CSS.
 - **Step 2 (built):**
   - All 12 soldiers have full three-path tables. New effects: `execute` (instant kill, not bosses) and `bossDmg`.
