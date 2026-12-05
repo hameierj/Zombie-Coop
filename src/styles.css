@@ -2689,3 +2689,34 @@ img.tp-item[src*="art/"] { object-fit: contain !important; }
 .uu-pic { flex: none; height: 132px; width: auto; max-width: 120px; object-fit: contain; filter: drop-shadow(0 0 10px rgba(255,211,77,.45)); }
 .up-ult.wait .uu-pic { filter: grayscale(.35) drop-shadow(0 0 6px rgba(255,211,77,.25)); }
 @media (max-height: 520px) { .uu-pic { height: 92px; } }
+/* Upgrade tree: the full-screen layout (owner 2026-12-05: "make this the standard"): the big portrait shows the tapped
+   tier with what it does and Unlock on every screen (no bubble), and a sixth column holds each path's Ultimate. */
+.tt-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tt-pdesc { display: block; width: 100%; font-size: 12.5px; line-height: 1.35; color: #dfe6ef; }
+.tt-pdesc p { margin: 4px 0 6px; }
+.tt-pdesc p.muted { color: var(--muted); }
+.tt.uq .tt-ic { border-color: #ffd34d; background: radial-gradient(circle at 50% 35%, #7a2a3a, #2a0a14 70%); box-shadow: 0 0 14px rgba(255,211,77,.5), inset 0 -3px 0 rgba(0,0,0,.35); }
+.tt.uq b { color: #ffe08a; }
+.tt.uq { position: relative; }
+.tt-crown { position: absolute; top: -6px; left: 50%; transform: translateX(-50%); z-index: 1; font-style: normal; font-size: 18px; filter: drop-shadow(0 1px 1px #000); }
+/* the Ultimate's figure, framed head and shoulders inside the round badge */
+.tt-ulf { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; display: flex; justify-content: center; }
+.tt-ic .tt-ulf img.tp-ult { width: auto; max-width: none; height: 150%; margin-top: 6%; object-fit: contain; object-position: 50% 0; }
+.tt-port .tp-big .tt-ulf { position: static; border-radius: 0; overflow: visible; }
+.tt-port .tp-big .tt-ulf img.tp-ult { margin: 0; }
+.tt-port .tp-big img.tp-ult { filter: drop-shadow(0 0 12px rgba(255,211,77,.45)); }
+@media (min-width: 640px) {
+  .tt-ic { width: clamp(56px, min(8vw, 16vh), 116px); height: clamp(56px, min(8vw, 16vh), 116px); }
+}
+@media (min-width: 640px) and (max-height: 520px) {
+  .tt-ic { width: clamp(44px, 14vh, 70px); height: clamp(44px, 14vh, 70px); }
+}
+@media (max-width: 639px) {
+  .tt-port { grid-template-rows: none; grid-template-areas: "pic name" "pic state" "pic cost" "pic desc" "stats stats"; align-items: start; row-gap: 2px; max-height: 46vh; }
+  .tt-port > .tt-pdesc { grid-area: desc; text-align: left; font-size: 12px; }
+  .tt-pdesc .tt-bact { justify-content: flex-start; }
+  .tt-port .tp-unit[src*="art/"], .tt-port .tp-big img[src*="art/"] { height: 140px; }
+  .tt-ic { width: clamp(44px, 13.5vw, 84px); height: clamp(44px, 13.5vw, 84px); }
+  .tt b { font-size: 10px; }
+  .tt-row { gap: 3px; }
+}
