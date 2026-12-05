@@ -290,7 +290,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   Shown for anything with income, interest or bounty, or that has earned anything.
 - **Earned so far:** `Placed.earned` adds up the cash a unit has made this game (wave income and interest in
   `waveCleared`, hero payouts, and the extra from its bounties via `z.bountyBy` and `run.credit`); the panel shows it.
-- **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, capped at `AURA_MAX`;
+- **Boost reach = the unit's own range** on maze maps (`auraUnits` / `auraReach` in `run.ts`, no cap since 2026-12-05 (owner: the boost circle must match the range circle);
   Rooftop Classic keeps `AURA_SLOTS`). While a unit is dragged, `drawGhost` draws a purple line from every soldier
   whose boost would reach it, and `buffMarks` rings every soldier a dragged (or selected) booster would reach.
 - **Companions** (`tdPets`, `petStrike`): the Zoo Keeper's animals and the Drone Op's drone stay out around their

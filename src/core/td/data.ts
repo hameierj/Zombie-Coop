@@ -217,8 +217,8 @@ export interface SoldierDef {
   paths?: [Path, Path, Path];
 }
 /** Rooftop Classic: soldiers within this many slots of an aura soldier get its boost. On maze maps a boost reaches as
- * far as the soldier's own range (owner 2026-11-29), up to AURA_MAX. */
-export const AURA_SLOTS = 1.5, AURA_MAX = 0.6;
+ * far as the soldier's own range, uncapped (owner 2026-11-29; cap removed 2026-12-05). */
+export const AURA_SLOTS = 1.5;
 const t = (name: string, cost: number, desc: string, mods: Mods): Tier => ({ name, cost, desc, mods });
 
 export const SOLDIERS: SoldierDef[] = [
