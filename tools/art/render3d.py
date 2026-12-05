@@ -1,0 +1,67 @@
+# Render an animated 3D model (FBX from Meshy / Mixamo) into game sprites (owner 2026-12-05: 3D models for the 2.5D look).
+# usage: python3 tools/art/render3d.py MODEL.fbx OUTDIR [frames]
+# Writes OUTDIR/d{0-4}-{frame}.png (0 toward the camera, 1 down-right, 2 right, 3 up-right, 4 away; the game mirrors the
+# left side) seen from the game's camera (orthographic, tilted 35 degrees down), plus OUTDIR/meta.json with where the
+# feet are in each picture. Root motion is removed (the camera follows the hips), so the cycle runs in place.
+import bpy, sys, os, math, json, mathutils
+from bpy_extras.object_utils import world_to_camera_view
+src, out = sys.argv[sys.argv.index('--') + 1], sys.argv[sys.argv.index('--') + 2]
+NF = int(sys.argv[sys.argv.index('--') + 3]) if len(sys.argv) > sys.argv.index('--') + 3 else 12
+os.makedirs(out, exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.fbx(filepath=src)
+d = os.path.dirname(src); base = os.path.splitext(os.path.basename(src))[0]
+arm = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
+meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+for o in meshes:   # wire the colour texture in if the FBX only kept a path
+  for slot in o.material_slots:
+    m = slot.material; m.use_nodes = True; nt = m.node_tree; bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    if not bsdf.inputs['Base Color'].is_linked and os.path.exists(os.path.join(d, base + '.png')):
+      n = nt.nodes.new('ShaderNodeTexImage'); n.image = bpy.data.images.load(os.path.join(d, base + '.png')); nt.links.new(n.outputs['Color'], bsdf.inputs['Base Color'])
+    bsdf.inputs['Roughness'].default_value = 0.8
+    if bsdf.inputs['Metallic'].is_linked: nt.links.remove(bsdf.inputs['Metallic'].links[0])
+    bsdf.inputs['Metallic'].default_value = 0
+# turn the whole model with a parent (the armature's own rotation may be keyed by the animation)
+piv = bpy.data.objects.new('pivot', None); bpy.context.scene.collection.objects.link(piv)
+for o in [o for o in bpy.context.scene.objects if o.parent is None and o is not piv]: o.parent = piv
+act = arm.animation_data.action if arm.animation_data else None
+f0, f1 = (int(act.frame_range[0]), int(act.frame_range[1])) if act else (1, 1)
+print('action', act and act.name, f0, f1)
+hips = next((b for b in arm.pose.bones if 'hip' in b.name.lower()), arm.pose.bones[0])
+sc = bpy.context.scene
+sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False
+sc.render.resolution_x = sc.render.resolution_y = 512; sc.render.film_transparent = True
+sc.view_settings.view_transform = 'Standard'
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 0.5
+sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 1.8; sun.rotation_euler = (math.radians(40), 0, math.radians(-30)); sc.collection.objects.link(sun)
+cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'
+# the model's height in the rest frame sets the framing for every picture, so all frames share one scale
+sc.frame_set(f0); bpy.context.view_layer.update()
+def bounds():
+  mn = mathutils.Vector((1e9,) * 3); mx = -mn
+  dg = bpy.context.evaluated_depsgraph_get()
+  for o in meshes:
+    e = o.evaluated_get(dg); me = e.to_mesh()
+    for v in me.vertices: p = e.matrix_world @ v.co; mn = mathutils.Vector(map(min, mn, p)); mx = mathutils.Vector(map(max, mx, p))
+    e.to_mesh_clear()
+  return mn, mx
+mn, mx = bounds(); H = mx.z - mn.z; ground = mn.z; print('height', H)
+cam.data.ortho_scale = H * 1.6
+TILT = math.radians(35)
+meta = {}
+frames = [f0 + (f1 - f0) * i / NF for i in range(NF)]
+for di in range(5):
+  piv.rotation_euler = (0, 0, math.radians([0, 45, 90, 135, 180][di]))
+  for fi, fr in enumerate(frames):
+    sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update()
+    hp = arm.matrix_world @ hips.head
+    if di == 0 and fi == 0: print('hips', tuple(round(v, 3) for v in hp), 'bounds', tuple(round(v, 3) for v in mn), tuple(round(v, 3) for v in mx), flush=True)
+    tgt = mathutils.Vector((hp.x, hp.y, ground + H * 0.5))
+    dirv = mathutils.Vector((0, -math.cos(TILT), math.sin(TILT)))
+    cam.location = tgt + dirv * H * 5; cam.rotation_euler = (math.pi / 2 - TILT, 0, 0)
+    bpy.context.view_layer.update()
+    foot = world_to_camera_view(sc, cam, mathutils.Vector((hp.x, hp.y, ground)))
+    name = f'd{di}-{fi}'; sc.render.filepath = os.path.join(out, name + '.png'); bpy.ops.render.render(write_still=True)
+    meta[name] = [round(foot.x, 4), round(1 - foot.y, 4)]
+    print('rendered', name, flush=True)
+json.dump({'frames': meta, 'n': NF}, open(os.path.join(out, 'meta.json'), 'w'))
