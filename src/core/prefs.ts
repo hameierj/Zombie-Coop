@@ -32,3 +32,9 @@ let gfx: Graphics = (() => {
 })();
 export const graphics = () => gfx;
 export function setGraphics(g: Graphics) { gfx = g; try { localStorage.setItem(GFX_PREF, g); } catch { /* storage blocked */ } }
+
+const LIVE3D_PREF = 'zombie-coop-live-3d';
+let live3d: boolean = (() => { try { return localStorage.getItem(LIVE3D_PREF) === '1'; } catch { return false; } })();
+/** Test (owner 2026-12-05): soldiers with 3D models (the Rifleman) drawn live in 3D, turning freely; off by default. */
+export const live3dOn = () => live3d;
+export function setLive3d(on: boolean) { live3d = on; try { localStorage.setItem(LIVE3D_PREF, on ? '1' : '0'); } catch { /* storage blocked */ } }

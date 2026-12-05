@@ -1,7 +1,7 @@
 # Cut soldier3d.py renders into game pictures (owner 2026-12-05: the 3D Rifleman).
 # usage: python3 tools/art/cut3d.py LOOKSDIR PREFIX REFLOOK   e.g. ... looks u/rifle/3d b0-m1
 # LOOKSDIR/<look>/d{0-4}.png + meta.json -> public/art/PREFIX/<look>-d{0-4}.webp, and PREFIX/<look>.webp (the
-# three-quarter view, for cards and panels), with artmeta rows [w, h, feet x, feet y, muzzle x, muzzle y]. One scale for
+# three-quarter view, for cards and panels), with artmeta rows [w, h, feet x, feet y, muzzle x, muzzle y] (+ laser lens x, y). One scale for
 # every look: REFLOOK's front view is as tall as the painted base picture (u/<cls>/base).
 import os, sys, json, glob
 from PIL import Image, ImageFilter, ImageEnhance
@@ -29,6 +29,7 @@ for d in sorted(os.listdir(L)):
     c = im.crop((x0, y0, x1, y1)); c = c.resize((max(1, round(c.width * f)), max(1, round(c.height * f))), Image.LANCZOS)
     m = rm[f'd{di}']; fx, fy = m['feet']; tx, ty = m['tip']
     row = [c.width, c.height] + [round(v, 3) for v in ((fx * W - x0) / (x1 - x0), (fy * H - y0) / (y1 - y0), (tx * W - x0) / (x1 - x0), (ty * H - y0) / (y1 - y0))]
+    if 'lens' in m: lx, ly = m['lens']; row += [round((lx * W - x0) / (x1 - x0), 3), round((ly * H - y0) / (y1 - y0), 3)]   # the laser's lens
     for nm in [f'{PRE}/{d}-d{di}'] + ([f'{PRE}/{d}'] if di == 1 else []):
       c.save(f'{ROOT}/public/art/{nm}.webp', 'WEBP', quality=86, method=6); meta[nm] = row
     n += 1

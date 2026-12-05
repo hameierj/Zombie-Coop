@@ -88,7 +88,8 @@ def stand_up(m):   # rotation that stands a part's long axis upright (z)
 added = {}
 if 'reddot' in atts: added['reddot'] = place('reddot', atts['reddot'], (L * 0.52, top - 0.01 * k, 'bottom'), sizex=0.13 * k)
 if 'suppressor' in atts: added['suppressor'] = place('suppressor', atts['suppressor'], (L - 0.005 * k, (top + bot) / 2 + (top - bot) * 0.22, 'mid'), along='start', sizex=0.2 * k)
-if 'laser' in atts: added['laser'] = place('laser', atts['laser'], (L * 0.72, (top + bot) / 2 + (top - bot) * 0.15, 'mid'), sizex=0.09 * k, sidey=-width * 0.6)
+# the laser hangs under the barrel (owner 2026-12-05: so it, and its beam, always show)
+if 'laser' in atts: added['laser'] = place('laser', atts['laser'], (L * 0.7, bot + (top - bot) * 0.05, 'top'), sizex=0.11 * k)
 if 'extmag' in atts: added['extmag'] = place('extmag', atts['extmag'], (L * 0.47, (top + bot) / 2, 'top'), sizez=0.3 * k, rot=stand_up(None) if False else None)
 if 'drum' in atts: added['drum'] = place('drum', atts['drum'], (L * 0.47, (top + bot) / 2 - 0.02 * k, 'top'), sizez=0.2 * k)
 if 'bipod' in atts: added['bipod'] = place('bipod', atts['bipod'], (L * 0.78, (top + bot) / 2, 'top'), sizez=0.22 * k)
@@ -96,6 +97,9 @@ if 'extmag' in added or 'drum' in added: pass
 gall = [g] + list(added.values())
 amn, amx = mesh_bounds(gall)
 tip_local = Vector((amx.x, 0, (top + bot) / 2 + (top - bot) * 0.22))
+lens_local = None
+if 'laser' in added:
+  lmn, lmx = mesh_bounds([added['laser']]); lens_local = Vector((lmx.x, (lmn.y + lmx.y) / 2, (lmn.z + lmx.z) / 2))
 
 # ---- where the gun sits: stock at the right shoulder, pointing forward (-y), held level ----
 sh = head('RightArm'); chest = head('Spine')
@@ -159,5 +163,7 @@ for di in range(5):
   t2 = world_to_camera_view(sc, cam, g.matrix_world @ tip_local)
   sc.render.filepath = os.path.join(out, f'd{di}.png'); bpy.ops.render.render(write_still=True)
   meta[f'd{di}'] = {'feet': [round(f2.x, 4), round(1 - f2.y, 4)], 'tip': [round(t2.x, 4), round(1 - t2.y, 4)]}
+  if lens_local is not None:
+    l2 = world_to_camera_view(sc, cam, g.matrix_world @ lens_local); meta[f'd{di}']['lens'] = [round(l2.x, 4), round(1 - l2.y, 4)]
   print('rendered', di, flush=True)
 json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'))
