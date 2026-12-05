@@ -3235,7 +3235,7 @@ export class BattleScene extends Phaser.Scene {
     const moved = z.wx === undefined ? 0 : Math.min(zH * 0.5, Math.hypot(x - z.wx, y - (z.wy ?? y)));
     z.wx = x; z.wy = y;
     const still = z.p >= 1 || (z.stun ?? 0) > 0;
-    if (!still) z.wd = ((z.wd ?? Math.random()) + moved / (zH * (n >= 8 ? 1.4 : 0.8))) % 1;   // (a rendered 3D run cycle covers more ground than a 4-frame walk)
+    if (!still) z.wd = ((z.wd ?? Math.random()) + moved / (zH * (n >= 8 ? 0.55 : 0.8))) % 1;   // (the rendered 3D stagger: 6 short steps a loop, about half its height of ground)
     const base = artMeta(zp)!, fk = `${nk}-${Math.floor((z.wd ?? 0) * n) % n}`, fm = artMeta(fk)!;
     const h = zH * fm[1] / base[1], t = this.artTex(fk, h);
     for (let i = 0; i < n; i++) this.artTex(`${nk}-${i}`, zH * artMeta(`${nk}-${i}`)![1] / base[1]);   // (load the rest of the cycle)

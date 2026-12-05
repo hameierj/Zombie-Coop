@@ -475,7 +475,12 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
 - `tools/art/sprites3d.py OUT z/green1 z/green1`: dark outline, one shared scale (the reference picture's height),
   feet anchors; replaces `NAME-w<dir>-<frame>` in `public/art` and `artmeta.json`. The scene's `zWalkFrame` plays it
   (12 frames: a cycle per 1.4 of its height).
-- Now in the game: the owner's goblin zombie running (Mixamo "Running") as the level-1 green.
+- Meshy API animating (owner 2026-12-05): the owner's unanimated goblin (`goblin.glb`) rigged with `POST /openapi/v1/rigging`
+  (5 credits), then library actions applied with `POST /openapi/v1/animations` (`rig_task_id`, `action_id`; 3 credits each;
+  `GET /openapi/v1/animations/library` lists 805, e.g. 112 Frankenstein Walk, 113 Mummy Stagger, 8 Dead, 183/184 shot and
+  fall, 178 hit reaction, 386 zombie scream). Download `animation_fbx_url`, put the texture PNG next to it named like the FBX.
+- Now in the game: the goblin doing the **Mummy Stagger** (arms straight out, the classic zombie walk; the owner asked for it)
+  as the level-1 green. It is an in-place loop of 6 short steps, so `zWalkFrame` plays one loop per 0.55 of its height.
 
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
