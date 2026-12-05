@@ -63,6 +63,10 @@ g = meta['z/green1']; tgt = g[1] * 0.98
 # (owner 2026-12-05: arms always raised forward the same way in every direction) one 2K sheet, a row per direction
 G = figures(f'{S}/v2/grid-a.png'); assert len(G) == 20, len(G)
 rows = [G[r * 4:r * 4 + 4] for r in range(5)]
+# (owner 2026-12-05: the front walk barely moved) a front sheet with a big knee lift: left knee up, stance, the same
+# frame mirrored for the right knee, stance
+Fr = figures(f'{S}/v2/front-a.png'); assert len(Fr) == 4, len(Fr)
+rows[0] = [Fr[0], Fr[1], np.ascontiguousarray(Fr[0][:, ::-1]), Fr[3]]
 for d, fr in enumerate(rows):
   print('dir', d, len(fr), 'frames'); save(lambda k, d=d: f'z/green1-w{d}-{k}', fr, tgt, torso=True)
 json.dump(meta, open(f'{ROOT}/src/game/artmeta.json', 'w'), separators=(',', ':'))
