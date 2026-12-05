@@ -9,7 +9,7 @@ import { myId, REJOIN_MS } from './net.ts';
 import { MAZE_SLOT, RANGE_UNITS, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf } from './maze.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
-import { SELL_BACK, AURA_SLOTS, ULT_MODS, ultCost, ultXp, type Mods } from './data.ts';
+import { SELL_BACK, AURA_SLOTS, ULT_MODS, PATH_ULTS, ultCost, ultXp, type Mods } from './data.ts';
 import { bestBuildRange } from './rules.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
@@ -112,8 +112,8 @@ export interface Profile {
   /** XP per soldier type (from its kills), and the upgrade tiers bought with it ("path-tier", tiers 2–4 = 3rd–5th). */
   sxp?: Partial<Record<ClassId, number>>;
   unl?: Partial<Record<ClassId, string[]>>;
-  /** Soldier types whose Ultimate has been unlocked with XP. */
-  ult?: ClassId[];
+  /** Ultimates unlocked with XP, as `type:path` (a type alone, from before one Ultimate per path, opens all three). */
+  ult?: (ClassId | `${ClassId}:${number}`)[];
   /** Command Knowledge bought, and whether it's switched on. */
   know?: string[]; knowOff?: boolean; tipsOff?: boolean;
 }
@@ -466,30 +466,38 @@ export class Run {
     return true;
   }
   // ---------- ultimates ----------
-  /** Has this soldier type's Ultimate been unlocked (with XP; always in a Sandbox game)? */
-  ultOpen(cls: ClassId) { return this.open || !!this.profile.ult?.includes(cls); }
-  /** Unlock a soldier type's Ultimate for good with that soldier's XP. */
-  unlockUlt(cls: ClassId) {
+  /** Has this soldier type's Ultimate for path `p` been unlocked (with XP; always in a Sandbox game)? One Ultimate per
+   * path since 2026-12-05: an unlock from before then (just the type) opens all three. */
+  ultOpen(cls: ClassId, p: number) { return this.open || !!this.profile.ult?.some((x) => x === cls || x === `${cls}:${p}`); }
+  /** Unlock a soldier type's Ultimate for path `p` for good with that soldier's XP. */
+  unlockUlt(cls: ClassId, p: number) {
     const c = ultXp(cls);
-    if (this.ultOpen(cls) || this.soldierXp(cls) < c) return false;
+    if (this.ultOpen(cls, p) || this.soldierXp(cls) < c) return false;
     (this.profile.sxp ??= {})[cls] = this.soldierXp(cls) - c;
-    this.profile.ult = [...(this.profile.ult ?? []), cls];
+    this.profile.ult = [...(this.profile.ult ?? []), `${cls}:${p}`];
     this.saveProfile(); this.emit('change');
     return true;
   }
   /** Fully upgraded under the usual rule: one path at tier 5 and a second at tier 2. */
   ultReady(u: Placed) { const t = [...u.tiers].sort((a, b) => b - a); return !u.hero && !u.ult && t[0] === 5 && t[1] === 2; }
   ultPrice(cls: ClassId) { return price(ultCost(cls), this.diff); }
-  /** The soldier of this type that already has its owner's one Ultimate, if any. */
-  ultOwned(cls: ClassId, by = this.me) { return this.s?.soldiers.find((x) => x.ult && x.cls === cls && x.owner === by); }
-  /** Take a fully upgraded soldier to its Ultimate. */
+  /** Which path an Ultimate belongs to (the path a soldier took to 5). */
+  ultPath(u: Placed) { return u.ult ? u.ultP ?? 0 : Math.max(0, u.tiers.indexOf(5)); }
+  /** The soldier of this type that already has its owner's Ultimate for path `p` (any path when `p` is left out). */
+  ultOwned(cls: ClassId, by = this.me, p?: number) { return this.s?.soldiers.find((x) => x.ult && x.cls === cls && x.owner === by && (p === undefined || (x.ultP ?? 0) === p)); }
+  /** How many Ultimates of this type its owner has on the map (up to one per path). */
+  ultCount(cls: ClassId, by = this.me) { return this.s?.soldiers.filter((x) => x.ult && x.cls === cls && x.owner === by).length ?? 0; }
+  /** Take a fully upgraded soldier to the Ultimate of the path it took to 5. */
   ultimate(id: number, by = this.me) {
     if (this.mirror) { this.forward?.('ult', { id }); return true; }
     const u = this.soldier(id);
-    if (!u || !this.s || this.s.over || u.owner !== by || !this.ultReady(u) || this.ultOwned(u.cls, by) || (by === this.me && !this.ultOpen(u.cls))) return false;
+    if (!u || !this.s || this.s.over || u.owner !== by || !this.ultReady(u)) return false;
+    const p = u.tiers.indexOf(5);
+    if (this.ultOwned(u.cls, by, p) || (by === this.me && !this.ultOpen(u.cls, p))) return false;
     const c = this.ultPrice(u.cls);
     if (!this.pay(c, by)) return false;
-    u.ultP = u.tiers.indexOf(5); u.tiers = [5, 5, 5]; u.ult = true; u.spent += c;
+    u.ultP = p; u.ult = true; u.spent += c;
+    if (!PATH_ULTS[u.cls]) u.tiers = [5, 5, 5];   // a unit not reworked yet: every path at 5, as before
     this.statsCache.clear();
     this.save();
     this.emit('upgrade', { id, p: 0 }); this.emit('change');
@@ -574,6 +582,8 @@ export class Run {
     if (u.hero) return heroStats(u.hero, this.heroLevel(u), u.path);
     const extra = this.knowMods(u.cls, u.tiers, Math.max(0, (this.s?.wave ?? 0) - (u.w0 ?? this.s?.wave ?? 0)), u.owner);
     if (!u.ult) return baseStats(u.cls, u.tiers, extra);
+    const own = PATH_ULTS[u.cls]?.[u.ultP ?? 0];
+    if (own) return baseStats(u.cls, u.tiers, [...extra, own.mods]);   // a reworked unit's Ultimate: its own build plus its path's power
     // an Ultimate: every path at 5, but only the best build's range (plus perks and ULT_MODS), not all three paths' added up
     const s = baseStats(u.cls, u.tiers, [...extra, ULT_MODS]), plain = baseStats(u.cls, u.tiers);
     s.range = Math.min(s.range, s.range - plain.range + bestBuildRange(u.cls));

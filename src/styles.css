@@ -2682,3 +2682,10 @@ img.tp-item[src*="art/"] { object-fit: contain !important; }
 .up-btn > img.tp-item[src*="art/"] { width: 56px; max-width: 56px; height: 54px; }
 .tt-ic img.tp-item[src*="art/"] { width: 42px; height: 34px; }
 .tt-port .tp-big img.tp-item[src*="art/"] { width: 100%; max-width: 100%; height: 110px; }
+
+/* The Ultimate card shows a big picture of how the Ultimate looks (owner 2026-12-05) */
+.up-ult.pic { flex-direction: row; align-items: center; gap: 10px; }
+.up-ult .uu-main { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.uu-pic { flex: none; height: 132px; width: auto; max-width: 120px; object-fit: contain; filter: drop-shadow(0 0 10px rgba(255,211,77,.45)); }
+.up-ult.wait .uu-pic { filter: grayscale(.35) drop-shadow(0 0 6px rgba(255,211,77,.25)); }
+@media (max-height: 520px) { .uu-pic { height: 92px; } }

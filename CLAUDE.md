@@ -390,7 +390,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   `map/<look>-ground|road`, `map/water|lava`.
 - **Code:** `src/game/artlib.ts` (lazy loading, `onArt`, `artCanvas` smooth downscale, `unitArt`/`heroArt`/`zombieArt`,
   `refHeight`). Until a picture loads (or when there is none) the old code-drawn art is used, so nothing breaks.
-  - White outline (owner 2026-12-03: units blended into the maps; thinned twice 2026-12-05: now a hairline, 0.5% of the height, min 1px, 80% white;
+  - White outline (owner 2026-12-03: units blended into the maps; thinned three times 2026-12-05: now a faint sub-pixel line, 0.5-1px offsets at 55% white;
     it was 3%, then 1.1%): `artCanvas(p, h, true)` / `artTex(…, true)` pads the
     picture and draws a white edge round it, for soldiers, heroes, aircraft, pads and the drag ghost (not zombies).
   - Bright units (owner 2026-12-05: soldiers looked dull next to the helicopter): the battlefield's colour grade
@@ -503,8 +503,17 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   Running animation with `arms-zombie.json` as the level-1 green; `zWalkFrame` plays a loop per 1.4 of its height.
 
 ## Rifleman rework (owner 2026-12-05; design in the Claude doc "Unit Rework: Rifleman")
-- Rules for every unit's rework: gun swaps at tiers 3 and 5, attachments stay on, one Ultimate per path (not built yet:
-  Ultimates are still 5-5-5 + `ULT_MODS`), a knowledge tree of a General branch plus one branch per path (not built yet).
+- Rules for every unit's rework: gun swaps at tiers 3 and 5, attachments stay on, one Ultimate per path, a knowledge tree
+  of a General branch plus one branch per path.
+- One Ultimate per path (owner 2026-12-05, every unit): unlocked per path with XP (`profile.ult` holds `cls:path`; an old
+  bare `cls` opens all three), and each player can have one per path (`ultOwned(cls, by, p)`, `ultCount`), so up to three
+  of a type. Reworked units (`PATH_ULTS` in `data.ts`, the Rifleman: Spec Ops, Army Ranger, The General) keep their own
+  build and add the path's mods in `ownCalc`; the rest still go 5-5-5 + `ULT_MODS`. Names via `ultInfo`. The panel's
+  Ultimate card shows a big picture of the Ultimate's look (`.uu-pic`, `unitArt(cls, tiers, path)`).
+- Knowledge (owner 2026-12-05): `REWORKED` in `knowledge.ts` gives a reworked unit four chains (General, Firepower,
+  Attack Speed, Support for the Rifleman; ids `rifle-r<chain><step>`; old ids drop out and their points come back).
+  Rally Point (`RALLY_PERK`) gives every Rifleman a small aura, drawn as a faint ring when it has no Support upgrades.
+  The Night Vision Goggles have no picture on the soldier yet.
 - Paths (`data.ts`): Firepower (damage + range; Red Dot, Suppressor, SCAR, Laser Sight, Marksman Rifle), Attack Speed
   (fire rate + crits; Extended Mag, Drum Mag, M4 Carbine, Bipod, Machine Gun), Support (an aura of damage share `dmgx`,
   rate, range and crits for soldiers in range, itself included; stealth sight at 3; `aura.crit` is new in `withAuras`).

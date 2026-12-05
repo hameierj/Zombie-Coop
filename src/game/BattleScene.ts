@@ -1473,7 +1473,7 @@ export class BattleScene extends Phaser.Scene {
           .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
       }
       // the Rifleman's Commander aura (Support 5, or its Ultimate): gold sparks drift up around it (owner 2026-12-05)
-      if (u.cls === 'rifle' && !u.hero && (u.ult ? u.ultP === 2 : u.tiers[2] >= 5) && Math.random() < dt * 6) {
+      if (u.cls === 'rifle' && !u.hero && (u.ult ? u.ultP === 2 : u.tiers[2] >= 5) && Math.random() < dt * (u.ult ? 18 : 6)) {   // (richer for The General)
         const a = Math.random() * 6.283, r = (10 + Math.random() * 22) * px * fit;
         this.part('spark', fx + Math.cos(a) * r, fy - 6 * px * fit + Math.sin(a) * r * 0.5, { vx: (Math.random() - 0.5) * 8 * px, vy: -(14 + Math.random() * 12) * px, life: 1.1 + Math.random() * 0.6, s0: 0.32, s1: 0.04, damp: 0.5, tint: 0xffd84a });
       }
@@ -1485,6 +1485,8 @@ export class BattleScene extends Phaser.Scene {
       if (gg) { if (!this.textures.exists(gg.key)) this.textures.addCanvas(gg.key, gg.canvas); gk = gg.key; }
       if (s.gun.texture.key !== gk) s.gun.setTexture(gk);
       if (s.lens && s.body.visible) this.laserBeam(s.lens, s.lensAng ?? s.aim, fit);
+      // the Rally Point perk's look: a Rifleman with no Support upgrades still has a small aura, and stands in a faint ring
+      if (u.cls === 'rifle' && !u.hero && !u.ult && !u.tiers[2] && st.aura && s.body.visible) { this.streamG.lineStyle(1.2 * px * fit, 0xffd84a, 0.22); this.streamG.strokeEllipse(fx, fy, 26 * px * fit, 9 * px * fit); }
       s.gun.setVisible(u.hero !== 'chad' && !art && !f3).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(UD(fy) + 0.01).setScale(sc);
       if (u.cls === 'zoo' || u.cls === 'drone') this.tdPets(u, st, fx, fy, dt, looks);
       s.flash.setScale(sc * (s.flashK ?? 1) * (s.tip ? FLASH_ART : 1) * (s.flashS ?? 1) * (0.75 + 0.25 * Math.max(0, s.flashT) / 0.06)).setRotation(s.aim + (s.flashJ ?? 0));

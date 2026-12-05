@@ -138,8 +138,38 @@ export function describe(m: Mods): string {
   if (m.vet) { const v = m.vet, x: string[] = []; if (v.dmg) x.push(`+${pct(v.dmg)} damage`); if (v.rate) x.push(`+${pct(v.rate)} attack speed`); if (v.range) x.push(`+${pct(v.range)} range`); if (v.income) x.push(`+$${v.income} a wave`); o.push(`get stronger for every wave they stay on the field: ${x.join(', ')} a wave, for up to ${v.cap} waves (place them early)`); }
   return o.join(', ');
 }
+/** Reworked units (owner 2026-12-05, the Rifleman first): four branches of three, a General branch and one per upgrade
+ * path, each powering that path's focus (path 1 armour breaking, path 2 attack speed, path 3 support). A perk is mods
+ * every soldier of the type gets, or a discount (`price` on placing, `upgrade` on upgrades; never softened). */
+type RPerk = [string, string, Mods | { price?: number; upgrade?: number }];
+const REWORKED: Partial<Record<ClassId, { chains: string[]; perks: RPerk[][] }>> = {
+  rifle: { chains: ['General', 'Firepower', 'Attack Speed', 'Support'], perks: [
+    [['🎖️', 'Basic Training', V(0.02)], ['🏷️', 'Recruiting Deal', { price: 0.85 }], ['🧰', 'Spare Parts', { upgrade: 0.85 }]],
+    [['🛡️', 'AP Rounds', { ap: true }], ['🔩', 'Tungsten Core', { dmgMul: 1.15, targets: 1 }], ['💣', 'Grenade Launcher', { pzone: { kind: 'bomb', name: 'an underslung grenade', every: 7, dur: 0, r: 0.07, dmg: 5 }, bossDmg: 1.3 }]],
+    [['📣', 'Drill Sergeant', { rate: 1.1 }], ['🎒', 'Extra Mags', { rate: 1.08, crit: 0.05 }], ['⚡', 'Full Auto', { rate: 1.15, crit: 0.08 }]],
+    [['🥽', 'Night Vision Goggles', { detect: true }], ['📻', 'Radio Net', { aura: { range: 0.04, rate: 1.05 } }], ['🚩', 'Rally Point', { aura: { dmgx: 1.08, rate: 1.06 } }]],
+  ] },
+};
+/** Rifle perks that also change the look (owner 2026-12-05): the scene draws a small aura ring for Rally Point. */
+export const RALLY_PERK = 'rifle-r32';
+function reworkedTree(c: ClassId, nm: string, pl: string): KnowNode[] {
+  const r = REWORKED[c]!, out: KnowNode[] = [];
+  r.perks.forEach((chain, ch) => chain.forEach(([icon, name, m], i) => {
+    const id = `${c}-r${ch}${i}`, step = i as 0 | 1 | 2;
+    if ('price' in m || 'upgrade' in m) {
+      const d = m as { price?: number; upgrade?: number };
+      out.push({ id, cat: c, chain: ch, step, icon, name, desc: d.price ? `${pl} cost ${Math.round((1 - d.price) * 100)}% less to place.` : `${nm} upgrades cost ${Math.round((1 - (d.upgrade ?? 1)) * 100)}% less.`,
+        apply: (e) => { if (d.price) mul(e.price, c, d.price); if (d.upgrade) mul(e.upgrade, c, d.upgrade); } });
+    } else {
+      const mod = soften(m as Mods);
+      out.push({ id, cat: c, chain: ch, step, icon, name, desc: `${pl} ${describe(mod)}.${id === RALLY_PERK ? ' Every Rifleman has this small aura, even without Support upgrades.' : ''}`, apply: (e) => { (e.mods[c] ??= []).push({ need: [0, 0, 0], mod }); } });
+    }
+  }));
+  return out;
+}
 function unitTree(c: ClassId): KnowNode[] {
   const nm = UNIT_NAMES[c], pl = nm.endsWith('man') ? `${nm.slice(0, -3)}men` : `${nm}s`, perks = UNIT_PERKS[c], out: KnowNode[] = [];
+  if (REWORKED[c]) return reworkedTree(c, nm, pl);
   if (!perks) return out;
   const give = (mod: Mods) => (e: KnowEffects) => { (e.mods[c] ??= []).push({ need: [0, 0, 0], mod }); };
   const chain = (ch: number, key: string, list: Perk[]) => list.map(([icon, name, mod]) => [icon, name, soften(mod)] as Perk).forEach(([icon, name, mod], i) => out.push({ id: `${c}-${key}${i}`, cat: c, chain: ch, step: i as 0 | 1 | 2, icon, name, desc: `${pl} ${describe(mod)}.`, apply: give(mod) }));
@@ -170,7 +200,7 @@ export const KNOWLEDGE: KnowNode[] = [
 /** The general tree (every soldier also has its own). Its chains: Funding, Trade, Walls, Bunker. */
 export const CAMP = { id: 'camp' as KnowCat, name: 'Camp', icon: '⛺', color: '#ffd34d', chains: ['Funding', 'Trade', 'Walls', 'Bunker'] };
 /** A soldier's chains. */
-export const unitChains = (_c: ClassId) => ['Gear', 'Training', 'Tactics', 'Supply'];
+export const unitChains = (c: ClassId) => REWORKED[c]?.chains ?? ['Gear', 'Training', 'Tactics', 'Supply'];
 export const UNIT_PERK_COUNT = 12;
 export const KNOW_UNITS = UNITS;
 /** Can node `id` be bought given what's owned (the one before it in its chain)? */
