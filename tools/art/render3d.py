@@ -71,17 +71,26 @@ def hold_arms():
       pb.keyframe_insert('rotation_quaternion', frame=fr); pb.keyframe_insert('location', frame=fr)
 meta = {}
 frames = [f0 + (f1 - f0) * i / NF for i in range(NF)]
+# Steady body (owner 2026-12-05: zombies bobbed up and down): each picture is pinned at the top of the head's average height above
+# the ground instead of the ground itself, so the head and body stay level and only the legs move (BOB=1 keeps the bounce)
+neck = next((b for b in arm.pose.bones if b.name.split(':')[-1].lower() == 'head'), hips)   # (its tail is the top of the head)
+hz = []
+for fr in frames:
+  sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update(); hz.append((arm.matrix_world @ neck.tail).z)
+hz0 = sum(hz) / len(hz); STEADY = os.environ.get('BOB') != '1'
 for di in range(5):
   piv.rotation_euler = (0, 0, math.radians([0, 45, 90, 135, 180][di]))
   for fi, fr in enumerate(frames):
     sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update(); hold_arms(); bpy.context.view_layer.update()
     hp = arm.matrix_world @ hips.head
     if di == 0 and fi == 0: print('hips', tuple(round(v, 3) for v in hp), 'bounds', tuple(round(v, 3) for v in mn), tuple(round(v, 3) for v in mx), flush=True)
-    tgt = mathutils.Vector((hp.x, hp.y, ground + H * 0.5))
+    gz = ground + ((arm.matrix_world @ neck.tail).z - hz0 if STEADY else 0)
+    if STEADY: np_ = arm.matrix_world @ neck.tail; hp = mathutils.Vector((np_.x, np_.y, hp.z))   # follow the head across the ground too (the tilted camera turns its sway into a bob)
+    tgt = mathutils.Vector((hp.x, hp.y, gz + H * 0.5))
     dirv = mathutils.Vector((0, -math.cos(TILT), math.sin(TILT)))
     cam.location = tgt + dirv * H * 5; cam.rotation_euler = (math.pi / 2 - TILT, 0, 0)
     bpy.context.view_layer.update()
-    foot = world_to_camera_view(sc, cam, mathutils.Vector((hp.x, hp.y, ground)))
+    foot = world_to_camera_view(sc, cam, mathutils.Vector((hp.x, hp.y, gz)))
     name = f'd{di}-{fi}'; sc.render.filepath = os.path.join(out, name + '.png'); bpy.ops.render.render(write_still=True)
     meta[name] = [round(foot.x, 4), round(1 - foot.y, 4)]
     print('rendered', name, flush=True)

@@ -21,6 +21,7 @@ for key, im in ims.items():
   ax, ay = (fx * W - x0) / (x1 - x0), (fy * H - y0) / (y1 - y0)
   d, k = key[1:].split('-'); nm = f'{NAME}-w{d}-{k}'
   c.save(f'{ROOT}/public/art/{nm}.webp', 'WEBP', quality=86, method=6)
-  meta[nm] = [c.width, c.height, round(ax, 3), round(min(1.0, ay), 3), round(ax, 3), 0.5]
+  # (ay can be past 1: the render pins the head, so the anchor sits below the feet while they are off the ground)
+  meta[nm] = [c.width, c.height, round(ax, 3), round(ay, 3), round(ax, 3), 0.5]
 json.dump(meta, open(f'{ROOT}/src/game/artmeta.json', 'w'), separators=(',', ':'))
 print('wrote', len(ims), 'frames; scale', round(f, 3))

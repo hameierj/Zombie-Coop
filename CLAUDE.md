@@ -484,6 +484,11 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   animation at every rendered frame (a render re-applies the animation, so a pose that isn't keyed is lost). Works across
   rigs (Meshy and Mixamo bone names). `tools/art/arms-zombie.json` is the zombie pose: both arms straight forward at
   shoulder height, wrists drooping.
+- Steady body (owner 2026-12-05: "they bob up and down, keep them the same, just move the legs"): `render3d.py` pins
+  every picture at the top of the head (its height and its place on the ground; `BOB=1` turns this off), so the head stays
+  put and only the legs and arms move; the feet leave the ground in the airborne part of a stride. `sprites3d.py` no
+  longer clamps the anchor to the picture (it can be past 1, below the feet), and `zWalkFrame` scales every frame the
+  same (`h / (base[3] * t.h)`; it used each frame's own anchor, so frames grew and shrank).
 - Now in the game (owner 2026-12-05: the Mummy Stagger was worse than the run, keep the run with arms up): the goblin's
   Running animation with `arms-zombie.json` as the level-1 green; `zWalkFrame` plays a loop per 1.4 of its height.
 
