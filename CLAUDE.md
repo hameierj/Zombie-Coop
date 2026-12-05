@@ -418,6 +418,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     sometimes drop out of the poses.
   - One tracer per bullet (owner 2026-12-05: the rifle looked like it fired two): the draw loop already adds the
     white core, so shots must not add a second white tracer (two lives = two dashes that drift apart).
+    A shot starts at the recoil pose's barrel (`Shooter.kickFeet`/`kickOff`, mirrored to the facing chosen in `shoot`),
+    and its flash stays at that spot (`flashAt`) while the soldier recoils: firing happens after drawing, so the shot
+    frame still shows the aiming picture, and a glow at its barrel plus a flash at the recoil barrel a frame later read
+    as two shots (owner 2026-12-05).
   - Shot effects (owner 2026-12-05: lacklustre next to the painted soldiers): tracers are a glowing streak with a
     white-hot core sized by `crowd` (the draw loop of `this.tracers`), muzzle flashes `FLASH_ART` (1.8x) bigger on painted
     soldiers with a random twist and size per shot (`flashJ`, `flashS`), a smoke puff and a glow at the muzzle for
