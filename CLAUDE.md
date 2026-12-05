@@ -518,6 +518,8 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   `tools/art/cut3d.py` outlines and scales them into `public/art/u/rifle/3d/<look>-d{0-4}` plus `<look>` (the
   three-quarter view for cards). `rifleLook` in `artlib.ts` must match `rifle3d.py`; `unitArt(cls, tiers, ult)` uses it
   and falls back to the painted pictures. `Placed.ultP` remembers the Ultimate's path for its outfit.
+- Upgrade buttons show the item a tier gives (owner 2026-12-05), not the whole soldier: `u/<cls>/item/p{p}t{t}` (`fitPic`
+  in `td.ts`, `.tp-item`), cut by `tools/art/items.py` from the Gemini attachment / gun pictures and knowledge icons.
 
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials

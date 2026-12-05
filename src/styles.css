@@ -2676,3 +2676,9 @@ body.td:has(#app.wide) .up-btn > b { white-space: normal; display: -webkit-box; 
 .td-rgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .td-rcard img[src*="art/"] { height: clamp(120px, 24vh, 190px); max-width: 100%; }
 .td-cats img[src*="art/"] { width: 76px; height: 76px; }
+/* Upgrade item pictures (owner 2026-12-05: the attachment or kit a tier gives, not the whole soldier): wide things like
+   guns and suppressors keep their shape inside the same box the soldier picture had. */
+img.tp-item[src*="art/"] { object-fit: contain !important; }
+.up-btn > img.tp-item[src*="art/"] { width: 56px; max-width: 56px; height: 54px; }
+.tt-ic img.tp-item[src*="art/"] { width: 42px; height: 34px; }
+.tt-port .tp-big img.tp-item[src*="art/"] { width: 100%; max-width: 100%; height: 110px; }
