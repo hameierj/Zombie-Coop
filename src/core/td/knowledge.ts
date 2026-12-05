@@ -142,6 +142,8 @@ export function describe(m: Mods): string {
  * path, each powering that path's focus (path 1 armour breaking, path 2 attack speed, path 3 support). A perk is mods
  * every soldier of the type gets, or a discount (`price` on placing, `upgrade` on upgrades; never softened). */
 type RPerk = [string, string, Mods | { price?: number; upgrade?: number }];
+/** Reworked units (owner 2026-12-05): the branches are themed after the paths, but every perk works on every soldier of
+ * that type, whatever its upgrades or Ultimate (`need` is always [0, 0, 0]). Other units will follow. */
 const REWORKED: Partial<Record<ClassId, { chains: string[]; perks: RPerk[][] }>> = {
   rifle: { chains: ['General', 'Firepower', 'Attack Speed', 'Support'], perks: [
     [['🎖️', 'Basic Training', V(0.02)], ['🏷️', 'Recruiting Deal', { price: 0.85 }], ['🧰', 'Spare Parts', { upgrade: 0.85 }]],
@@ -152,6 +154,7 @@ const REWORKED: Partial<Record<ClassId, { chains: string[]; perks: RPerk[][] }>>
 };
 /** Rifle perks that also change the look (owner 2026-12-05): the scene draws a small aura ring for Rally Point. */
 export const RALLY_PERK = 'rifle-r32';
+export const isReworked = (c: string) => !!REWORKED[c as ClassId];
 function reworkedTree(c: ClassId, nm: string, pl: string): KnowNode[] {
   const r = REWORKED[c]!, out: KnowNode[] = [];
   r.perks.forEach((chain, ch) => chain.forEach(([icon, name, m], i) => {
@@ -162,7 +165,7 @@ function reworkedTree(c: ClassId, nm: string, pl: string): KnowNode[] {
         apply: (e) => { if (d.price) mul(e.price, c, d.price); if (d.upgrade) mul(e.upgrade, c, d.upgrade); } });
     } else {
       const mod = soften(m as Mods);
-      out.push({ id, cat: c, chain: ch, step, icon, name, desc: `${pl} ${describe(mod)}.${id === RALLY_PERK ? ' Every Rifleman has this small aura, even without Support upgrades.' : ''}`, apply: (e) => { (e.mods[c] ??= []).push({ need: [0, 0, 0], mod }); } });
+      out.push({ id, cat: c, chain: ch, step, icon, name, desc: `${`${pl} ${describe(mod)}`.replace(`${pl} soldiers in range `, `Soldiers in range of any ${nm} `)}.${id === RALLY_PERK ? ` Every ${nm} has this small aura, even without Support upgrades.` : ''}`, apply: (e) => { (e.mods[c] ??= []).push({ need: [0, 0, 0], mod }); } });
     }
   }));
   return out;

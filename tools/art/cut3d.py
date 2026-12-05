@@ -14,8 +14,8 @@ for f in glob.glob(f'{ROOT}/public/art/{PRE}/*.webp'): os.remove(f)
 def outlined(p):
   im = Image.open(p).convert('RGBA'); a = im.split()[3]
   # punchier colour, to sit with the painted cartoon art (the renders come out soft and grey)
-  rgb = ImageEnhance.Contrast(ImageEnhance.Color(im.convert('RGB')).enhance(1.35)).enhance(1.12); im = rgb.convert('RGBA'); im.putalpha(a)
-  ol = a.filter(ImageFilter.MaxFilter(5))   # a dark cartoon edge, 2px at render size
+  rgb = ImageEnhance.Contrast(ImageEnhance.Color(im.convert('RGB')).enhance(1.3)).enhance(1.08); im = rgb.convert('RGBA'); im.putalpha(a)
+  ol = a.filter(ImageFilter.MaxFilter(5 if im.width <= 700 else 7))   # a dark cartoon edge, ~2px at a 640 render
   dark = Image.new('RGBA', im.size, (24, 26, 22, 255)); dark.putalpha(ol); dark.alpha_composite(im); return dark
 r = outlined(f'{L}/{REF}/d0.png'); b = r.getbbox()
 f = base[1] * 0.98 / (b[3] - b[1])
@@ -27,6 +27,7 @@ for d in sorted(os.listdir(L)):
   for di in range(5):
     im = outlined(f'{L}/{d}/d{di}.png'); W, H = im.size; x0, y0, x1, y1 = im.getbbox()
     c = im.crop((x0, y0, x1, y1)); c = c.resize((max(1, round(c.width * f)), max(1, round(c.height * f))), Image.LANCZOS)
+    c = c.filter(ImageFilter.UnsharpMask(radius=1.2, percent=70, threshold=2))   # crisp after the big reduction
     m = rm[f'd{di}']; fx, fy = m['feet']; tx, ty = m['tip']
     row = [c.width, c.height] + [round(v, 3) for v in ((fx * W - x0) / (x1 - x0), (fy * H - y0) / (y1 - y0), (tx * W - x0) / (x1 - x0), (ty * H - y0) / (y1 - y0))]
     if 'lens' in m: lx, ly = m['lens']; row += [round((lx * W - x0) / (x1 - x0), 3), round((ly * H - y0) / (y1 - y0), 3)]   # the laser's lens

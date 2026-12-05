@@ -21,7 +21,7 @@ import { coop, myName, setMyName } from './coop.ts';
 import { friends } from '../core/td/friends.ts';
 import { HEROES as HERO_DEFS, heroDef, heroXpFor, heroTiers, heroTrack, abilityOpen, abilityName, abilityIcon, HERO_MAX, type HeroId } from '../core/td/heroes.ts';
 import { winKey, xpForLevel } from '../core/td/run.ts';
-import { KNOWLEDGE, CAMP, unitChains, UNIT_PERK_COUNT, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, knowLock, type KnowCat } from '../core/td/knowledge.ts';
+import { KNOWLEDGE, CAMP, unitChains, isReworked, UNIT_PERK_COUNT, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, knowLock, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
 import { graphics, setGraphics, showFps, setShowFps, type Graphics, live3dOn, setLive3d } from '../core/prefs.ts';
@@ -756,8 +756,9 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
 }
 /** A gadget's painted picture (its emoji until the art exists). */
 const gPic = (d: { id: string; icon: string }) => { const src = artSrc(`g/${d.id}`); return src ? `<img class="art" src="${src}" alt="">` : d.icon; };
-/** A soldier's picture with the gun of its furthest path. */
-const unitPic = (cls: ClassId, tiers?: [number, number, number]) => artSrc(unitArt(cls, tiers ?? [0, 0, 0])) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
+/** A soldier's picture with the gun of its furthest path. With no tiers (dock cards, roster, knowledge): the painted
+ * standing picture, which reads better at card size than a 3D render (owner 2026-12-05). */
+const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers ? artSrc(unitArt(cls, tiers)) : artSrc(`u/${cls}/base`) ?? artSrc(unitArt(cls, [0, 0, 0]))) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
 function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane', cryo: 'Cryo Trooper' } as Record<ClassId, string>)[cls]; }
 /** Damage per second against one zombie: shots (crits averaged in) plus burn. */
 const dpsOf = (st: Stats) => dps(st) + st.burn;
@@ -933,6 +934,7 @@ function showKnowCat() {
   const title = camp ? `${CAMP.icon} Camp` : `<img class="px kn-ti" src="${unitPic(knowCat as ClassId)}" alt=""> ${esc(name(knowCat as ClassId))}`;
   openMenu(`<div class="td-pickhead"><button class="td-back" data-td="know" aria-label="Back">↩</button><h2>${title} Knowledge</h2></div>
     <div class="kn-bar"><span class="kn-pts">📘 <b>${run.knowPoints}</b></span></div>
+    ${!camp && isReworked(knowCat) ? `<p class="sub small kn-all">Every perk works on every ${esc(name(knowCat as ClassId))}, whatever its upgrades or Ultimate. The branches are just themed after its paths.</p>` : ''}
     <div class="kn-tree four">${chains.map((label, ch) => `<div class="kn-chain"><span class="kn-clabel">${esc(label)}</span>${[0, 1, 2].map((st) => node(ch, st)).join('<i class="kn-arrow">▼</i>')}</div>`).join('')}</div>${selHtml}`);
 }
 let rosterTab = 'infantry';
