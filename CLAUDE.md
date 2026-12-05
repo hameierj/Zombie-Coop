@@ -422,12 +422,15 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     and its flash stays at that spot (`flashAt`) while the soldier recoils: firing happens after drawing, so the shot
     frame still shows the aiming picture, and a glow at its barrel plus a flash at the recoil barrel a frame later read
     as two shots (owner 2026-12-05).
-  - Zombie walk (owner 2026-12-05: they slid along like cut-outs): a painted zombie is drawn on a pooled 3 x 7 mesh
-    (`zWalkMesh`, `zMeshPool`, `zUnmesh`; the sprite stays as an invisible stand-in and takes over to topple when it
-    dies). Legs scissor and the swinging foot lifts, the body bobs (up as the legs pass), hunches and rocks per step,
-    one leg drags (`z.gait` sets each zombie's limp and lean), arms bob and the head lolls; big ones and bosses take
-    smaller, heavier steps, stunned ones stand. The contact shadow tightens mid-stride. Low graphics and anything over
-    `ZWALK_MAX` (150) walking at once keep the plain picture.
+  - Zombie walk (owner 2026-12-05: they slid along like cut-outs, then "baby steps but moving fast": steps must match
+    speed): a painted zombie is drawn on a pooled mesh (`zWalkMesh`, `zMeshPool`, `zUnmesh`; the sprite stays as an
+    invisible stand-in and takes over to topple when it dies) whose columns run through its two painted feet (`zFeet`
+    finds them in the picture's bottom band). The step cycle is driven by distance moved on screen, so a planted foot
+    stays put on the ground while the body passes over it. The gait comes from the zombie's own speed (1 = a level-1
+    green, slows count): `pace` 0 is a short shuffling walk (greens 1-2), about 0.5 a jog (greens 3-5, Black, White,
+    Purple), 1 a long-striding run with a forward lean (Yellows); stride, foot lift, bob and lean all grow with pace.
+    Big ones and bosses take short heavy stomps. Arms swing, the head lolls, one leg drags (`z.gait`). Low graphics
+    and anything over `ZWALK_MAX` (150) walking at once keep the plain picture. Test clip: scratchpad `zmix.cjs`.
   - Shot effects (owner 2026-12-05: lacklustre next to the painted soldiers): tracers are a glowing streak with a
     white-hot core sized by `crowd` (the draw loop of `this.tracers`), muzzle flashes `FLASH_ART` (1.8x) bigger on painted
     soldiers with a random twist and size per shot (`flashJ`, `flashS`), a smoke puff and a glow at the muzzle for
