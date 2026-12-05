@@ -141,6 +141,10 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   Medium, the Scrapyard harder); placing is drag-and-drop only (`tdGhost*` in the scene; owner 2026-11-29: a tap on a card or the map never places, a map tap on empty ground just closes the panel). A reload turns AUTO off, so a resumed game waits in the break. Speeds are 1×, 2×, 4×, 8× and 16× (the last two for testing). gadget sizes along
   the road scale with `pU`. Co-op build space is chosen in the lobby: a zone each (`zoneOf`, `zoneRects`) or shared
   (`run.s.space`). `run.s.layout` is 'maze' or 'roof' (Rooftop Classic and old saves); the Watch Tower is roof-only.
+- **Spike traps stay out** (owner 2026-12-05): `trap` zones (Hunter, Engineer, the Nail Pouch perk) never time out; they
+  last until their catches are used up, wave after wave, up to `TRAP_MAX` (28) per soldier, the oldest going first (a
+  basic Bloons TD6 Spike Factory's peak: a pile every 1.75 s lasting 50 s). Mines keep 4. Cleared on a new game
+  (`zoneGame`), not saved across a reload.
 - **Gadgets** (`GADGETS` in `data.ts`, `placeGadget`/`sellGadget` in `run.ts`, `tdGadgets` in the scene): Barbed Wire,
   Landmine, Oil Slick (lit by burning zombies or a mine), Floodlight (+20% damage taken), Sandbag Wall (soaks 5 leaks a
   wave), Junk Pile (zombies steer round it; Brutes and bosses wear it down) and Watch Tower (2 soldier slots numbered
@@ -388,6 +392,12 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   - Recoil (owner 2026-12-04): the painted soldier moves as one piece. A shot nudges it back along the aim (0.45 of
     `s.recoil`) with a small shoulder punch (0.035 rad), and it leans only slightly toward the target (0.15). An earlier
     `artSplit` cut a rectangle round the gun out of the picture and slid it; that split the gun in two on every shot.
+  - Body animation (owner 2026-12-05: units felt like stiff cardboard cut-outs): a painted soldier is drawn on a bendable
+    `Phaser.GameObjects.Mesh` (`Shooter.mesh`, 3 x 9 vertices built in pixels from the feet, `bendAnim`; the sprite stays
+    as an invisible stand-in for positions). Two springs (`bend`: how far the top leans, `sq`: squash/stretch) drive it:
+    idle sway and breathing, and a jolt per attack by `ANIM` style (`animKick`): guns kick the shoulders back (heavy
+    guns harder, with a squash), automatic fire shudders, throws (Chemist, Banker, Zoo Keeper) and the bow wind up for
+    `WIND` seconds before the shot is due (from `s.cd`) and then whip forward, melee lunges. Feet stay planted.
   - Scene: soldiers (`ART_SOLDIER`; feet anchor, flip, aim tilt, muzzle at `s.tip`), zombies
     (`ART_ZOMBIE`, painted ones face right, `z.goRight`; no kind tint on painted ones, status tints stay), aircraft and
     pads in `tdFly`, gadgets (`gadgetArt`), and `SKINS`: shared textures (muzzle, boom, arrow, grenade, shell, coin,
