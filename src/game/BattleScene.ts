@@ -99,7 +99,7 @@ const BOSS_PAY = 10;          // seconds of a swamped shredder before offering a
 type Phase = 'stream' | 'intro' | 'horde' | 'end' | 'break' | 'wave' | 'over';
 interface Zombie {
   /** Painted zombies walk on a bendable mesh (`zWalkMesh`): legs step, the body bobs and lurches (owner 2026-12-05). */
-  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; feetGap?: number; rest?: Float32Array; gait?: number; meshA?: number;
+  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; feetGap?: number; dang?: number; wx?: number; wy?: number; wd?: number; rest?: Float32Array; gait?: number; meshA?: number;
   /** The walk: last screen spot, speed in body heights a second (smoothed), and the stride's phase. */
   lx?: number; ly?: number; vh?: number; wph?: number;
   /** Maze maps: walking toward the right of the screen (which way it faces). */
@@ -183,7 +183,7 @@ const POSE_KICK = 0.14, POSE_AIM = 1.4;
 /** Seconds a pose change blends over. Firing and recoil swap at once (owner 2026-12-05: a blend there showed both
  * pictures, two guns, and looked like two shots); raising and lowering the gun blends very briefly. The flashing these
  * blends were first added for was a blank frame on every rebuild (fixed in `bendAnim`), not the swap itself. */
-const fadeFor = (from: string, to: string) => (to.includes('-kick@') || from.includes('-kick@') ? 0 : 0.07);
+const fadeFor = (from: string, to: string) => (to.includes('-kick@') || from.includes('-kick@') || /-d\d@/.test(to) || /-d\d@/.test(from) ? 0 : 0.07);   // (turning to a new direction is instant: a blend shows two guns)
 const KICK: Partial<Record<ClassId, number>> = { cryo: 0.5, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
 /** The new units borrow an older gun's sound. */
 const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { cryo: 'flamer', chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
@@ -1387,7 +1387,9 @@ export class BattleScene extends Phaser.Scene {
       // it faces whatever it last shot at; the recoil rocks it back on its heels and squashes it a touch
       const face = s.face ?? 1, kick = Math.max(-1, Math.min(1, s.recoil / 4));
       s.idle = (s.idle ?? 9) + dt;
-      if (s.idle > 1.2) {   // nothing to shoot: the gun comes back level and sweeps slowly
+      // 2.5D pilot (owner 2026-12-05): a look with direction pictures (`-d0` down ... `-d4` up, the left side mirrored)
+      const dirLook = u.hero ? null : unitArt(u.cls, looks), dirs = !!dirLook && !!artMeta(`${dirLook}-d0`);
+      if (s.idle > 1.2 && !dirs) {   // nothing to shoot: the gun comes back level and sweeps slowly
         const rest = (face < 0 ? Math.PI : 0) + Math.sin(this.time.now / 900 + u.id) * 0.12 * face;
         s.aim += Phaser.Math.Angle.Wrap(rest - s.aim) * Math.min(1, dt * 5);
       }
@@ -1399,9 +1401,14 @@ export class BattleScene extends Phaser.Scene {
       const ap0 = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
       // Pose pictures (owner 2026-12-05, the Rifleman first): `-aim` while it has something to shoot, `-kick` for a
       // moment after each shot; a pose that isn't loaded yet falls back to the standing picture.
-      const pose = ap0 && (s.idle ?? 9) < POSE_KICK && artMeta(`${ap0}-kick`) ? `${ap0}-kick` : ap0 && (s.idle ?? 9) < POSE_AIM && artMeta(`${ap0}-aim`) ? `${ap0}-aim` : null;
+      let pose = ap0 && (s.idle ?? 9) < POSE_KICK && artMeta(`${ap0}-kick`) ? `${ap0}-kick` : ap0 && (s.idle ?? 9) < POSE_AIM && artMeta(`${ap0}-aim`) ? `${ap0}-aim` : null;
       const tex = (p: string) => this.artTex(p, HERO_H * RES * sc * ART_SOLDIER / refHeight(p) * (artMeta(p)?.[1] ?? 1), true);
       if (ap0 && artMeta(`${ap0}-aim`)) { tex(`${ap0}-aim`); if (artMeta(`${ap0}-kick`)) tex(`${ap0}-kick`); }   // load the poses before they are needed
+      if (dirs && ap0) {   // the picture that points closest to where it aims: always facing its last target
+        for (let d = 0; d < 5; d++) tex(`${ap0}-d${d}`);
+        const ang = Math.atan2(Math.sin(s.aim), Math.cos(s.aim) * face);
+        pose = `${ap0}-d${Math.max(0, Math.min(4, Math.round((Math.PI / 2 - ang) / (Math.PI / 4))))}`;
+      }
       const pa = pose ? tex(pose) : null, ap = pa ? pose : ap0;
       const art = pa ?? (ap0 ? tex(ap0) : null);
       if (art) {
@@ -1409,7 +1416,7 @@ export class BattleScene extends Phaser.Scene {
         // The picture moves as one piece (owner 2026-12-04: cutting the gun out of the painting split it in two on every
         // shot, with a hand sliding off and a notch in the body). A shot nudges the whole soldier back along the aim with
         // a small shoulder punch that settles at once; it leans only slightly toward the target, and breathes.
-        const tilt = face * Math.max(-0.35, Math.min(0.35, Math.sin(s.aim))) * 0.15 + swing * 0.35;
+        const tilt = dirs ? swing * 0.35 : face * Math.max(-0.35, Math.min(0.35, Math.sin(s.aim))) * 0.15 + swing * 0.35;
         const back = Math.max(0, s.recoil) * px * fit * 0.45, rx = -Math.cos(s.aim) * back, ry = -Math.sin(s.aim) * back * 0.3;
         const rot = tilt - face * Math.max(0, kick) * 0.035;
         const sx = k, sy = k;
@@ -1424,7 +1431,7 @@ export class BattleScene extends Phaser.Scene {
         // the gun tip: from the feet to the painted muzzle, turned with the picture
         const ox = (m[4] - m[2]) * art.w * sx * face, oy = (m[5] - m[3]) * art.h * sy, c = Math.cos(rot), sn = Math.sin(rot);
         s.tip = [fx + rx + ox * c - oy * sn, fy + ry + ox * sn + oy * c];
-        const kp = ap0 && artMeta(`${ap0}-kick`) ? `${ap0}-kick` : null, kt = kp ? (kp === ap ? art : tex(kp)) : null;
+        const kp = ap0 && !dirs && artMeta(`${ap0}-kick`) ? `${ap0}-kick` : null, kt = kp ? (kp === ap ? art : tex(kp)) : null;
         if (kp && kt) {
           const km = kt.m, kk = (HERO_H * RES * sc * ART_SOLDIER) / refHeight(kp) * (km[1] / kt.h);
           s.kickFeet = [fx, fy]; s.kickOff = [(km[4] - km[2]) * kt.w * kk, (km[5] - km[3]) * kt.h * kk];
@@ -3153,7 +3160,7 @@ export class BattleScene extends Phaser.Scene {
       const crouch = z.bossKind === 'leaper' && !(z.air && z.air > 0);
       const frame = z.p >= 1 || crouch ? (Math.floor(z.phase) % 2) * 2 : Math.floor(z.phase) % ZOMBIE_FRAMES;
       const sc = (z.scale ?? (z.boss ? 2 : 1 + 0.12 * z.variety)) * this.zK();
-      if (this.mz) { const [ax, ay] = this.toScreen(Math.max(0, z.p - 0.004), 0, z.path ?? 0), [bx, by] = this.toScreen(Math.min(1, z.p + 0.004), 0, z.path ?? 0); if (Math.abs(bx - ax) > 0.5 || Math.abs(by - ay) > 0.5) z.goRight = bx > ax; }
+      if (this.mz) { const [ax, ay] = this.toScreen(Math.max(0, z.p - 0.004), 0, z.path ?? 0), [bx, by] = this.toScreen(Math.min(1, z.p + 0.004), 0, z.path ?? 0); if (Math.abs(bx - ax) > 0.5 || Math.abs(by - ay) > 0.5) { z.goRight = bx > ax; z.dang = Math.atan2(by - ay, bx - ax); } }
       let tex = `z-${look}-${frame}`;
       if (TD) {   // tower defense: each kind's own outfit, an 8-step shamble, and a lurch from side to side
         const f8 = z.p >= 1 || crouch ? (Math.floor(z.phase) % 2) * 4 : Math.floor(z.phase * 2) % TD_ZOMBIE_FRAMES;
@@ -3172,7 +3179,11 @@ export class BattleScene extends Phaser.Scene {
         z.sprite.setTexture(za.key).setOrigin(goRight ? za.m[2] : 1 - za.m[2], za.m[3]).setPosition(x, y - Math.abs(step) * 1.6 * px * sc).setDepth(y0)
           .setScale(k * (1 + step * 0.03), k * crouchK * (1 - Math.abs(step) * 0.04));
         z.sprite.setFlipX(!goRight);   // the painted ones face right
-        if (fxLevel < 2 && !z.under && (z.mesh || this.zMeshLive < ZWALK_MAX)) this.zWalkMesh(z, za.key, za.m, k, crouchK, x, y, y0, goRight);
+        const walk = !z.under && artMeta(`${zp}-w0-0`) ? this.zWalkFrame(z, zp!, zH, x, y) : null;
+        if (walk) {   // 2.5D pilot: a walk cycle drawn for the way it is heading
+          z.sprite.setTexture(walk.key).setOrigin(walk.right ? walk.m[2] : 1 - walk.m[2], walk.m[3]).setFlipX(!walk.right).setPosition(x, y).setScale(walk.k, walk.k * crouchK);
+          this.zUnmesh(z);
+        } else if (fxLevel < 2 && !z.under && (z.mesh || this.zMeshLive < ZWALK_MAX)) this.zWalkMesh(z, za.key, za.m, k, crouchK, x, y, y0, goRight);
         else this.zUnmesh(z);
       } else z.sprite.setTexture(tex).setFlipX(!!z.goRight).setOrigin(0.5, 1).setPosition(x, y).setScale(sc * this.S, sc * this.S * (crouch && (z.hopT ?? 1) < 0.5 ? 0.85 : 1)).setDepth(y0);
       z.meshA = z.fog && z.p < 0.5 ? 0.22 : z.camo ? 0.45 + 0.1 * Math.sin(this.time.now / 260 + z.phase) : 1;
@@ -3210,6 +3221,27 @@ export class BattleScene extends Phaser.Scene {
     (s ?? z.sprite)?.setAlpha(z.meshA ?? 1);
   }
   /** Where a zombie picture's two feet are (fractions of its width): from its bottom rows, once per picture. */
+  /** 2.5D pilot (owner 2026-12-05): a zombie with walk-cycle pictures (`<art>-w<dir>-<frame>`, dir 0 down ... 4 up, the
+   * left side mirrored) shows the frame for the way the road takes it, stepping through the cycle by distance walked
+   * (one cycle = two steps = about 0.8 of its height), so its feet keep pace with the ground. */
+  private zWalkN = new Map<string, number>();
+  private zWalkFrame(z: Zombie, zp: string, zH: number, x: number, y: number) {
+    const a = z.dang ?? (z.goRight ? 0 : Math.PI), right = Math.cos(a) >= -0.02;
+    const di = Math.max(0, Math.min(4, Math.round((Math.PI / 2 - Math.atan2(Math.sin(a), Math.abs(Math.cos(a)))) / (Math.PI / 4))));
+    const nk = `${zp}-w${di}`;
+    let n = this.zWalkN.get(nk);
+    if (n === undefined) { n = 0; while (artMeta(`${nk}-${n}`)) n++; this.zWalkN.set(nk, n); }
+    if (!n) return null;
+    const moved = z.wx === undefined ? 0 : Math.min(zH * 0.5, Math.hypot(x - z.wx, y - (z.wy ?? y)));
+    z.wx = x; z.wy = y;
+    const still = z.p >= 1 || (z.stun ?? 0) > 0;
+    if (!still) z.wd = ((z.wd ?? Math.random()) + moved / (zH * 0.8)) % 1;
+    const base = artMeta(zp)!, fk = `${nk}-${Math.floor((z.wd ?? 0) * n) % n}`, fm = artMeta(fk)!;
+    const h = zH * fm[1] / base[1], t = this.artTex(fk, h);
+    for (let i = 0; i < n; i++) this.artTex(`${nk}-${i}`, zH * artMeta(`${nk}-${i}`)![1] / base[1]);   // (load the rest of the cycle)
+    if (!t) return null;
+    return { key: t.key, m: t.m, right, k: h / (fm[1] * fm[3]) * (fm[1] / t.h) };
+  }
   private zFeetOf = new Map<string, [number, number, number]>();
   private zFeet(key: string, src: { width: number; height: number }, fx: number): [number, number, number] {
     let f = this.zFeetOf.get(key);

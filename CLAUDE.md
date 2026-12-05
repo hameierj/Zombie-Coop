@@ -449,6 +449,17 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     Dock cards (owner 2026-12-03, ~50% bigger): the picture fills the card and the price is laid over its foot on a
     dark fade; landscape card rows are 108px.
 
+## 2.5D pilot (owner 2026-12-05: "everything looks super flat", units should turn to shoot; chose 2.5D sprites from our art)
+Only the Rifleman's base look and the level-1 green so far; the owner decides with us what comes next.
+- Pictures (Gemini 3 Pro image model from our painted art, cut by `tools/art/dirs.py SHEETS`): `u/rifle/base-d0..d4`
+  aiming down, down-right, right, up-right, up (the left side is mirrored) and `z/green1-w<dir>-<frame>` walk cycles
+  (4-6 frames per direction, anchored on the torso). Generating per-direction walk sheets often ignored the direction;
+  giving the right facing as a second reference image helped. Sheets kept in the scratchpad `dir8/`.
+- Soldiers: a look with `-d0` art picks the picture nearest its aim (`dirs` in `tdShooters`; no tilt, no idle sweep back
+  to sideways, no `-kick` pose, turning is instant in `fadeFor`). The muzzle is each picture's gun tip in `artmeta.json`.
+- Zombies: `zWalkFrame` picks the direction from the road (`z.dang`) and steps through the cycle by distance walked (a
+  cycle per 0.8 of its height); these zombies skip the bending mesh walk. Upgraded looks and other kinds are unchanged.
+
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
 and prestige code is still there but unreachable. Model and balance numbers: `src/core/waves.ts`.
