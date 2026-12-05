@@ -143,7 +143,13 @@ interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Ima
    * own scale `k0`, until the new one has faded in, then fades out. `kCur` is the current picture's scale. */
   mesh0?: Phaser.GameObjects.Mesh; meshKey0?: string; rest0?: Float32Array; k0?: number; kCur?: number; fadeT?: number; fadeDur?: number;
   /** Painted art: where the gun's tip is on screen this frame (shots and flashes start there). */
-  tip?: [number, number] }
+  tip?: [number, number];
+  /** Where the recoil pose's barrel is (feet, and offset facing right): a shot starts there, where its flash shows next
+   * frame, not at the aiming picture's barrel (owner 2026-12-05: a glow at one barrel then a flash at another, a frame
+   * apart, looked like two shots). */
+  kickFeet?: [number, number]; kickOff?: [number, number];
+  /** Where the last shot left the gun: its flash stays there, with the streak, glow and smoke, as the soldier recoils. */
+  flashAt?: [number, number] }
 /** The light a coloured fire throws. */
 const HUE_LIGHT: Record<string, number> = { '': 0xff9a40, b: 0x4a9aff, w: 0xbfe0ff, g: 0x8aff5a };
 /** How a soldier's upgrades change the look of its shots: fire colour, a cutting beam, the colour of its tracers, frost or embers where they land. */
@@ -1411,8 +1417,13 @@ export class BattleScene extends Phaser.Scene {
         // the gun tip: from the feet to the painted muzzle, turned with the picture
         const ox = (m[4] - m[2]) * art.w * sx * face, oy = (m[5] - m[3]) * art.h * sy, c = Math.cos(rot), sn = Math.sin(rot);
         s.tip = [fx + rx + ox * c - oy * sn, fy + ry + ox * sn + oy * c];
+        const kp = ap0 && artMeta(`${ap0}-kick`) ? `${ap0}-kick` : null, kt = kp ? (kp === ap ? art : tex(kp)) : null;
+        if (kp && kt) {
+          const km = kt.m, kk = (HERO_H * RES * sc * ART_SOLDIER) / refHeight(kp) * (km[1] / kt.h);
+          s.kickFeet = [fx, fy]; s.kickOff = [(km[4] - km[2]) * kt.w * kk, (km[5] - km[3]) * kt.h * kk];
+        } else s.kickOff = undefined;
       } else {
-        s.tip = undefined; s.gunArt?.setVisible(false); s.mesh?.setVisible(false); s.mesh0?.setVisible(false); s.body.setAlpha(1);
+        s.tip = undefined; s.kickOff = undefined; s.gunArt?.setVisible(false); s.mesh?.setVisible(false); s.mesh0?.setVisible(false); s.body.setAlpha(1);
         s.body.setTexture(this.gearTex(u.cls, looks, bob)).setOrigin(0.5, 1).setPosition(fx, fy).setDepth(UD(fy))
           .setFlipX(face < 0).setRotation(-face * kick * 0.09).setScale(sc * (1 + kick * 0.03), sc * (1 - kick * 0.05));
       }
@@ -1428,7 +1439,7 @@ export class BattleScene extends Phaser.Scene {
       s.flash.setScale(sc * (s.flashK ?? 1) * (s.tip ? FLASH_ART : 1) * (s.flashS ?? 1) * (0.75 + 0.25 * Math.max(0, s.flashT) / 0.06)).setRotation(s.aim + (s.flashJ ?? 0));
       s.flashT -= dt;
       s.flash.setVisible(s.flashT > 0);
-      if (s.flashT > 0) { const [mx, my] = this.muzzle(s); s.flash.setPosition(mx, my).setDepth(UD(fy) + 0.02); }
+      if (s.flashT > 0) { const [mx, my] = s.flashAt ?? this.muzzle(s); s.flash.setPosition(mx, my).setDepth(UD(fy) + 0.02); }
       if (dt > 0 && this.phase === 'wave') { this.tdFire(u, st, s, dt); if (st.zone?.aimed) this.tdZoneAimed(u, st, s, dt); }
       if (u.cls === 'flamer' && !u.hero && this.phase === 'wave' && (s.idle ?? 9) < 0.45 && s.tx !== undefined) this.flameStream(s, this.shotFx(u, st), dt);
     }
@@ -2297,7 +2308,8 @@ export class BattleScene extends Phaser.Scene {
       s.aim = Phaser.Math.Clamp(Math.atan2(ty - s.gun.y, tx - s.gun.x), -0.5, 0.5);
       s.recoil = cls === 'sniper' || cls === 'shotgun' ? 3 : 1.5;
     }
-    const [mx, my] = this.muzzle(s);
+    const [mx, my] = TD && s.kickOff && s.kickFeet ? [s.kickFeet[0] + s.kickOff[0] * (s.face ?? 1), s.kickFeet[1] + s.kickOff[1]] : this.muzzle(s);
+    s.flashAt = TD && s.kickOff ? [mx, my] : undefined;
     if (TD && !s.shade) this.shotExtras(s, cls, mx, my);
     if (TD && !s.shade && SMOKY.has(cls) && (cls !== 'mg' || Math.random() < 0.3)) {   // a puff that drifts off along the shot and rises
       const k = this.crowd;
