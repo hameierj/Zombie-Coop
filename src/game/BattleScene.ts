@@ -1607,7 +1607,10 @@ export class BattleScene extends Phaser.Scene {
       const f = 1 - s.cd / w;
       bt = style === 'throw' ? -0.11 * f : -0.06 * f; qt = 0.035 * f;
     }
-    let left = Math.min(0.1, dt);
+    // start at rest, and never keep a broken value: after a reload the first frames come with dt 0 (paused behind the
+    // title), the steps below never ran, and an unset spring became NaN for good, so the soldier vanished (owner 2026-12-05)
+    if (!Number.isFinite(s.bend) || !Number.isFinite(s.bv) || !Number.isFinite(s.sq) || !Number.isFinite(s.sqv)) { s.bend = 0; s.bv = 0; s.sq = 0; s.sqv = 0; }
+    let left = Number.isFinite(dt) ? Math.min(0.1, dt) : 0;
     while (left > 0) {   // small steps keep the springs steady at high game speeds
       const h = Math.min(1 / 120, left); left -= h;
       s.bv = (s.bv ?? 0) + ((bt - (s.bend ?? 0)) * 300 - (s.bv ?? 0) * 15) * h; s.bend = (s.bend ?? 0) + s.bv * h;
