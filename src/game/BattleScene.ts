@@ -54,6 +54,8 @@ const NUM_FONT = '"Saira Condensed", "Arial Narrow", sans-serif';
 const BOSS_HEADSHOT = 10;
 /** Painted soldiers and zombies are drawn this much taller than the code-drawn ones were (the art reads better a bit bigger). */
 const ART_SOLDIER = 1.45, ART_ZOMBIE = 1.12;
+/** At most this many zombies walk on a bending mesh at once; any more use the plain picture (crowded late waves). */
+const ZWALK_MAX = 150;
 /** Every zombie and boss picture, loaded when the battle starts so nothing pops in mid-wave. */
 const ZOMBIE_ART = [1, 2, 3, 4, 5].map((l) => `z/green${l}`).concat(['yellow', 'burrower', 'red', 'black', 'white', 'purple', 'grey', 'bloater', 'brute', 'juggernaut', 'abomination'].map((k) => `z/${k}`),
   ['exploder', 'leaper', 'titan', 'brood', 'screamer', 'juggernaut'].map((k) => `boss/${k}`));
@@ -96,6 +98,8 @@ const BOSS_PAY = 10;          // seconds of a swamped shredder before offering a
 
 type Phase = 'stream' | 'intro' | 'horde' | 'end' | 'break' | 'wave' | 'over';
 interface Zombie {
+  /** Painted zombies walk on a bendable mesh (`zWalkMesh`): legs step, the body bobs and lurches (owner 2026-12-05). */
+  mesh?: Phaser.GameObjects.Mesh; meshKey?: string; rest?: Float32Array; gait?: number; meshA?: number;
   /** Maze maps: walking toward the right of the screen (which way it faces). */
   goRight?: boolean;
   strain: ZombieId; variety: VarietyId; special: SpecialId | null; announced: boolean; tier: number; lnHp: number; hp: number; p: number; l: number; speed: number; horde: boolean; boss: boolean; atWall: boolean; slow: number; burn: number; vuln?: number; ult?: boolean;
@@ -408,7 +412,7 @@ export class BattleScene extends Phaser.Scene {
   private setPhase(p: Phase) { this.phase = p; this.phaseT = 0; game.emit('phase', p); }
   private clearZombies(onlyHorde = false) {
     for (const z of this.zombies) if (!onlyHorde || z.horde) {
-      const s = z.sprite; z.sprite = undefined; z.alive = false;
+      const s = z.sprite; this.zUnmesh(z, s); z.sprite = undefined; z.alive = false;
       // a lost horde fades away instead of blinking out
       if (s && onlyHorde) this.tweens.add({ targets: s, alpha: 0, duration: 700, onComplete: () => s.destroy() }); else s?.destroy();
     }
@@ -564,7 +568,7 @@ export class BattleScene extends Phaser.Scene {
     z.alive = false;
     const [x, y] = this.toScreen(1, z.l, z.path ?? 0);
     this.bloodSpray(x - 6 * this.px, y - 10 * this.px, z.boss ? 30 : 10, -1);
-    const s = z.sprite; z.sprite = undefined;
+    const s = z.sprite; this.zUnmesh(z, s); z.sprite = undefined;
     if (s && fxLevel >= 2) s.destroy(); else if (s) this.tweens.add({ targets: s, x: this.mz ? s.x : this.lay.shredX * this.px + 8 * this.px, scaleX: 0.2, alpha: 0, duration: 260, ease: 'Quad.easeIn', onComplete: () => s.destroy() });
     game.comboBreak(z.strain);
     sfx.grind();
@@ -1967,7 +1971,7 @@ export class BattleScene extends Phaser.Scene {
         const [x, y] = this.toScreen(1, z.l);
         this.bloodSpray(x - 6 * this.px, y - 10 * this.px, 10, -1);
         // pulled into the blades (not just vanishing)
-        const s = z.sprite; z.sprite = undefined;
+        const s = z.sprite; this.zUnmesh(z, s); z.sprite = undefined;
         if (s && fxLevel >= 2) s.destroy(); else if (s) this.tweens.add({ targets: s, x: this.lay.shredX * this.px + 8 * this.px, scaleX: 0.2, alpha: 0, duration: 260, ease: 'Quad.easeIn', onComplete: () => s.destroy() });
         game.comboBreak(z.strain);
         sfx.grind();
@@ -2231,7 +2235,7 @@ export class BattleScene extends Phaser.Scene {
     const [fx0, fy0] = this.zScreen(z);
     this.bloodSpray(x, y, z.boss ? 18 : 8);
     for (let i = 0; i < (z.boss ? 6 : 2); i++) this.stampAt(`fx-blood${Math.floor(Math.random() * 3)}`, fx0 + (Math.random() - 0.5) * 14 * this.px, fy0 - Math.random() * 3 * this.px, (this.px / 2) * (z.boss ? 1.6 : 0.8), 0.85);
-    const s = z.sprite;
+    const s = z.sprite; this.zUnmesh(z, s);
     if (s) {
       z.sprite = undefined;
       // the body stays on the street (stamped into the decal layer, darkened), while the sprite topples and fades
@@ -3121,7 +3125,7 @@ export class BattleScene extends Phaser.Scene {
     this.layoutQueue();
     // soft contact shadows under every zombie and soldier
     const sh = this.shadows; sh.clear(); sh.fillStyle(0x000000, 0.34);
-    for (const z of this.zombies) { if (!z.alive || (z.fog && z.p < 0.5)) continue; const [x, y] = this.zScreen(z); const sc = (z.scale ?? (z.boss ? 2 : 1 + 0.12 * z.variety)) * this.zK(); sh.fillEllipse(x + px, y - px * 0.5, 13 * sc * px, 3.6 * sc * px, 10); }
+    for (const z of this.zombies) { if (!z.alive || (z.fog && z.p < 0.5)) continue; const [x, y] = this.zScreen(z); const sc = (z.scale ?? (z.boss ? 2 : 1 + 0.12 * z.variety)) * this.zK(), st = TD && z.p < 1 ? 0.9 + 0.1 * Math.abs(Math.sin(z.phase * Math.PI)) : 1; sh.fillEllipse(x + px, y - px * 0.5, 13 * sc * px * st, 3.6 * sc * px * st, 10); }
     for (const s of this.shooters.values()) if (!s.shade) sh.fillEllipse(s.body.x + px, s.body.y - px * 0.5, 12 * px * this.crowd, 3.4 * px * this.crowd, 10);
     // ultimate-form zombies: a toxic glow in their colour at their feet
     for (const z of this.zombies) {
@@ -3137,6 +3141,7 @@ export class BattleScene extends Phaser.Scene {
       for (let k = 0; k < Math.min(u.count, BattleScene.VISIBLE_PER_TYPE); k++) { const s = this.shooters.get(`${u.cls}-${k}`); if (s?.body.visible) sh.fillEllipse(s.body.x + px, s.body.y - px * 0.5, 15 * px * this.crowd, 4.6 * px * this.crowd, 10); }
       sh.fillStyle(0x000000, 0.34);
     }
+    this.zMeshLive = 0; for (const z of this.zombies) if (z.mesh) this.zMeshLive++;
     for (const z of this.zombies) {
       const [x, y0] = this.zScreen(z);
       const y = y0 - this.lift(z) * px;
@@ -3164,13 +3169,18 @@ export class BattleScene extends Phaser.Scene {
         z.sprite.setTexture(za.key).setOrigin(goRight ? za.m[2] : 1 - za.m[2], za.m[3]).setPosition(x, y - Math.abs(step) * 1.6 * px * sc).setDepth(y0)
           .setScale(k * (1 + step * 0.03), k * crouchK * (1 - Math.abs(step) * 0.04));
         z.sprite.setFlipX(!goRight);   // the painted ones face right
+        if (fxLevel < 2 && !z.under && (z.mesh || this.zMeshLive < ZWALK_MAX)) this.zWalkMesh(z, za.key, za.m, k, crouchK, x, y, y0, goRight);
+        else this.zUnmesh(z);
       } else z.sprite.setTexture(tex).setFlipX(!!z.goRight).setOrigin(0.5, 1).setPosition(x, y).setScale(sc * this.S, sc * this.S * (crouch && (z.hopT ?? 1) < 0.5 ? 0.85 : 1)).setDepth(y0);
-      z.sprite.setAlpha(z.fog && z.p < 0.5 ? 0.22 : z.camo ? 0.45 + 0.1 * Math.sin(this.time.now / 260 + z.phase) : 1);
+      z.meshA = z.fog && z.p < 0.5 ? 0.22 : z.camo ? 0.45 + 0.1 * Math.sin(this.time.now / 260 + z.phase) : 1;
+      z.sprite.setAlpha(z.mesh ? 0 : z.meshA);
+      if (z.mesh) z.mesh.setAlpha(z.meshA);
       if (z.under) {   // underground: just a mound of earth ploughing along the road
         z.sprite.setAlpha(0);
         sh.fillStyle(0x4a3420, 0.95).fillEllipse(x, y - px, 15 * px * this.zK(), 6 * px * this.zK(), 12); sh.fillStyle(0x7a5a36, 0.95).fillEllipse(x - px, y - 2.2 * px, 10 * px * this.zK(), 3.6 * px * this.zK(), 12); sh.fillStyle(0x000000, 0.34);
         if (Math.random() < 0.3) this.part('debris', x + (Math.random() - 0.5) * 10 * px, y, { vx: (Math.random() - 0.5) * 40 * px, vy: 0, z: px, vz: (30 + Math.random() * 40) * px, life: 0.4, s0: px * 0.14, tint: 0x6a4a2a });
       }
+      if (z.mesh) { z.mesh.tintFill = z.flash > 0; z.mesh.setTint(z.flash > 0 ? 0xffffff : z.boss || !z.kind ? 0xffffff : z.regrow && Math.floor(this.time.now / 500 + z.phase) % 3 === 0 ? 0xff8ad0 : (z.stun ?? 0) > 0 ? 0xc8d8ff : z.slow > 0.05 ? 0x7fbcff : z.burn > 0 ? 0xffb07a : 0xffffff); }
       if (z.flash > 0) z.sprite.setTintFill(0xffffff);
       else if (z.boss) z.sprite.setTint(za ? 0xffffff : z.tint ?? 0xff9a9a);   // painted bosses keep their own colours
       else if (z.kind) z.sprite.setTint(z.regrow && Math.floor(this.time.now / 500 + z.phase) % 3 === 0 ? 0xff8ad0 : (z.stun ?? 0) > 0 ? 0xc8d8ff : z.slow > 0.05 ? 0x7fbcff : z.burn > 0 ? 0xffb07a : z.big && !za ? z.tint ?? 0xffffff : 0xffffff);
@@ -3186,6 +3196,63 @@ export class BattleScene extends Phaser.Scene {
       else if (z.horde && !z.wave) z.sprite.setTint(0xffc0c0);
       else z.sprite.clearTint();
     }
+  }
+
+  private zMeshPool: Phaser.GameObjects.Mesh[] = [];
+  private zMeshLive = 0;
+  /** Hand a zombie's walking mesh back to the pool; its sprite takes over (a dying zombie topples as the sprite). */
+  private zUnmesh(z: Zombie, s?: Phaser.GameObjects.Sprite) {
+    if (!z.mesh) return;
+    z.mesh.setVisible(false); this.zMeshPool.push(z.mesh); z.mesh = undefined; z.meshKey = undefined;
+    (s ?? z.sprite)?.setAlpha(z.meshA ?? 1);
+  }
+  /** A painted zombie's walk (owner 2026-12-05: they slid along like cut-outs). The picture is a 3 x 7 mesh measured
+   * from the feet: the legs scissor and step (the foot going forward lifts), the body rises as the legs pass and sinks
+   * as a foot lands, it hunches forward and rocks with each lurching step, one leg drags (a limp), the arms bob and
+   * the head lolls. Feet stay on the ground. Big ones and bosses take heavier, smaller steps. */
+  private zWalkMesh(z: Zombie, key: string, m: number[], k: number, crouchK: number, x: number, y: number, y0: number, goRight: boolean) {
+    let me = z.mesh;
+    if (!me) {
+      me = this.zMeshPool.pop() ?? (() => { const n = this.add.mesh(0, 0, key); n.hideCCW = false; n.ignoreDirtyCache = true; return n; })();
+      me.setVisible(true); z.mesh = me; z.meshKey = undefined;
+    }
+    if (z.meshKey !== key) {
+      const src = this.textures.get(key).getSourceImage() as { width: number; height: number }, W = src.width, H = src.height;
+      const us = [0, Math.max(0.2, Math.min(0.8, m[2])), 1], vs = [0, 0.18, 0.36, 0.52, 0.66, 0.8, 1];
+      const verts: number[] = [], uvs: number[] = [], idx: number[] = [];
+      for (const vv of vs) for (const uu of us) { verts.push((uu - m[2]) * W, (m[3] - vv) * H); uvs.push(uu, vv); }
+      for (let r = 0; r < vs.length - 1; r++) for (let c = 0; c < 2; c++) { const a = r * 3 + c, b = a + 1, d = a + 3, e = d + 1; idx.push(a, d, b, b, d, e); }
+      me.clear(); me.setTexture(key); me.addVertices(verts, uvs, idx); me.setOrtho(me.width, me.height);
+      const top = Math.max(1, m[3] * H), rest = new Float32Array(me.vertices.length * 4);
+      me.vertices.forEach((v, i) => { rest[i * 4] = v.x; rest[i * 4 + 1] = v.y; rest[i * 4 + 2] = Math.max(0, v.y) / top; rest[i * 4 + 3] = i % 3 - 1; });
+      z.rest = rest; z.meshKey = key;
+    }
+    const g = z.gait ??= Math.random();
+    const heavy = z.boss || z.big ? 0.55 : 1, still = z.p >= 1 || (z.stun ?? 0) > 0;
+    // the walk cycle: one stride is two steps (z.phase moves 1 a step); the dragging leg takes longer
+    const ph = z.phase * Math.PI, limp = 0.3 + 0.25 * g, s1 = Math.sin(ph + limp * Math.sin(ph)), c1 = Math.cos(ph + limp * Math.sin(ph));
+    const amp = still ? 0.15 : heavy;
+    const rest = z.rest!, top = rest[1], Wd = Math.abs(rest[0]) + Math.abs(rest[6]);
+    const lean = (0.07 + 0.05 * g) * (z.boss ? 0.5 : 1) + (still ? 0 : 0.035 * Math.sin(ph + 0.7) * heavy);   // hunched, rocking with each step
+    const bob = (1 - Math.abs(s1)) * 0.042 * amp - (z.flash > 0 ? 0.02 : 0);   // up as the legs pass, down as a foot lands
+    const back = z.flash > 0 ? -0.06 : 0;   // a hit knocks the top back for a moment
+    const LEG = 0.36;
+    me.vertices.forEach((v, i) => {
+      const x0 = rest[i * 4], y0v = rest[i * 4 + 1], t = rest[i * 4 + 2], side = rest[i * 4 + 3];
+      const legW = Math.max(0, 1 - t / LEG), upW = Math.min(1, t / LEG);
+      let dx = 0, dy = 0;
+      // legs: scissor (the front foot forward while the back one goes back), and the foot that's swinging lifts
+      dx += Wd * legW * (0.13 * s1 * side + 0.04 * s1) * amp;
+      dy += top * legW * 0.065 * amp * (side > 0 ? Math.max(0, c1) : side < 0 ? Math.max(0, -c1) : 0);
+      // body: bob, hunch and rock, a hit leans it back; the arms (front, upper) bob on their own and the head lolls
+      dy += top * bob * upW;
+      dx += top * (lean + back) * Math.pow(t, 1.5);
+      if (side > 0 && t > 0.5) dy += top * 0.02 * amp * Math.sin(ph * 2 + 1.3);
+      if (t > 0.9) dx += top * 0.02 * Math.sin(this.time.now / 700 + g * 9);
+      v.x = x0 + dx; v.y = y0v * (y0v > 0 ? crouchK : 1) + dy;
+    });
+    me.setPosition(x, y).setDepth(y0).setScale(k * (goRight ? 1 : -1), k).setRotation((z.stun ?? 0) > 0 ? 0.18 * (goRight ? -1 : 1) : 0);
+    (me as unknown as { preUpdate(): void }).preUpdate();
   }
 
   /** One dashed line per hired unit type at the edge of its range, with that type's gun as a marker. */
