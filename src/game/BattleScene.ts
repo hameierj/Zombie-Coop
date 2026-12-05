@@ -159,6 +159,8 @@ const ANIM: Partial<Record<ClassId, AnimStyle>> = { shotgun: 'heavy', sniper: 'h
 /** Seconds of wind-up before a throw or a bow shot. */
 const WIND: Partial<Record<AnimStyle, number>> = { throw: 0.2, bow: 0.28 };
 const BEND_ROWS = 8;
+/** Seconds after a shot that a soldier with pose pictures shows its recoil, and keeps aiming. */
+const POSE_KICK = 0.11, POSE_AIM = 1.4;
 const KICK: Partial<Record<ClassId, number>> = { cryo: 0.5, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
 /** The new units borrow an older gun's sound. */
 const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { cryo: 'flamer', chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
@@ -1370,8 +1372,13 @@ export class BattleScene extends Phaser.Scene {
       if (s.swing) { s.swing.t += dt; const f = Math.min(1, s.swing.t / s.swing.dur), e = 1 - (1 - f) ** 3; swing = face * (s.swing.from + (s.swing.to - s.swing.from) * e); if (f >= 1 && s.swing.t > s.swing.dur + 0.08) s.swing = undefined; }
       if (s.dash) { s.dash = Math.max(0, s.dash - dt * 4.5); const d = Math.sin(s.dash * Math.PI) * 9 * px * fit * (s.dashK ?? 1); fx += Math.cos(s.aim) * d; fy += Math.sin(s.aim) * d * 0.7; }
       // painted art: one picture with the weapon in hand, flipped to face the target and tipped toward it
-      const ap = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
-      const art = ap ? this.artTex(ap, HERO_H * RES * sc * ART_SOLDIER / refHeight(ap) * (artMeta(ap)?.[1] ?? 1), true) : null;
+      const ap0 = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks);
+      // Pose pictures (owner 2026-12-05, the Rifleman first): `-aim` while it has something to shoot, `-kick` for a
+      // moment after each shot; a pose that isn't loaded yet falls back to the standing picture.
+      const pose = ap0 && (s.idle ?? 9) < POSE_KICK && artMeta(`${ap0}-kick`) ? `${ap0}-kick` : ap0 && (s.idle ?? 9) < POSE_AIM && artMeta(`${ap0}-aim`) ? `${ap0}-aim` : null;
+      const tex = (p: string) => this.artTex(p, HERO_H * RES * sc * ART_SOLDIER / refHeight(p) * (artMeta(p)?.[1] ?? 1), true);
+      const pa = pose ? tex(pose) : null, ap = pa ? pose : ap0;
+      const art = pa ?? (ap0 ? tex(ap0) : null);
       if (art) {
         const m = art.m, k = (HERO_H * RES * sc * ART_SOLDIER) / refHeight(ap!) * (m[1] / art.h);
         // The picture moves as one piece (owner 2026-12-04: cutting the gun out of the painting split it in two on every
