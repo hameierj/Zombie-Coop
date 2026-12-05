@@ -407,7 +407,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     shot (`POSE_KICK` 0.14 s), falling back to the standing picture until a pose loads. Poses are loaded as soon as the
     soldier is on the map. Changes cross-fade (owner 2026-12-05: swaps looked like flashing): a second mesh (`Shooter.mesh0`)
     keeps the old picture underneath while the new one fades in on top, then the old one fades out, so the soldier is
-    never see-through (`fadeFor`: 0.05 s into the recoil, 0.13 s out of it, 0.18 s in and out of aiming).
+    never see-through. `fadeFor`: in and out of the recoil is instant (a blend showed two guns: "two shots", owner
+    2026-12-05), standing ↔ aiming blends over 0.07 s.
     Phaser places a mesh's points on screen in its `preUpdate`, which runs before the scene's update, so `bendAnim` calls
     it again after moving the points; without that, a mesh rebuilt for a new pose drew nothing for a frame (the blink the
     owner saw on every shot). The springs start at 0 and are reset if they ever stop being finite numbers: after a reload the first frames
