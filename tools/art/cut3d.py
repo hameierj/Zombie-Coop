@@ -24,14 +24,17 @@ for d in sorted(os.listdir(L)):
   mp = f'{L}/{d}/meta.json'
   if not os.path.exists(mp): continue
   rm = json.load(open(mp))
-  for di in range(5):
-    im = outlined(f'{L}/{d}/d{di}.png'); W, H = im.size; x0, y0, x1, y1 = im.getbbox()
+  if os.path.exists(f'{L}/{d}/meta-q.json'): rm.update(json.load(open(f'{L}/{d}/meta-q.json')))
+  # d0-d4 every 45°, and for the 16-direction test q1 q3 q5 q7 in between (22.5°)
+  for dn in [f'd{i}' for i in range(5)] + [k for k in ('q1', 'q3', 'q5', 'q7') if k in rm]:
+    di = int(dn[1]) if dn[0] == 'd' else -1
+    im = outlined(f'{L}/{d}/{dn}.png'); W, H = im.size; x0, y0, x1, y1 = im.getbbox()
     c = im.crop((x0, y0, x1, y1)); c = c.resize((max(1, round(c.width * f)), max(1, round(c.height * f))), Image.LANCZOS)
     c = c.filter(ImageFilter.UnsharpMask(radius=1.2, percent=70, threshold=2))   # crisp after the big reduction
-    m = rm[f'd{di}']; fx, fy = m['feet']; tx, ty = m['tip']
+    m = rm[dn]; fx, fy = m['feet']; tx, ty = m['tip']
     row = [c.width, c.height] + [round(v, 3) for v in ((fx * W - x0) / (x1 - x0), (fy * H - y0) / (y1 - y0), (tx * W - x0) / (x1 - x0), (ty * H - y0) / (y1 - y0))]
     if 'lens' in m: lx, ly = m['lens']; row += [round((lx * W - x0) / (x1 - x0), 3), round((ly * H - y0) / (y1 - y0), 3)]   # the laser's lens
-    for nm in [f'{PRE}/{d}-d{di}'] + ([f'{PRE}/{d}'] if di == 1 else []):
+    for nm in [f'{PRE}/{d}-{dn}'] + ([f'{PRE}/{d}'] if di == 1 else []):
       c.save(f'{ROOT}/public/art/{nm}.webp', 'WEBP', quality=86, method=6); meta[nm] = row
     n += 1
 json.dump(meta, open(f'{ROOT}/src/game/artmeta.json', 'w'), separators=(',', ':'))

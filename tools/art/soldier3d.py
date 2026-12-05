@@ -156,8 +156,10 @@ TILT = math.radians(35)
 feet = Vector(((head('LeftFoot').x + head('RightFoot').x) / 2, (head('LeftFoot').y + head('RightFoot').y) / 2, ground))
 meta = {}
 # direction d: the soldier aims toward the camera (0), down-right (1), right (2), up-right (3), away (4)
-for di in range(5):
-  piv.rotation_euler = (0, 0, math.radians([0, 45, 90, 135, 180][di]))
+# HALF=1 (owner 2026-12-05, the 16-direction test): the in-between angles instead, saved as q1 q3 q5 q7 (22.5° steps)
+HALF = os.environ.get('HALF') == '1'
+for di in ([1, 3, 5, 7] if HALF else range(5)):
+  piv.rotation_euler = (0, 0, math.radians(di * 22.5 if HALF else [0, 45, 90, 135, 180][di]))
   bpy.context.view_layer.update()
   fp = piv.matrix_world @ feet
   tgt = Vector((fp.x, fp.y, ground + H * 0.5))
@@ -166,9 +168,10 @@ for di in range(5):
   bpy.context.view_layer.update()
   f2 = world_to_camera_view(sc, cam, fp)
   t2 = world_to_camera_view(sc, cam, g.matrix_world @ tip_local)
-  sc.render.filepath = os.path.join(out, f'd{di}.png'); bpy.ops.render.render(write_still=True)
-  meta[f'd{di}'] = {'feet': [round(f2.x, 4), round(1 - f2.y, 4)], 'tip': [round(t2.x, 4), round(1 - t2.y, 4)]}
+  nm = f'q{di}' if HALF else f'd{di}'
+  sc.render.filepath = os.path.join(out, f'{nm}.png'); bpy.ops.render.render(write_still=True)
+  meta[nm] = {'feet': [round(f2.x, 4), round(1 - f2.y, 4)], 'tip': [round(t2.x, 4), round(1 - t2.y, 4)]}
   if lens_local is not None:
-    l2 = world_to_camera_view(sc, cam, g.matrix_world @ lens_local); meta[f'd{di}']['lens'] = [round(l2.x, 4), round(1 - l2.y, 4)]
+    l2 = world_to_camera_view(sc, cam, g.matrix_world @ lens_local); meta[nm]['lens'] = [round(l2.x, 4), round(1 - l2.y, 4)]
   print('rendered', di, flush=True)
-json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'))
+json.dump(meta, open(os.path.join(out, 'meta-q.json' if HALF else 'meta.json'), 'w'))

@@ -5,7 +5,7 @@
 // Wave survival (WAVES, see waves.ts): zombies come in numbered waves with a break between them, at the wave's tier.
 // Every 10th wave ends with a boss. Zombies that reach the barricade damage the base; when it falls the run is over.
 // (The idle game's endless stream and optional hordes are still here, unused while WAVES is on.)
-import { showRanges, skipAnims, live3dOn } from '../core/prefs';
+import { showRanges, skipAnims, live3dOn, dir16On } from '../core/prefs';
 import type { Live3D } from './live3d.ts';
 import { titleUp } from '../ui/title.ts';
 import { overlayUp } from '../ui/unlocks.ts';
@@ -1417,12 +1417,14 @@ export class BattleScene extends Phaser.Scene {
       if (ap0 && artMeta(`${ap0}-aim`)) { tex(`${ap0}-aim`); if (artMeta(`${ap0}-kick`)) tex(`${ap0}-kick`); }   // load the poses before they are needed
       let dirAng: number | undefined;
       if (dirs && ap0) {   // the picture that points closest to where it aims: always facing its last target
-        for (let d = 0; d < 5; d++) tex(`${ap0}-d${d}`);
+        // 16 directions (Settings test, owner 2026-12-05): 9 pictures 22.5° apart, the in-betweens named q1 q3 q5 q7
+        const n16 = dir16On() && !!artMeta(`${ap0}-q1`), steps = n16 ? 8 : 4, dn = (i: number) => (n16 ? (i % 2 ? `q${i}` : `d${i / 2}`) : `d${i}`);
+        for (let d = 0; d <= steps; d++) tex(`${ap0}-${dn(d)}`);
         const ang = Math.atan2(Math.sin(s.aim), Math.cos(s.aim) * face);
-        const d = Math.max(0, Math.min(4, Math.round((Math.PI / 2 - ang) / (Math.PI / 4))));
-        pose = `${ap0}-d${d}`;
+        const d = Math.max(0, Math.min(steps, Math.round((Math.PI / 2 - ang) / (Math.PI / steps))));
+        pose = `${ap0}-${dn(d)}`;
         // that picture's gun direction on screen (the ground squashed by the 35° camera), mirrored to the facing
-        const ga = Math.PI / 2 - d * Math.PI / 4, sa = Math.atan2(Math.sin(ga) * Math.sin(35 * Math.PI / 180), Math.cos(ga));
+        const ga = Math.PI / 2 - d * Math.PI / steps, sa = Math.atan2(Math.sin(ga) * Math.sin(35 * Math.PI / 180), Math.cos(ga));
         dirAng = face < 0 ? Math.PI - sa : sa;
       }
       const pa = pose ? tex(pose) : null, ap = pa ? pose : ap0;

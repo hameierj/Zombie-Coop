@@ -542,6 +542,11 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   `export3d.py`), the renders store its lens (`artmeta` entries 7-8, `cut3d.py`), and the scene draws a short red beam
   from it every frame along the gun's direction (`laserBeam`, `Shooter.lens`/`lensAng`).
 
+## 16 directions (owner 2026-12-05 test; Settings → 16 directions (test), off by default, `dir16On` in prefs)
+- The 3D Rifleman pictures also come at the in-between angles (22.5°): `u/rifle/3d/<look>-q1/q3/q5/q7` next to `-d0..d4`
+  (rendered with `HALF=1 tools/art/rifle3d.py`, saved as `q*.png` + `meta-q.json`, cut by `cut3d.py` with the rest). With
+  the switch on, `tdShooters` picks among 9 pictures (`dn`), mirrored for the left. Live 3D, when on, overrides it.
+
 ## Live 3D units (owner 2026-12-05 test; Settings → 3D units (test), off by default, `live3dOn` in prefs)
 - `src/game/live3d.ts` (three.js, loaded only when the switch is on): the Rifleman drawn live from light models in
   `public/art/3d/rifle` (bodies ~7k triangles posed holding a rifle with a `mount` empty; guns with every attachment as an
