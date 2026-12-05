@@ -398,6 +398,12 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     idle sway and breathing, and a jolt per attack by `ANIM` style (`animKick`): guns kick the shoulders back (heavy
     guns harder, with a squash), automatic fire shudders, throws (Chemist, Banker, Zoo Keeper) and the bow wind up for
     `WIND` seconds before the shot is due (from `s.cd`) and then whip forward, melee lunges. Feet stay planted.
+  - Pose pictures (owner 2026-12-05, Rifleman pilot): `u/<cls>/<look>-aim` and `-kick` (all 16 Rifleman looks). The
+    scene shows `-aim` while the soldier has fired within `POSE_AIM` (1.4 s) and `-kick` for `POSE_KICK` (0.11 s) after a
+    shot, falling back to the standing picture until a pose loads. Made with the Gemini 3 Pro image model (the Flash
+    model drifted the proportions or ignored the pose): "redraw this exact character AIMING" from the standing picture,
+    then "one instant later, just after he fires" from the aim; cut and sized by `tools/art/poses.py`. Tier-5 glows
+    sometimes drop out of the poses.
   - Scene: soldiers (`ART_SOLDIER`; feet anchor, flip, aim tilt, muzzle at `s.tip`), zombies
     (`ART_ZOMBIE`, painted ones face right, `z.goRight`; no kind tint on painted ones, status tints stay), aircraft and
     pads in `tdFly`, gadgets (`gadgetArt`), and `SKINS`: shared textures (muzzle, boom, arrow, grenade, shell, coin,
