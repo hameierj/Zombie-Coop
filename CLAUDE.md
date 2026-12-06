@@ -454,8 +454,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     `styles.css` sizes painted `img[src*="art/"]` by height (they are upright figures, the old icons were wide guns).
     Dock cards (owner 2026-12-03, ~50% bigger): the picture fills the card and the price is laid over its foot on a
     dark fade; landscape card rows are 108px. Dock cards, the roster, the knowledge page and the tree's default portrait
-    always show the painted standing picture `u/<cls>/base` (`unitPic` with no tiers; owner 2026-12-05), except the
-    Rifleman, which shows its 3D look (owner 2026-12-06).
+    always show the painted standing picture `u/<cls>/base` (`unitPic` with no tiers; owner 2026-12-05); the Rifleman
+    shows the painted version of its 3D look (`u/rifle/card/`, owner 2026-12-06).
 
 ## 2.5D pilot (owner 2026-12-05: "everything looks super flat", units should turn to shoot; chose 2.5D sprites from our art)
 Only the Rifleman's base look and the level-1 green so far; the owner decides with us what comes next.
@@ -520,7 +520,12 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   Night Vision Goggles (owner 2026-12-06): every look has a goggles version, `u/rifle/3d/<look>-nvg-<dir>` (rendered with
   `NVG=1 ALL=1 tools/art/rifle3d.py`; `soldier3d.py` builds the goggles from primitives at the head bone), shown for a
   player who owns the perk (`run.hasPerk(owner, NVG_PERK)`; `nvgOn` in `td.ts`, the `nvg` argument of `unitArt`).
-  The Rifleman shows its 3D look everywhere (dock, roster, knowledge page, tree), not the painted `u/rifle/base`.
+  Menus (owner 2026-12-06: the 3D renders looked out of place next to the painted units) show a painted cartoon version
+  of each look, `u/rifle/card/<look>[-nvg]` (`menuArt` in `artlib.ts`, used by `unitPic`, the panel portrait, the
+  Ultimate cards and the tree); the map stays 3D. Painted by the Gemini 3 Pro image model from each look's three-quarter
+  render with the painted Pistoleer and the painted base look as style and face references, and the look's exact gun and
+  attachments in the prompt (without them it invents scopes and bipods); the goggles versions are painted from the plain
+  painting plus the goggles render. Script: scratchpad `sty/paint.py`; cut with `tools/art/cards.py DIR rifle`.
   Rule for every unit (owner 2026-12-05): the knowledge branches are themed after the paths, but no perk is path based;
   every perk works on every soldier of that type, whatever its upgrades or Ultimate (`need` [0, 0, 0]), and the page
   says so (`isReworked`, `.kn-all`). Write perk text without path conditions.
