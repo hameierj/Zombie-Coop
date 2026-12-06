@@ -24,7 +24,7 @@ import { winKey, xpForLevel } from '../core/td/run.ts';
 import { KNOWLEDGE, CAMP, unitChains, isReworked, UNIT_PERK_COUNT, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, knowLock, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
-import { graphics, setGraphics, showFps, setShowFps, type Graphics, live3dOn, setLive3d, dirCount, setDirCount } from '../core/prefs.ts';
+import { graphics, setGraphics, showFps, setShowFps, type Graphics } from '../core/prefs.ts';
 import { fpsMeter } from './ui.ts';
 import * as transfer from './transfer.ts';
 
@@ -424,8 +424,6 @@ function onClick(e: Event) {
     case 'pl-shuffle': { const pl = sfx.playlist(); sfx.setPlaylist(pl.ids, !pl.shuffle); sfx.click(); showJukebox(); break; }
     case 'gfx': setGraphics(arg as Graphics); sfx.click(); showSettings(); break;
     case 'fps': setShowFps(!showFps()); fpsMeter(); sfx.click(); showSettings(); break;
-    case 'dirs': setDirCount(dirCount() === 8 ? 16 : dirCount() === 16 ? 32 : 8); sfx.click(); showSettings(); break;
-    case 'live3d': setLive3d(!live3dOn()); if (live3dOn() && !showFps()) { setShowFps(true); fpsMeter(); } sfx.click(); showSettings(); break;
     case 'set-name': { const v = ($('#td-name') as HTMLInputElement | null)?.value.trim(); if (v) { setMyName(v); sfx.buy(); } showSettings(); break; }
     case 'erase': if (confirm('Erase all your Zombie Co-op progress (level, XP, soldier unlocks, knowledge, medals, records)? This can\'t be undone.')) {
       try { localStorage.removeItem('zombie-coop-td-run'); localStorage.removeItem('zombie-coop-td-profile'); } catch { /* storage blocked */ }
@@ -1044,9 +1042,7 @@ function showSettings() {
     <section class="st-sec"><h4>Display</h4>
       <div class="st-seg">${gfx.map(([k, l]) => `<button class="${k === g ? 'on' : ''}" data-td="gfx" data-arg="${k}" aria-pressed="${k === g}">${l}</button>`).join('')}</div>
       <p class="sub small">Graphics: Auto trims effects when your phone starts to slow down. Looks only, never gameplay.</p>
-      <button class="st-row" data-td="fps" role="switch" aria-checked="${showFps()}"><span>⏱️</span><div><b>FPS counter</b><small>Frames per second over the battlefield</small></div><i class="sw ${showFps() ? 'on' : ''}"></i></button>
-      <button class="st-row" data-td="live3d" role="switch" aria-checked="${live3dOn()}"><span>🧊</span><div><b>3D units (test)</b><small>The Rifleman as a live 3D model that turns freely to aim. Turns the FPS counter on too, to see how your phone copes</small></div><i class="sw ${live3dOn() ? 'on' : ''}"></i></button>
-      <button class="st-row" data-td="dirs"><span>🧭</span><div><b>Turning directions</b><small>How many directions the 3D-rendered Rifleman turns in: tap to switch 8 → 16 → 32 (pictures, not the live model; 3D units overrides it)</small></div><em class="st-val">${dirCount()}</em></button></section>
+      <button class="st-row" data-td="fps" role="switch" aria-checked="${showFps()}"><span>⏱️</span><div><b>FPS counter</b><small>Frames per second over the battlefield</small></div><i class="sw ${showFps() ? 'on' : ''}"></i></button></section>
     <section class="st-sec"><h4>Commander</h4>${nameBox()}<button class="btn sm" data-td="set-name">Save name</button></section>
     <section class="st-sec"><h4>Help</h4>
       <button class="st-row" data-td="help"><span>❓</span><div><b>How to play</b></div><i>›</i></button>
