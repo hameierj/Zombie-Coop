@@ -759,7 +759,9 @@ const gPic = (d: { id: string; icon: string }) => { const src = artSrc(`g/${d.id
  * standing picture, which reads better at card size than a 3D render (owner 2026-12-05). */
 /** Night vision goggles on the Rifleman's pictures once its owner has learned the perk (owner 2026-12-06). */
 const nvgOn = (cls: ClassId, owner = run.me) => cls === 'rifle' && run.hasPerk(owner, NVG_PERK);
-const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers ? artSrc(unitArt(cls, tiers)) : artSrc(`u/${cls}/base`) ?? artSrc(unitArt(cls, [0, 0, 0]))) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
+// Cards show the painted standing picture, except a unit with 3D pictures (the Rifleman), which shows its 3D look
+// everywhere, goggles included once the player has them (owner 2026-12-06).
+const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers || cls === 'rifle' ? artSrc(unitArt(cls, tiers ?? [0, 0, 0], undefined, nvgOn(cls))) : artSrc(`u/${cls}/base`) ?? artSrc(unitArt(cls, [0, 0, 0]))) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
 function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane', cryo: 'Cryo Trooper' } as Record<ClassId, string>)[cls]; }
 /** Damage per second against one zombie: shots (crits averaged in) plus burn. */
 const dpsOf = (st: Stats) => dps(st) + st.burn;
@@ -1223,7 +1225,7 @@ function showInfo(cls: ClassId) {
   // column 6 is each path's Ultimate (owner 2026-12-05: one per path, with its picture)
   const ultT = (p: number) => { const u = ultInfo(cls, p), m = PATH_ULTS[cls]?.[p]?.mods ?? ULT_MODS;
     return { name: u.name, desc: u.own ? u.line : `${u.line} All three paths at tier 5 at once, ×2.5 damage, 25% faster, more range.`, cost: ultCost(cls), mods: m }; };
-  const ultPic = (p: number) => { const t: [number, number, number] = [0, 0, 0]; t[p] = 5; const src = artSrc(unitArt(cls, t, p)); return src ? `<span class="tt-ulf"><img class="px tp-gun tp-ult" src="${src}" alt=""></span>` : fitPic(cls, [0, 0, 0], p, 5); };
+  const ultPic = (p: number) => { const t: [number, number, number] = [0, 0, 0]; t[p] = 5; const src = artSrc(unitArt(cls, t, p, nvgOn(cls))); return src ? `<span class="tt-ulf"><img class="px tp-gun tp-ult" src="${src}" alt=""></span>` : fitPic(cls, [0, 0, 0], p, 5); };
   const selT = sel ? (sel[1] === 5 ? ultT(sel[0]) : d.paths![sel[0]].tiers[sel[1]]) : null;
   const isOpen = (p: number, k: number) => (k === 5 ? run.ultOpen(cls, p) : run.tierOpen(cls, p, k));
   const tile = (p: number, k: number) => {
