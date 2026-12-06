@@ -99,6 +99,16 @@ export function unitArt(cls: ClassId, tiers: readonly number[], ult?: number, nv
   const t = tiers[p] ?? 0, key = t > 0 ? `u/${cls}/p${p}t${Math.min(5, t)}` : `u/${cls}/base`;
   return meta[key] ? key : meta[`u/${cls}/base`] ? `u/${cls}/base` : null;
 }
+/** The picture menus show (cards, roster, panel, tree): a painted cartoon version of the look where one exists
+ * (`u/rifle/card/<look>`, owner 2026-12-06: the 3D renders looked out of place next to the painted units), else
+ * the same picture as on the map. */
+export function menuArt(cls: ClassId, tiers: readonly number[], ult?: number, nvg = false): string | null {
+  if (cls === 'rifle') {
+    if (nvg) { const g = `u/rifle/card/${rifleLook(tiers, ult, true)}`; if (meta[g]) return g; }
+    const k = `u/rifle/card/${rifleLook(tiers, ult)}`; if (meta[k]) return k;
+  }
+  return unitArt(cls, tiers, ult, nvg);
+}
 /** A hero's picture at its level: a new stage at levels 5, 10, 15 and 20. */
 export function heroArt(id: string, lv: number): string | null {
   const st = Math.max(0, Math.min(4, Math.floor(lv / 5))), key = `h/${id}/${st}`;
