@@ -5,7 +5,7 @@ import META from './artmeta.json';
 import type { ClassId } from '../core/model.ts';
 
 /** Bump when the art files change, so the offline cache fetches the new ones. */
-export const ART_V = 20;
+export const ART_V = 21;
 /** [w, h, feet x, feet y, gun tip x, gun tip y], and for 3D renders with a laser sight its lens x, y. */
 export type ArtMeta = [number, number, number, number, number, number, ...number[]];
 const meta = META as unknown as Record<string, ArtMeta>;
@@ -94,6 +94,8 @@ export function unitArt(cls: ClassId, tiers: readonly number[], ult?: number, nv
     if (nvg) { const g = `u/rifle/3d/${rifleLook(tiers, ult, true)}`; if (meta[g]) return g; }
     const k = `u/rifle/3d/${rifleLook(tiers, ult)}`; if (meta[k]) return k;
   }
+  // an Ultimate has its own painted look (owner 2026-12-06: every unit in its approved designs)
+  if (ult !== undefined && meta[`u/${cls}/u${ult}`]) return `u/${cls}/u${ult}`;
   let p = 0;
   for (let i = 1; i < 3; i++) if ((tiers[i] ?? 0) > (tiers[p] ?? 0)) p = i;
   const t = tiers[p] ?? 0, key = t > 0 ? `u/${cls}/p${p}t${Math.min(5, t)}` : `u/${cls}/base`;
