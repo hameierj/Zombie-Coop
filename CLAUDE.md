@@ -562,6 +562,16 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
 - Laser sight (owner 2026-12-05: it should always show): the laser hangs under the barrel (`soldier3d.py`), the renders store its lens (`artmeta` entries 7-8, `cut3d.py`), and the scene draws a short red beam
   from it every frame along the gun's direction (`laserBeam`, `Shooter.lens`/`lensAng`).
 
+## Approved designs, painted (owner 2026-12-06)
+- Gemini review sheets per unit (body stages, weapons/gear at tiers 3 and 5, Ultimates; artifact "3D Art Review"),
+  approved by the owner. Scripts in the session scratchpad `keys/` (`jobs.py` sheets, `paint.py` in-game pictures,
+  `mrefs.py` Meshy front/back references, `run*.py` runners). Body stage by highest tier (t1 → 2, t2-3 → 3, t4-5 → 4);
+  weapon: start, the path's tier 3 item at tiers 3-4, its tier 5 item at 5.
+- In-game pictures for every unit but the Rifleman (base, p{p}t{t}, and `u{p}` per Ultimate, which `unitArt` now uses),
+  cut by `tools/art/tiers.py PAINT_DIR [cls…]` (keys the magenta out itself, one figure per file, every picture of a unit
+  at the same height; Ultimates 8% taller). Planes must be top-down with the nose to the right.
+- 3D models wait for Meshy credits (owner: later). Gemini has a spend-rate limit: run big batches with fewer threads.
+
 ## Firing and reload frames (owner 2026-12-06; only the base Rifleman look `b0-m1` so far)
 - `soldier3d.py` with `ANIM=1` renders poses f1 f2 (kick) and r1-r7 (reload: tip the rifle, magazine out, new one from
   the hip, bolt) per direction; `cut3d.py` writes `<look>-<dir>-<frame>`. ~11 min and ~1.8 MB a look.
