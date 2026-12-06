@@ -41,7 +41,8 @@ export function baseStats(cls: ClassId, tiers: Tiers, extra: Mods[] = []): Stats
     s.execute = Math.max(s.execute, m.execute ?? 0); s.bossDmg = Math.max(s.bossDmg, m.bossDmg ?? 1);
     if (m.detect) s.detect = true; if (m.blast) s.blast = true; if (m.bossStun) s.bossStun = Math.max(s.bossStun ?? 0, m.bossStun);
     if (m.bounty) s.bounty = Math.max(s.bounty ?? 0, m.bounty); if (m.income) s.income = (s.income ?? 0) + m.income; if (m.interest && m.interest.pct >= (s.interest?.pct ?? 0)) s.interest = m.interest;
-    if (m.zone) s.zone = m.zone; if (m.pzone) s.pzone = m.pzone; if (m.burst) s.burst = m.burst; if (m.power) s.power = m.power; if (m.spin) s.spin = Math.max(s.spin ?? 0, m.spin);
+    if (m.zone) s.zone = m.zone; if (m.pzone) s.pzone = m.pzone; if (m.burst && (!s.burst || m.burst.shots / m.burst.every > s.burst.shots / s.burst.every)) s.burst = m.burst;   // (the stronger fan wins, so a perk's small fan never replaces a tier's)
+    if (m.power && (!s.power || m.power.mult / m.power.every > s.power.mult / s.power.every)) s.power = m.power; if (m.spin) s.spin = Math.max(s.spin ?? 0, m.spin);
     if (m.aura) s.aura = { rate: Math.max(s.aura?.rate ?? 1, m.aura.rate ?? 1), range: Math.max(s.aura?.range ?? 0, m.aura.range ?? 0), dmg: Math.max(s.aura?.dmg ?? 0, m.aura.dmg ?? 0), detect: !!(s.aura?.detect || m.aura.detect), dmgx: Math.max(s.aura?.dmgx ?? 1, m.aura.dmgx ?? 1), crit: Math.max(s.aura?.crit ?? 0, m.aura.crit ?? 0) };
   }
   // the weapon swaps at whichever tier says it does (a Revolver at tier 2 is a revolver from tier 2): the swap from the

@@ -1,7 +1,7 @@
 # Cut soldier3d.py renders into game pictures (owner 2026-12-05: the 3D Rifleman).
 # usage: python3 tools/art/cut3d.py LOOKSDIR PREFIX REFLOOK   e.g. ... looks u/rifle/3d b0-m1
 # LOOKSDIR/<look>/d{0-4}.png + meta.json -> public/art/PREFIX/<look>-d{0-4}.webp, and PREFIX/<look>.webp (the
-# three-quarter view, for cards and panels), with artmeta rows [w, h, feet x, feet y, muzzle x, muzzle y] (+ laser lens x, y). One scale for
+# three-quarter view, for cards and panels), and LOOKSDIR/<look>/<dir>-<frame>.png (meta-anim.json) -> PREFIX/<look>-<dir>-<frame>, with artmeta rows [w, h, feet x, feet y, muzzle x, muzzle y] (+ laser lens x, y). One scale for
 # every look: REFLOOK's front view is as tall as the painted base picture (u/<cls>/base).
 import os, sys, json, glob
 from PIL import Image, ImageFilter, ImageEnhance
@@ -24,11 +24,11 @@ for d in sorted(os.listdir(L)):
   mp = f'{L}/{d}/meta.json'
   if not os.path.exists(mp): continue
   rm = json.load(open(mp))
-  for x in ('q', 'o'):
+  for x in ('q', 'o', 'anim'):   # (anim: the firing and reload frames, <dir>-f1 ... <dir>-r7, from ANIM=1)
     if os.path.exists(f'{L}/{d}/meta-{x}.json'): rm.update(json.load(open(f'{L}/{d}/meta-{x}.json')))
   # d0-d4 every 45°, for the 16-direction test q1 q3 q5 q7 in between (22.5°), for 32 o1 ... o15 (11.25°)
-  for dn in [f'd{i}' for i in range(5)] + [k for k in ['q1', 'q3', 'q5', 'q7'] + [f'o{i}' for i in range(1, 16, 2)] if k in rm]:
-    di = int(dn[1]) if dn[0] == 'd' else -1
+  for dn in [f'd{i}' for i in range(5)] + [k for k in ['q1', 'q3', 'q5', 'q7'] + [f'o{i}' for i in range(1, 16, 2)] if k in rm] + sorted(k for k in rm if '-' in k):
+    di = int(dn[1]) if dn[0] == 'd' and len(dn) == 2 else -1
     im = outlined(f'{L}/{d}/{dn}.png'); W, H = im.size; x0, y0, x1, y1 = im.getbbox()
     c = im.crop((x0, y0, x1, y1)); c = c.resize((max(1, round(c.width * f)), max(1, round(c.height * f))), Image.LANCZOS)
     c = c.filter(ImageFilter.UnsharpMask(radius=1.2, percent=70, threshold=2))   # crisp after the big reduction

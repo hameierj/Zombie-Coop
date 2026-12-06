@@ -5,6 +5,7 @@
 // general Camp tree (cash and base defences). A perk needs the one before it in its chain. Applies in solo games.
 import type { ClassId } from '../model.ts';
 import type { Mods } from './data.ts';
+import { UNITS as U } from './units/index.ts';
 
 export type KnowCat = ClassId | 'camp';
 export interface KnowEffects {
@@ -132,9 +133,13 @@ export function describe(m: Mods): string {
   if (m.detect) o.push('see stealth zombies');
   if (m.bounty) o.push(`zombies pay ${pct(m.bounty)} more cash`);
   if (m.income) o.push(`$${m.income} more at the end of every wave`);
+  if (m.burst) o.push(`fan off ${m.burst.shots} extra shots every ${m.burst.every} seconds`);
+  if (m.spin) o.push(`spin up to ${pct(m.spin)} faster while firing`);
+  if (m.interest) o.push(`earn ${pct(m.interest.pct)} interest on your cash each wave (up to $${m.interest.cap})`);
+  if (m.zone) { const z = m.zone; o.push(`every ${z.every} seconds leave ${z.name} on the road`); }
   if (m.power) o.push(`every ${m.power.every} seconds one attack hits ×${m.power.mult}`);
   if (m.pzone) { const z = m.pzone; o.push(`every ${z.every} seconds leave ${z.name} where they're shooting (${z.dps ? `${z.dps} hits a second` : `${z.dmg} hits`})`); }
-  if (m.aura) { const a = m.aura, x: string[] = []; if (a.detect) x.push('see stealth zombies'); if (a.rate) x.push(`fire ${pct(a.rate - 1)} faster`); if (a.range) x.push(`get +${pct(a.range)} range`); if (a.dmg) x.push(`do +${a.dmg} damage`); if (a.dmgx) x.push(`do ${pct(a.dmgx - 1)} more damage`); o.push(`soldiers in range ${x.join(' and ')}`); }
+  if (m.aura) { const a = m.aura, x: string[] = []; if (a.detect) x.push('see stealth zombies'); if (a.rate) x.push(`fire ${pct(a.rate - 1)} faster`); if (a.range) x.push(`get +${pct(a.range)} range`); if (a.dmg) x.push(`do +${a.dmg} damage`); if (a.dmgx) x.push(`do ${pct(a.dmgx - 1)} more damage`); if (a.crit) x.push(`get +${pct(a.crit)} crit chance`); o.push(`soldiers in range ${x.join(' and ')}`); }
   if (m.vet) { const v = m.vet, x: string[] = []; if (v.dmg) x.push(`+${pct(v.dmg)} damage`); if (v.rate) x.push(`+${pct(v.rate)} attack speed`); if (v.range) x.push(`+${pct(v.range)} range`); if (v.income) x.push(`+$${v.income} a wave`); o.push(`get stronger for every wave they stay on the field: ${x.join(', ')} a wave, for up to ${v.cap} waves (place them early)`); }
   return o.join(', ');
 }
@@ -144,14 +149,11 @@ export function describe(m: Mods): string {
 type RPerk = [string, string, Mods | { price?: number; upgrade?: number }];
 /** Reworked units (owner 2026-12-05): the branches are themed after the paths, but every perk works on every soldier of
  * that type, whatever its upgrades or Ultimate (`need` is always [0, 0, 0]). Other units will follow. */
-const REWORKED: Partial<Record<ClassId, { chains: string[]; perks: RPerk[][] }>> = {
-  rifle: { chains: ['General', 'Firepower', 'Attack Speed', 'Support'], perks: [
-    [['🎖️', 'Basic Training', V(0.02)], ['🏷️', 'Recruiting Deal', { price: 0.85 }], ['🧰', 'Spare Parts', { upgrade: 0.85 }]],
-    [['🛡️', 'AP Rounds', { ap: true }], ['🔩', 'Tungsten Core', { dmgMul: 1.15, targets: 1 }], ['💣', 'Grenade Launcher', { pzone: { kind: 'bomb', name: 'an underslung grenade', every: 7, dur: 0, r: 0.07, dmg: 5 }, bossDmg: 1.3 }]],
-    [['📣', 'Drill Sergeant', { rate: 1.1 }], ['🎒', 'Extra Mags', { rate: 1.08, crit: 0.05 }], ['⚡', 'Full Auto', { rate: 1.15, crit: 0.08 }]],
-    [['🥽', 'Night Vision Goggles', { detect: true }], ['📻', 'Radio Net', { aura: { range: 0.04, rate: 1.05 } }], ['🚩', 'Rally Point', { aura: { dmgx: 1.08, rate: 1.06 } }]],
-  ] },
-};
+/** The General branch every reworked unit starts with: stronger every wave it stays on the field, cheaper to place,
+ * cheaper to upgrade. */
+const GENERAL: RPerk[] = [['🎖️', 'Basic Training', V(0.02)], ['🏷️', 'Recruiting Deal', { price: 0.85 }], ['🧰', 'Spare Parts', { upgrade: 0.85 }]];
+const REWORKED: Partial<Record<ClassId, { chains: string[]; perks: RPerk[][] }>> = Object.fromEntries(Object.entries(U).filter(([, u]) => u.know)
+  .map(([c, u]) => [c, { chains: ['General', ...u.know!.chains], perks: [GENERAL, ...u.know!.perks] }]));
 /** Rifle perks that also change the look (owner 2026-12-05): the scene draws a small aura ring for Rally Point. */
 export const RALLY_PERK = 'rifle-r32';
 /** The Night Vision Goggles perk: every Rifleman picture then wears goggles. */
