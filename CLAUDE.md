@@ -506,6 +506,16 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
 - Now in the game (owner 2026-12-05: the Mummy Stagger was worse than the run, keep the run with arms up): the goblin's
   Running animation with `arms-zombie.json` as the level-1 green; `zWalkFrame` plays a loop per 1.4 of its height.
 
+## Every unit reworked (owner 2026-12-06; design in the Claude doc "Unit Rework: Every Unit")
+- One file per unit, `src/core/td/units/<cls>.ts` (`unit: Unit` = paths, per-path `ults`, `know` chains; helpers in
+  `units/kit.ts`, list in `units/index.ts`). `data.ts` takes paths from it and builds `PATH_ULTS`; `knowledge.ts` builds
+  `REWORKED` (every unit: a General chain, then one chain per path; the Banker's and Comms' General grows pay / reach).
+- Paths now run damage / speed / utility. Nine units had their paths reordered (`PATH_MOVE`, `PATH_V` 2): saves, the
+  profile's unlocks and Ultimates, outfits, hero `fit`, painted tier pictures and tier-position code were remapped.
+- Mechanics the Mods can't express are approximated (noted in each file's header). Not balance-tested in play; the
+  painted per-tier pictures still show the old tier wherever an effect moved within a path. 3D art waits on Meshy credits.
+- Smoke test: scratchpad `smoke.cjs` places every unit on every path at 5/2 with its Ultimate and runs waves at 16x.
+
 ## Rifleman rework (owner 2026-12-05; design in the Claude doc "Unit Rework: Rifleman")
 - Rules for every unit's rework: gun swaps at tiers 3 and 5, attachments stay on, one Ultimate per path, a knowledge tree
   of a General branch plus one branch per path.
