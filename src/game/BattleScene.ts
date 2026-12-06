@@ -2380,7 +2380,7 @@ export class BattleScene extends Phaser.Scene {
       const face = tx < s.body.x - 2 * px ? -1 : tx > s.body.x + 2 * px ? 1 : s.face ?? 1;
       if (face !== (s.face ?? 1)) { s.face = face; if (!s.shade) s.gun.x = s.body.x + face * (HERO_GRIP.x - HERO_W / 2) * px * this.crowd; }
       s.aim = Math.atan2(ty - s.gun.y, tx - s.gun.x);
-      s.idle = 0; s.shots = (s.shots ?? 0) + 1;
+      s.idle = 0; s.shots = (s.shots ?? 0) + 1; s.rl = undefined;   // a shot cuts a reload short
       s.recoil = KICK[cls] ?? 1.5;
       s.flashK = FLASH_K[cls] ?? 1;
       if (!s.shade) this.animKick(s, cls);
