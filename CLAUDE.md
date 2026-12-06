@@ -316,7 +316,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   one-offs): each unit has chains of Gear, Training and Tactics (three perks each, in `UNIT_PERKS` as `Mods`, e.g. the
   Rifleman's Night Vision Goggles, AP Rounds, Grenade Launcher) and a Supply chain (15% off placing, 15% off
   upgrades, one more perk). They reach every soldier of that type through `run.knowMods` → `baseStats(…, extra)`.
-  Two perk-only mods: `vet` (stronger for every wave since it was placed, `Placed.w0`) and `pzone` (a zone left where
+  Two perk-only mods: `vet` (stronger for every wave since it was placed, `Placed.w0`; each wave it grows, a green ▲ with
+  the gain pops up over the soldier, `run.vetOf` / `powerUp` in the scene, owner 2026-12-06) and `pzone` (a zone left where
   it shoots, as well as any zone from its tiers). Descriptions are generated (`describe`). Changing perk ids returns
   the points spent on them.
 - **Status shows on the zombie** (owner 2026-11-29: Chilled Rounds must look chilled): `hitStatusFx` adds a frost
