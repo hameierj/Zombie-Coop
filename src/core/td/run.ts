@@ -589,6 +589,14 @@ export class Run {
     s.range = Math.min(s.range, s.range - plain.range + bestBuildRange(u.cls));
     return s;
   }
+  /** A soldier's growing perk (Basic Training and the like): how many waves it has grown so far, its cap and the share
+   * it gains a wave; null when it has none. */
+  vetOf(u: Placed): { n: number; cap: number; dmg: number; rate: number } | null {
+    if (u.hero) return null;
+    const l = this.knowOf(u.owner).mods[u.cls]?.find((x) => x.mod.vet && u.tiers.every((t, i) => t >= x.need[i]));
+    const v = l?.mod.vet; if (!v) return null;
+    return { n: Math.min(v.cap, Math.max(0, (this.s?.wave ?? 0) - (u.w0 ?? this.s?.wave ?? 0))), cap: v.cap, dmg: v.dmg ?? 0, rate: v.rate ?? 0 };
+  }
   /** Knowledge perks this soldier qualifies for with the tiers it has. */
   knowMods(cls: ClassId, tiers: Tiers, waves = 0, owner = this.me): Mods[] {
     const l = this.knowOf(owner).mods[cls]; if (!l) return [];

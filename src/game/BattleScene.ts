@@ -1268,7 +1268,10 @@ export class BattleScene extends Phaser.Scene {
       else this.showBanner(`WAVE ${n} CLEARED`, `+$${100 + n}`, 'win', 900);
       this.tdw.def = null;
       this.setPhase('break');
+      const grow = run.s.soldiers.map((u) => [u, run.vetOf(u)?.n ?? -1] as const);
       run.waveCleared(n);
+      // units that grew stronger this wave (Basic Training and the like) show a rising arrow (owner 2026-12-06)
+      for (const [u, was] of grow) { const v = run.vetOf(u); if (v && v.n > was) this.powerUp(u, v); }
       if (this.newGround) this.changeGround();
     }
   }
@@ -3120,6 +3123,23 @@ export class BattleScene extends Phaser.Scene {
   private give(img: Phaser.GameObjects.Image) { img.setVisible(false); this.pools.get(img.texture.key)?.push(img); }
 
   // ---------- effects ----------
+  /** A green arrow that pops up over a soldier, rises and fades, with how much it grew (owner 2026-12-06: "a little
+   * animation like an up arrow on units when they get their power increases every round"). */
+  private powerUp(u: Placed, v: { n: number; cap: number; dmg: number; rate: number }) {
+    const [x, y] = this.slotFeet(u.slot), px = this.px, k = Math.max(0.8, this.crowd || 1);
+    const pct = Math.round((v.dmg || v.rate) * 100), top = y - 52 * px * k;
+    const what = v.n >= v.cap ? 'MAX' : pct ? `+${pct}%` : '';
+    const a = this.add.text(x, top, '▲', { fontFamily: NUM_FONT, fontStyle: '900', fontSize: `${Math.round(26 * px * k)}px`, color: '#5dff7a', stroke: '#0b3a14', strokeThickness: Math.max(2, Math.round(3 * px)) })
+      .setOrigin(0.5).setDepth(9390).setScale(0.3).setAlpha(0);
+    const t = what ? this.add.text(x, top + 17 * px * k, what, { fontFamily: NUM_FONT, fontStyle: '800', fontSize: `${Math.round(10 * px * k)}px`, color: '#d9ffe0', stroke: '#0b3a14', strokeThickness: Math.max(2, Math.round(2.5 * px)) })
+      .setOrigin(0.5).setDepth(9390).setAlpha(0) : null;
+    this.light(x, y - 20 * px * k, 34, 0x5dff7a, 0.5, 0.4);
+    const parts = t ? [a, t] : [a];
+    this.tweens.add({ targets: a, scale: 1, alpha: 1, duration: 180, ease: 'Back.easeOut' });
+    if (t) this.tweens.add({ targets: t, alpha: 1, duration: 180, delay: 60 });
+    this.tweens.add({ targets: parts, y: `-=${22 * px * k}`, duration: 1100, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: parts, alpha: 0, duration: 380, delay: 820, onComplete: () => parts.forEach((p) => p.destroy()) });
+  }
   private floatText(s: string, x: number, y: number, crit: boolean) {
     if (!crit && this.fxThin()) return;
     const want = `${crit ? 1 : 0}@${this.px}`;
