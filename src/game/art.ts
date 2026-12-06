@@ -1425,10 +1425,9 @@ type Fit = Partial<HeroLook>;
 const NO = undefined;
 const OUTFITS: Record<ClassId, [Fit[], Fit[], Fit[]]> = {
   pistol: [
-    [{ gloves: '#e8c048' }, { hat: 'cap', hatCol: '#e8c048' }, { top: '#1c1c22', face: 'shades' }, { vest: '#3a3a44', scarf: '#e8c048' }, { coat: '#1c1c22', aura: '#ffd23f', hat: 'mohawk', hatCol: '#ffd23f' }],
     [{ knee: '#7a5230' }, { hat: 'cowboy', hatCol: '#8a5a30', hatCol2: '#3a2414' }, { vest: '#6a4424', scarf: '#c8302a' }, { coat: '#b89468', emblem: '#e8c048' }, { coat: '#2a2228', hat: 'cowboy', hatCol: '#1c1c22', hatCol2: '#e8c048', aura: '#ff8a3a' }],
-    [{ face: 'monocle' }, { face: 'nvg' }, { top: '#4a505c', sleeves: '#4a505c', armor: '#2e323a' }, { hat: 'hood', hatCol: '#2e323a', mask: '#2e323a' }, { cape: '#3a6a2e', aura: '#7ddc5a', pads: '#7ddc5a' }],
-  ],
+    [{ gloves: '#e8c048' }, { hat: 'cap', hatCol: '#e8c048' }, { top: '#1c1c22', face: 'shades' }, { vest: '#3a3a44', scarf: '#e8c048' }, { coat: '#1c1c22', aura: '#ffd23f', hat: 'mohawk', hatCol: '#ffd23f' }],
+    [{ face: 'monocle' }, { face: 'nvg' }, { top: '#4a505c', sleeves: '#4a505c', armor: '#2e323a' }, { hat: 'hood', hatCol: '#2e323a', mask: '#2e323a' }, { cape: '#3a6a2e', aura: '#7ddc5a', pads: '#7ddc5a' }]],
   bow: [
     [{ gloves: '#6a4424' }, { quiver: '#8a3a2a' }, { hat: 'hardhat', hatCol: '#e8a020', over: 'bandolier' }, { armor: '#5a5a48', pads: '#e8a020' }, { coat: '#4a3a2a', aura: '#ff8a3a', hat: 'horned', hatCol: '#7a7a80' }],
     [{ scarf: '#ffd23f' }, { knee: '#3a5a8a' }, { top: '#2a6a4a', sleeves: '#2a6a4a', camo: NO, over: 'none', hat: 'hood', hatCol: '#2a6a4a' }, { cape: '#1f5a3a', quiver: '#7a5230' }, { aura: '#7dff9a', cape: '#e8c048', pads: '#e8c048' }],
@@ -1450,20 +1449,18 @@ const OUTFITS: Record<ClassId, [Fit[], Fit[], Fit[]]> = {
     [{ knee: '#5a4a30' }, { pack: '#5a5a34' }, { hat: 'boonie', hatCol: '#7a6a48', top: '#8a7a52', sleeves: '#8a7a52', face: 'shades' }, { coat: '#7a6a48', scarf: '#c8b890' }, { aura: '#7ddc5a', banner: '#7ddc5a', hat: 'cowboy', hatCol: '#4a3a24', hatCol2: '#7ddc5a' }],
   ],
   flamer: [
-    [{ tanks: '#c8302a' }, { gloves: '#ff7a1a', stripes: '#ff7a1a' }, { top: '#8a2a1a', sleeves: '#8a2a1a', pants: '#5a1e14', hatCol: '#c8302a' }, { pads: '#ffb03a', knee: '#ffb03a' }, { coat: '#5a120c', aura: '#ff6a1a', hat: 'horned', hatCol: '#3a1410', horns: '#ffb03a' }],
     [{ scarf: '#4aa8ff' }, { tanks: '#3a8aff', stripes: '#4aa8ff' }, { top: '#e8eef6', sleeves: '#e8eef6', pants: '#c8d2e0', hatCol: '#e8eef6', face: 'visor', visorCol: '#4aa8ff' }, { armor: '#cfd8e6', pads: '#4aa8ff' }, { aura: '#6ac8ff', cape: '#3a8aff', coil: '#aee4ff' }],
     [{ knee: '#e8e040' }, { hat: 'hardhat', hatCol: '#e8e040' }, { top: '#e8a020', sleeves: '#e8a020', pants: '#b87818', stripes: '#f4f4f4' }, { scarf: '#f4f4f4', banner: '#ff7a1a' }, { aura: '#ffb03a', hat: 'crown', hatCol: '#e8c048', cape: '#e8a020' }],
-  ],
+    [{ tanks: '#c8302a' }, { gloves: '#ff7a1a', stripes: '#ff7a1a' }, { top: '#8a2a1a', sleeves: '#8a2a1a', pants: '#5a1e14', hatCol: '#c8302a' }, { pads: '#ffb03a', knee: '#ffb03a' }, { coat: '#5a120c', aura: '#ff6a1a', hat: 'horned', hatCol: '#3a1410', horns: '#ffb03a' }]],
   grenade: [
     [{ gloves: '#4a3a22' }, { pack: '#4a5232' }, { hat: 'hardhat', hatCol: '#e8a020', armor: '#6a5a34' }, { pads: '#e8a020', knee: '#6a5a34' }, { coat: '#4a3a22', aura: '#ffb03a', face: 'goggles' }],
     [{ scarf: '#ffd23f' }, { knee: '#2a2a2e' }, { top: '#2a2e34', sleeves: null, hat: 'bandana', hatCol: '#ffd23f', face: 'shades' }, { vest: '#4a4a52', tanks: '#5a6a3a' }, { aura: '#ffd23f', hat: 'mohawk', hatCol: '#ff7a1a', pads: '#ffd23f' }],
     [{ pads: '#b98aff' }, { face: 'goggles' }, { top: '#4a3a6a', sleeves: '#4a3a6a', hat: 'helmet', hatCol: '#3a2f5a' }, { armor: '#2e2648', mask: '#2e2648' }, { cape: '#b98aff', aura: '#b98aff', hat: 'horned', hatCol: '#3a2f5a' }],
   ],
   mg: [
-    [{ gloves: '#2a2a2e' }, { pads: '#4a4a52' }, { hat: 'mohawk', hatCol: '#d8302a', top: '#5a1e1a' }, { armor: '#3a3a40', pack: '#e8c048' }, { aura: '#ffd23f', cape: '#d8302a', face: 'skull' }],
     [{ knee: '#4a5034' }, { scarf: '#c8a050' }, { hat: 'helmet', hatCol: '#4a5034', top: '#4a5034', sleeves: '#4a5034', armor: '#6a6a44' }, { pads: '#c8a050', face: 'visor', visorCol: '#ff8a3a' }, { coat: '#3a4028', aura: '#ff8a3a', hat: 'horned', hatCol: '#3a4028' }],
-    [{ pack: '#3a4a34' }, { hat: 'boonie', hatCol: '#5a6440' }, { face: 'nvg', top: '#3e4a36' }, { vest: '#5a6440', banner: '#7ddc5a' }, { hat: 'officer', hatCol: '#3a4a34', aura: '#7ddc5a', coat: '#3e4a36' }],
-  ],
+    [{ gloves: '#2a2a2e' }, { pads: '#4a4a52' }, { hat: 'mohawk', hatCol: '#d8302a', top: '#5a1e1a' }, { armor: '#3a3a40', pack: '#e8c048' }, { aura: '#ffd23f', cape: '#d8302a', face: 'skull' }],
+    [{ pack: '#3a4a34' }, { hat: 'boonie', hatCol: '#5a6440' }, { face: 'nvg', top: '#3e4a36' }, { vest: '#5a6440', banner: '#7ddc5a' }, { hat: 'officer', hatCol: '#3a4a34', aura: '#7ddc5a', coat: '#3e4a36' }]],
   drone: [
     [{ gloves: '#ff7a1a' }, { scarf: '#ff7a1a' }, { top: '#c8502a', sleeves: '#c8502a', hatCol: '#b0401e', visorCol: '#ffb03a' }, { vest: '#2a2e36', pack: '#2a2e36' }, { aura: '#ff8a3a', cape: '#2a2e36', hat: 'officer', hatCol: '#2a2e36' }],
     [{ knee: '#ff5ad8' }, { pads: '#ff5ad8' }, { top: '#3a2a5a', sleeves: '#3a2a5a', hatCol: '#32244e', visorCol: '#ff5ad8' }, { armor: '#2a1e44', gloves: '#ff5ad8' }, { aura: '#ff5ad8', coil: '#ff8ae8', hat: 'mohawk', hatCol: '#ff5ad8' }],
@@ -1485,17 +1482,15 @@ const OUTFITS: Record<ClassId, [Fit[], Fit[], Fit[]]> = {
     [{ emblem: '#5ab4ff' }, { banner: '#5ab4ff' }, { top: '#2a4a8a', sleeves: '#2a4a8a', over: 'none', vest: '#5ab4ff', face: 'nvg', visorCol: '#5ab4ff', sentry: 1 }, { coil: '#5ab4ff', pads: '#5ab4ff', sentry: 2 }, { aura: '#5ab4ff', coat: '#1e3460', hat: 'officer', hatCol: '#1e3460', hatCol2: '#5ab4ff', sentry: 3 }],
   ],
   zoo: [
-    [{ gloves: '#7a5230' }, { quiver: '#8ad0ff' }, { top: '#5a8ab0', sleeves: '#5a8ab0', hat: 'cap', hatCol: '#3a6a90', face: 'goggles' }, { cape: '#3a6a90', pads: '#8ad0ff' }, { aura: '#8ad0ff', hat: 'horned', hatCol: '#3a6a90', horns: '#f2f2ee', coat: '#2a4a6a' }],
-    [{ knee: '#c8a050' }, { pack: '#7a5a2a' }, { top: '#5a4a2a', sleeves: null, hat: 'bandana', hatCol: '#c8a050', pants: '#3a3020' }, { armor: '#3a3020', pads: '#c8a050' }, { aura: '#c8a050', hat: 'crown', hatCol: '#e8c048', hair: '#3a2a1a', cape: '#5a4a2a' }],
     [{ emblem: '#ff8a3c' }, { face: 'paint' }, { top: '#e8962a', sleeves: '#e8962a', plaid: '#2a1a10', hat: 'hood', hatCol: '#e8962a' }, { vest: '#2a1a10', mask: '#2a1a10' }, { aura: '#ff8a3c', cape: '#e8962a', face: 'skull', mask: NO }],
-  ],
+    [{ gloves: '#7a5230' }, { quiver: '#8ad0ff' }, { top: '#5a8ab0', sleeves: '#5a8ab0', hat: 'cap', hatCol: '#3a6a90', face: 'goggles' }, { cape: '#3a6a90', pads: '#8ad0ff' }, { aura: '#8ad0ff', hat: 'horned', hatCol: '#3a6a90', horns: '#f2f2ee', coat: '#2a4a6a' }],
+    [{ knee: '#c8a050' }, { pack: '#7a5a2a' }, { top: '#5a4a2a', sleeves: null, hat: 'bandana', hatCol: '#c8a050', pants: '#3a3020' }, { armor: '#3a3020', pads: '#c8a050' }, { aura: '#c8a050', hat: 'crown', hatCol: '#e8c048', hair: '#3a2a1a', cape: '#5a4a2a' }]],
   cryo: [
-    [{ gloves: '#d8f4ff' }, { scarf: '#9fe8ff' }, { top: '#e8f4fa', sleeves: '#e8f4fa', hat: 'hood', hatCol: '#e8f4fa', face: 'goggles' }, { coat: '#c8e8f4', pads: '#9fe8ff' }, { aura: '#9fe8ff', hat: 'crown', hatCol: '#d8f4ff', cape: '#6ab8d8' }],
     [{ knee: '#6ab8d8' }, { emblem: '#d8f4ff' }, { top: '#2a4a6a', sleeves: '#2a4a6a', hat: 'cap', hatCol: '#2a4a6a', face: 'goggles' }, { armor: '#3a6a90', pads: '#d8f4ff' }, { aura: '#d8f4ff', hat: 'horned', hatCol: '#3a6a90', horns: '#e8f8ff', coat: '#1c3048' }],
-    [{ pack: '#6ab8d8' }, { gloves: '#3a6a90' }, { top: '#5a8ab0', sleeves: '#5a8ab0', hat: 'hood', hatCol: '#5a8ab0' }, { cape: '#3a6a90', scarf: '#e8f8ff' }, { aura: '#9fe8ff', hat: 'crown', hatCol: '#9fe8ff', coat: '#2a4a6a' }],
-  ],
+    [{ gloves: '#d8f4ff' }, { scarf: '#9fe8ff' }, { top: '#e8f4fa', sleeves: '#e8f4fa', hat: 'hood', hatCol: '#e8f4fa', face: 'goggles' }, { coat: '#c8e8f4', pads: '#9fe8ff' }, { aura: '#9fe8ff', hat: 'crown', hatCol: '#d8f4ff', cape: '#6ab8d8' }],
+    [{ pack: '#6ab8d8' }, { gloves: '#3a6a90' }, { top: '#5a8ab0', sleeves: '#5a8ab0', hat: 'hood', hatCol: '#5a8ab0' }, { cape: '#3a6a90', scarf: '#e8f8ff' }, { aura: '#9fe8ff', hat: 'crown', hatCol: '#9fe8ff', coat: '#2a4a6a' }]],
   heli: [[], [], []],
-  plane: [[], [], []],
+  plane: [ [],[], []],
   farmer: [
     [{ gloves: '#5a3a22' }, { scarf: '#c8302a' }, { hat: 'hood', hatCol: '#2a2a30', top: '#2a2a30', sleeves: '#2a2a30', pants: '#22222a' }, { cape: '#1c1c22', face: 'skull' }, { coat: '#15151a', aura: '#e8e8f0' }],
     [{ knee: '#8a8a90' }, { pads: '#ffb03a' }, { ride: 'tractor', hat: 'cap', hatCol: '#3a8a34' }, { vest: '#3a8a34', face: 'goggles' }, { aura: '#ffb03a', hat: 'hardhat', hatCol: '#ffd23f', armor: '#3a8a34' }],
@@ -1512,15 +1507,13 @@ const OUTFITS: Record<ClassId, [Fit[], Fit[], Fit[]]> = {
     [{ face: 'eyepatch' }, { hat: 'cowboy', hatCol: '#2a2228', hatCol2: '#c8302a' }, { top: '#5a1e1a', sleeves: '#5a1e1a', pants: '#2a1a1a', scarf: '#ffd23f' }, { coat: '#3a1410', gloves: '#1c1c22' }, { aura: '#ff5a4a', pads: '#ffd23f', cape: '#c8302a' }],
   ],
   comms: [
-    [{ face: 'monocle', visorCol: '#7ddc5a' }, { pack: '#4a5a3a' }, { hat: 'ghillie', hatCol: '#56662e', top: '#4a5a2a', sleeves: '#4a5a2a', face: 'nvg' }, { coil: '#7ddc5a', vest: '#3a4a22' }, { aura: '#7ddc5a', cape: '#3a4a22', banner: '#7ddc5a' }],
-    [{ scarf: '#ffd23f' }, { gloves: '#ffd23f' }, { hat: 'beret', hatCol: '#c8302a', top: '#6a5a2a', sleeves: '#6a5a2a' }, { banner: '#ffd23f', pads: '#ffd23f' }, { aura: '#ffd23f', hat: 'officer', hatCol: '#3a4a34', coat: '#6a5a2a' }],
     [{ knee: '#c8302a' }, { emblem: '#c8302a' }, { hat: 'helmet', hatCol: '#4a4a40', armor: '#5a3a30', face: 'goggles' }, { tanks: '#c8302a', pads: '#c8302a' }, { aura: '#ff5a4a', hat: 'officer', hatCol: '#5a1e1a', hatCol2: '#ffd23f', coat: '#5a1e1a' }],
-  ],
+    [{ scarf: '#ffd23f' }, { gloves: '#ffd23f' }, { hat: 'beret', hatCol: '#c8302a', top: '#6a5a2a', sleeves: '#6a5a2a' }, { banner: '#ffd23f', pads: '#ffd23f' }, { aura: '#ffd23f', hat: 'officer', hatCol: '#3a4a34', coat: '#6a5a2a' }],
+    [{ face: 'monocle', visorCol: '#7ddc5a' }, { pack: '#4a5a3a' }, { hat: 'ghillie', hatCol: '#56662e', top: '#4a5a2a', sleeves: '#4a5a2a', face: 'nvg' }, { coil: '#7ddc5a', vest: '#3a4a22' }, { aura: '#7ddc5a', cape: '#3a4a22', banner: '#7ddc5a' }]],
   tesla: [
-    [{ gloves: '#d0843a' }, { coil: '#b49aff' }, { top: '#2a4a8a', sleeves: '#2a4a8a', pants: '#1e3460' }, { pads: '#d0843a', cape: '#1e3460' }, { aura: '#8ab4ff', hat: 'crown', hatCol: '#d0a040', hatCol2: '#8ab4ff' }],
     [{ knee: '#d0843a' }, { pads: '#b49aff' }, { top: '#5a2a6a', sleeves: '#5a2a6a', hat: 'helmet', hatCol: '#3a2f5a', face: 'visor', visorCol: '#e0a8ff' }, { armor: '#3a2048', gloves: '#e0a8ff' }, { aura: '#e0a8ff', hat: 'horned', hatCol: '#3a2048', horns: '#e0a8ff', cape: '#5a2a6a' }],
-    [{ pack: '#4a3a2a' }, { scarf: '#ffd23f' }, { top: '#6a5a2a', sleeves: '#6a5a2a', hat: 'hardhat', hatCol: '#ffd23f' }, { vest: '#ff7a1a', banner: '#ffd23f' }, { aura: '#ffd23f', coat: '#4a3a2a', tanks: '#d0843a' }],
-  ],
+    [{ gloves: '#d0843a' }, { coil: '#b49aff' }, { top: '#2a4a8a', sleeves: '#2a4a8a', pants: '#1e3460' }, { pads: '#d0843a', cape: '#1e3460' }, { aura: '#8ab4ff', hat: 'crown', hatCol: '#d0a040', hatCol2: '#8ab4ff' }],
+    [{ pack: '#4a3a2a' }, { scarf: '#ffd23f' }, { top: '#6a5a2a', sleeves: '#6a5a2a', hat: 'hardhat', hatCol: '#ffd23f' }, { vest: '#ff7a1a', banner: '#ffd23f' }, { aura: '#ffd23f', coat: '#4a3a2a', tanks: '#d0843a' }]],
 };
 /** How a soldier is dressed with these upgrade tiers. */
 function outfit(cls: ClassId, tiers: readonly number[]): HeroLook {
@@ -1623,8 +1616,9 @@ export const VEH_W = 36, VEH_H = 18;
 /** Which airframe a flying unit has: it changes at tier 3 of a path. Helicopter: 0 scout, 1 gunship, 2 twin-rotor.
  * Plane: 0 prop fighter, 1 jet, 2 four-engine bomber, 3 cargo plane. */
 export function vehicleKind(cls: ClassId, tiers: readonly number[]): number {
-  if (cls === 'heli') return tiers[0] >= 3 ? 1 : tiers[1] >= 3 ? 2 : 0;
-  return tiers[0] >= 3 ? 1 : tiers[1] >= 3 ? 2 : tiers[2] >= 3 ? 3 : 0;
+  // (paths: Helicopter Gunship, Pursuit, Support; Plane Bomber, Fighter, Cargo)
+  if (cls === 'heli') return tiers[0] >= 3 ? 1 : tiers[2] >= 3 ? 2 : 0;
+  return tiers[1] >= 3 ? 1 : tiers[0] >= 3 ? 2 : tiers[2] >= 3 ? 3 : 0;
 }
 const vehicles = new Map<string, HTMLCanvasElement>();
 /** A helicopter or plane (side view, nose to the right), frame 0 or 1 (rotors / propellers turning). Every tier adds a

@@ -129,6 +129,65 @@ for side in ('Right', 'Left'):
   e.location = (grip if side == 'Right' else fore) + fwd * 0.3 * k; c.target = e; c.influence = 0.6
 bpy.context.view_layer.update()
 
+# ---- firing and reloading frames (ANIM=1; owner 2026-12-06: shooting and, after a pause, a reload, just for the look) ----
+# Keyed here rather than taken from an animation library: the hands must stay on whichever gun this look holds, so the
+# gun is moved and the arms follow it by the same inverse kinematics as the standing pose.
+# A pose: back (m along the gun), dz (m), pitch (deg, muzzle up), roll (deg, cant), pivot ('stock' or 'grip'), the left
+# hand's place ('fore', 'mag', 'pouch', 'top'), the upper back's lean (deg, + forward) and the head's nod (deg, + down).
+BASE_G = Matrix.Translation(stock_at) @ R
+GRIP_L = Vector((L * 0.32, 0, bot + (top - bot) * 0.35)); FORE_L = Vector((L * 0.62, 0, bot + (top - bot) * 0.45))
+MAG_L = Vector((L * 0.47, 0, bot + (top - bot) * 0.05)); TOP_L = Vector((L * 0.36, -0.03 * k, top))
+hips = head('Hips'); POUCH = Vector((hips.x + (head('LeftArm').x - hips.x) * 1.25, hips.y - 0.1 * k, hips.z + 0.04 * k))   # the left hip, arm hanging off the gun
+POSES = {
+  'f1': dict(back=0.1, pitch=12, spine=-6),
+  'f2': dict(back=0.045, pitch=5, spine=-3),
+  'r1': dict(back=0.05, dz=-0.08, pitch=-18, roll=25, pivot='grip', spine=4, head=6),
+  'r2': dict(back=0.08, dz=-0.13, pitch=-30, roll=42, pivot='grip', spine=7, head=10, hand='mag'),
+  'r3': dict(back=0.08, dz=-0.13, pitch=-30, roll=42, pivot='grip', spine=8, head=8, hand='pouch', mag=True),
+  'r4': dict(back=0.08, dz=-0.13, pitch=-30, roll=42, pivot='grip', spine=7, head=12, hand='mag', mag=True),
+  'r5': dict(back=0.08, dz=-0.11, pitch=-27, roll=38, pivot='grip', spine=7, head=10, hand='mag', up=0.04),
+  'r6': dict(back=0.06, dz=-0.1, pitch=-20, roll=30, pivot='grip', spine=5, head=8, hand='top'),
+  'r7': dict(back=0.02, dz=-0.04, pitch=-7, roll=8, pivot='grip', spine=2, head=3),
+}
+def tracked(n): return bpy.data.objects[n]
+def bend(name, deg):
+  pb = bone(name); pb.matrix_basis = Matrix()
+  if not deg: return
+  ax = (M @ pb.bone.matrix_local).to_3x3().inverted() @ Vector((1, 0, 0))
+  pb.matrix_basis = mathutils.Quaternion(ax.normalized(), math.radians(deg)).to_matrix().to_4x4()
+magprop = None
+def pose(P):
+  """Put the gun, arms, back and head into pose P (empty dict = the standing aim). Pre-pivot coordinates."""
+  global magprop
+  pv = GRIP_L if P.get('pivot') == 'grip' else Vector((0, 0, (top + bot) / 2))
+  D = (Matrix.Translation((-P.get('back', 0) * k, 0, P.get('dz', 0) * k)) @ Matrix.Translation(pv)
+       @ Matrix.Rotation(math.radians(P.get('roll', 0)), 4, 'X') @ Matrix.Rotation(math.radians(-P.get('pitch', 0)), 4, 'Y') @ Matrix.Translation(-pv))
+  gmw = BASE_G @ D; g.matrix_basis = gmw
+  gf = (gmw.to_3x3() @ Vector((1, 0, 0))).normalized()
+  hand = P.get('hand', 'fore')
+  lt = {'fore': gmw @ FORE_L, 'mag': gmw @ (MAG_L + Vector((0, 0, -P.get('up', 0) * k))), 'top': gmw @ TOP_L, 'pouch': POUCH}[hand]
+  rt = gmw @ GRIP_L
+  tracked('RightT').location = rt; tracked('LeftT').location = lt
+  tracked('RightH').location = rt + gf * 0.3 * k
+  tracked('LeftH').location = lt + (Vector((0, -0.1 * k, -0.3 * k)) if hand == 'pouch' else gf * 0.3 * k)
+  bend('Spine', P.get('spine', 0)); bend('Head', P.get('head', 0))
+  bpy.context.view_layer.update()
+  if magprop:
+    magprop.hide_render = not P.get('mag')
+    lh = bone('LeftHand'); m = piv.matrix_world.inverted() @ arm.matrix_world @ lh.matrix
+    q = m.to_quaternion(); at = m.translation + (q @ Vector((0, 1, 0))) * 0.08 * k   # the hand bone's own length is unreliable
+    magprop.matrix_basis = Matrix.Translation(at) @ q.to_matrix().to_4x4() @ Matrix.Translation((0, 0, -0.1 * k))
+    bpy.context.view_layer.update()
+  if os.environ.get('DBG') and magprop: print('MAG', magprop.hide_render, magprop.parent and magprop.parent.name, [round(x,3) for x in magprop.matrix_world.translation], [round(x,3) for x in magprop.dimensions], [round(x,3) for x in (arm.matrix_world @ bone('LeftHand').tail)], flush=True)
+  if os.environ.get('DBG'): print('DBG', P.get('hand'), [round(x,3) for x in lt], [round(x,3) for x in tracked('LeftT').matrix_world.translation], [round(x,3) for x in (arm.matrix_world @ bone('LeftHand').head)], flush=True)
+ANIM = os.environ.get('ANIM') == '1'
+if ANIM:
+  # a spare magazine for the hand coming up from the pouch
+  bpy.ops.mesh.primitive_cube_add(size=1); magprop = bpy.context.object
+  magprop.data.transform(Matrix.Diagonal((0.04 * k, 0.1 * k, 0.21 * k, 1))); mm = bpy.data.materials.new('mag'); mm.use_nodes = True
+  mm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.05, 0.05, 0.05, 1); magprop.data.materials.append(mm)
+  magprop.hide_render = True   # placed in the left hand by pose()
+
 # ---- night vision goggles (NVG=1; owner 2026-12-06: shown on every look once the Night Vision Goggles perk is learned) ----
 # Built here from simple shapes: two tubes flipped down over the eyes on a mount up to the helmet (a strap round a cap or
 # a bare head), dark olive, with glowing green lenses.
@@ -211,7 +270,10 @@ PFX, STEP = ('o', 11.25) if QUART else ('q', 22.5)
 ALL = os.environ.get('ALL') == '1'
 if ALL: views = [(f'd{i}', i * 45) for i in range(5)] + [(f'q{i}', i * 22.5) for i in (1, 3, 5, 7)] + [(f'o{i}', i * 11.25) for i in range(1, 16, 2)]
 else: views = [(f'{PFX}{i}' if HALF else f'd{i}', (i * STEP) if HALF else [0, 45, 90, 135, 180][i]) for i in (range(1, 16, 2) if QUART else [1, 3, 5, 7] if HALF else range(5))]
-for nm, deg in views:
+for nm0, deg in views:
+ for fr in (list(POSES) if ANIM else ['']):
+  nm = f'{nm0}-{fr}' if fr else nm0
+  if ANIM: pose(POSES[fr])
   piv.rotation_euler = (0, 0, math.radians(deg))
   bpy.context.view_layer.update()
   fp = piv.matrix_world @ feet
@@ -226,7 +288,8 @@ for nm, deg in views:
   if lens_local is not None:
     l2 = world_to_camera_view(sc, cam, g.matrix_world @ lens_local); meta[nm]['lens'] = [round(l2.x, 4), round(1 - l2.y, 4)]
   print('rendered', nm, flush=True)
-if ALL:
+if ANIM: json.dump(meta, open(os.path.join(out, 'meta-anim.json'), 'w'))
+elif ALL:
   for f, x in (('meta-q.json', 'q'), ('meta-o.json', 'o')): json.dump({k: v for k, v in meta.items() if k[0] == x}, open(os.path.join(out, f), 'w'))
   json.dump({k: v for k, v in meta.items() if k[0] == 'd'}, open(os.path.join(out, 'meta.json'), 'w'))
 else: json.dump(meta, open(os.path.join(out, f'meta-{PFX}.json' if HALF else 'meta.json'), 'w'))

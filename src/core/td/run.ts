@@ -9,7 +9,7 @@ import { myId, REJOIN_MS } from './net.ts';
 import { MAZE_SLOT, RANGE_UNITS, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf } from './maze.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
-import { SELL_BACK, AURA_SLOTS, ULT_MODS, PATH_ULTS, ultCost, ultXp, type Mods } from './data.ts';
+import { SELL_BACK, AURA_SLOTS, ULT_MODS, PATH_ULTS, PATH_MOVE, PATH_V, ultCost, ultXp, type Mods } from './data.ts';
 import { bestBuildRange } from './rules.ts';
 
 /** This copy of the game plays tower defense (docs/td-design.md). */
@@ -77,7 +77,7 @@ export interface Player {
   out?: boolean;
 }
 export interface RunSave {
-  v: 2; diff: DiffId; map?: MapId; mode?: ModeId; wave: number; lives: number; soldiers: Placed[]; players: Player[]; nextId: number; kills: number;
+  v: 2; /** Path order version (PATH_MOVE). */ pv?: number; diff: DiffId; map?: MapId; mode?: ModeId; wave: number; lives: number; soldiers: Placed[]; players: Player[]; nextId: number; kills: number;
   /** Set once the final wave is cleared; play can go on (Endless). */
   won?: boolean; over?: boolean; startedAt: number;
   /** Set when the final wave is cleared (owner 2026-12-05): AUTO is switched off and the next wave waits for the
@@ -116,6 +116,8 @@ export interface Profile {
   ult?: (ClassId | `${ClassId}:${number}`)[];
   /** Command Knowledge bought, and whether it's switched on. */
   know?: string[]; knowOff?: boolean; tipsOff?: boolean;
+  /** Path order version (PATH_MOVE): unlocks and Ultimates from before the rework are moved to their new paths. */
+  pv?: number;
 }
 export const winKey = (map: MapId, d: DiffId, m: ModeId) => `${map}:${d}:${m}`;
 /** XP for clearing wave n on a difficulty: harder difficulties pay more. Account levels come from total XP. */
@@ -146,7 +148,7 @@ const shuffle = <T>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const 
 
 export class Run {
   s: RunSave | null = null;
-  profile: Profile = { best: {}, medals: [], runs: 0, kills: 0 };
+  profile: Profile = { best: {}, medals: [], runs: 0, kills: 0, pv: PATH_V };
   /** This device's player. */
   readonly me = myId();
   /** Game speed (1–4×), not saved. */
@@ -271,7 +273,7 @@ export class Run {
     // Insane is one life, whatever the knowledge tree says (owner 2026-12-01)
     const lives = md.lives ?? (diff === 'insane' ? 1 : d.lives + k.startLives);
     this.profile.autoWave = false;   // every new game starts with AUTO off
-    this.s = { v: 2, diff, map, mode, wave: 1, lives, maxLives: lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room, layout: map === 'rooftop' ? 'roof' : 'maze', space,
+    this.s = { v: 2, pv: PATH_V, diff, map, mode, wave: 1, lives, maxLives: lives, soldiers: [], nextId: 1, kills: 0, startedAt: Date.now(), room, layout: map === 'rooftop' ? 'roof' : 'maze', space,
       players: players.map((p, i) => ({ id: p.id, name: p.name, cash: (md.startCash ?? START_CASH) + (md.startCash ? 0 : kOf(p).startCash), section: i, kills: 0, ...(room ? { know: p.id === this.me ? mine : p.know ?? [] } : {}) })) };
     this.profile.runs++;
     this.statsCache.clear();
@@ -770,13 +772,23 @@ export class Run {
       const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null;
       if (p) this.profile = { best: p.best ?? {}, medals: p.medals ?? [], runs: p.runs ?? 0, kills: p.kills ?? 0, autoWave: false, map: p.map,   // a reload turns AUTO off: the game waits between waves until Start is pressed
         xp: p.xp ?? 0, bounty: p.bounty ?? 0,
-        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {}, ult: p.ult ?? [], know: (p.know ?? []).filter((id) => KNOWLEDGE.some((k) => k.id === id)), knowOff: p.knowOff, tipsOff: p.tipsOff };
+        wins: p.wins ?? (p.medals ?? []).map((d) => winKey('tour', d, 'standard')), sxp: p.sxp ?? {}, unl: p.unl ?? {}, ult: p.ult ?? [], know: (p.know ?? []).filter((id) => KNOWLEDGE.some((k) => k.id === id)), knowOff: p.knowOff, tipsOff: p.tipsOff, pv: PATH_V };
+      if (p && (p.pv ?? 1) < PATH_V) {   // unlocks and Ultimates follow their paths to the new order
+        const pr = this.profile, at = (c: ClassId, old: number) => PATH_MOVE[c]?.indexOf(old) ?? old;
+        for (const c of Object.keys(pr.unl ?? {}) as ClassId[]) if (PATH_MOVE[c]) pr.unl![c] = pr.unl![c]!.map((x) => { const [pp, t] = x.split('-').map(Number); return `${at(c, pp)}-${t}`; });
+        pr.ult = (pr.ult ?? []).map((x) => { const [c, pp] = x.split(':') as [ClassId, string?]; return pp === undefined || !PATH_MOVE[c] ? x : `${c}:${at(c, Number(pp))}` as `${ClassId}:${number}`; });
+        this.saveProfile();
+      }
       const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as (RunSave | RunSaveV1) & { over?: boolean } | null;
       if (!r || r.over) return;
       let s = r as RunSave;
       if (r.v === 1) {   // solo runs from before co-op: one player owns everything
         const o = r as RunSaveV1;
         s = { ...(r as unknown as RunSave), v: 2, players: [{ id: this.me, name: 'You', cash: o.cash, section: 0, kills: o.kills ?? 0 }], soldiers: o.soldiers.map((u) => ({ ...u, owner: this.me })) };
+      }
+      if ((s.pv ?? 1) < PATH_V) {   // soldiers' tiers follow their paths to the new order; an undo copy from before is dropped
+        for (const u of s.soldiers) { const m = PATH_MOVE[u.cls]; if (!m || u.hero) continue; u.tiers = m.map((o) => u.tiers[o]) as Tiers; if (u.ultP !== undefined) u.ultP = m.indexOf(u.ultP); }
+        s.pv = PATH_V; s.retry = undefined;
       }
       // a co-op run isn't resumed from this device's copy (the room's host has the real one); solo runs are
       if (!s.room && DIFFS.some((d) => d.id === s.diff)) { s.soldiers = s.soldiers.filter((u) => u.slot < SLOTS || isSpot(u.slot) || towerOf(u.slot) >= 0); this.s = s; }   // maze spots are numbered from MAZE_SLOT

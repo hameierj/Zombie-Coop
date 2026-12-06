@@ -132,7 +132,9 @@ interface Zombie {
 }
 interface Shooter { body: Phaser.GameObjects.Sprite; gun: Phaser.GameObjects.Image; /** the painted gun and hands, cut from the picture so only they kick back */ gunArt?: Phaser.GameObjects.Image; flash: Phaser.GameObjects.Image; cls: ClassId; cd: number; recoil: number; flashT: number; aim: number;
   /** Tower defense: which way it faces (1 right, -1 left), seconds since its last shot, and the size of its muzzle flash. */
-  face?: 1 | -1; idle?: number; flashK?: number; /** this shot's flash twist and size (it flickers shot to shot) */ flashJ?: number; flashS?: number;
+  face?: 1 | -1; idle?: number; flashK?: number;
+  /** 3D firing and reload frames: shots since the last reload, and seconds into a reload that is playing. */
+  shots?: number; rl?: number; /** this shot's flash twist and size (it flickers shot to shot) */ flashJ?: number; flashS?: number;
   /** Signature moves: spin-up (0…1), seconds to the next fan of shots / called shot / thing left on the road, shots left in a fan. */
   spinUp?: number; burstT?: number; burstLeft?: number; powerT?: number; zoneT?: number; pzT?: number;
   /** Flying units: the aircraft's shadow on the ground. */
@@ -184,10 +186,15 @@ const FLASH_ART = 1.8;
 const SMOKY = new Set<ClassId>(['pistol', 'rifle', 'mg', 'shotgun', 'sniper', 'engineer', 'rail', 'grenade', 'mortar']);
 /** Seconds after a shot that a soldier with pose pictures shows its recoil, and keeps aiming. */
 const POSE_KICK = 0.14, POSE_AIM = 1.4;
+/** 3D soldiers' firing frames (owner 2026-12-06): `-f1` (the kick) and `-f2` (settling) for these seconds after a shot.
+ * The reload (`-r1` … `-r7`) is only a look: it plays once a soldier that has fired has had nothing to shoot for
+ * `RELOAD_IDLE` seconds, each frame held for its `RELOAD_STEPS` seconds, and a shot cuts it short. */
+const FIRE_F1 = 0.05, FIRE_F2 = 0.11, RELOAD_IDLE = 1.6;
+const RELOAD_STEPS = [0.12, 0.16, 0.34, 0.16, 0.12, 0.26, 0.16];
 /** Seconds a pose change blends over. Firing and recoil swap at once (owner 2026-12-05: a blend there showed both
  * pictures, two guns, and looked like two shots); raising and lowering the gun blends very briefly. The flashing these
  * blends were first added for was a blank frame on every rebuild (fixed in `bendAnim`), not the swap itself. */
-const fadeFor = (from: string, to: string) => (to.includes('-kick@') || from.includes('-kick@') || /-d\d@/.test(to) || /-d\d@/.test(from) ? 0 : 0.07);   // (turning to a new direction is instant: a blend shows two guns)
+const fadeFor = (from: string, to: string) => (to.includes('-kick@') || from.includes('-kick@') || /-[dqo]\d+(-[fr]\d)?@/.test(to) || /-[dqo]\d+(-[fr]\d)?@/.test(from) ? 0 : 0.07);   // (turning to a new direction is instant: a blend shows two guns)
 const KICK: Partial<Record<ClassId, number>> = { cryo: 0.5, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
 /** The new units borrow an older gun's sound. */
 const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { cryo: 'flamer', chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
@@ -1426,6 +1433,22 @@ export class BattleScene extends Phaser.Scene {
         const ang = Math.atan2(Math.sin(s.aim), Math.cos(s.aim) * face);
         const d = Math.max(0, Math.min(steps, Math.round((Math.PI / 2 - ang) / (Math.PI / steps))));
         pose = `${ap0}-${dn(d)}`;
+        // firing and reload frames for this direction, where the look has them (loaded once it is on the map)
+        if (artMeta(`${pose}-f1`)) {
+          const fr = (f: string) => (tex(`${pose}-${f}`), `${pose}-${f}`);
+          for (const f of ['f1', 'f2', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7']) tex(`${pose}-${f}`);
+          const idle = s.idle ?? 9;
+          if (idle < 0.01) s.rl = undefined;                                         // a shot cuts a reload short
+          else if (s.rl === undefined && (s.shots ?? 0) > 0 && idle > RELOAD_IDLE) { s.rl = 0; s.shots = 0; }
+          if (idle < FIRE_F1) pose = fr('f1');
+          else if (idle < FIRE_F2) pose = fr('f2');
+          else if (s.rl !== undefined) {
+            s.rl += dt;
+            let t = s.rl, i = 0;
+            while (i < RELOAD_STEPS.length && t >= RELOAD_STEPS[i]) t -= RELOAD_STEPS[i++];
+            if (i < RELOAD_STEPS.length) pose = fr(`r${i + 1}`); else s.rl = undefined;
+          }
+        }
         // that picture's gun direction on screen (the ground squashed by the 35° camera), mirrored to the facing
         const ga = Math.PI / 2 - d * Math.PI / steps, sa = Math.atan2(Math.sin(ga) * Math.sin(35 * Math.PI / 180), Math.cos(ga));
         dirAng = face < 0 ? Math.PI - sa : sa;
@@ -1439,7 +1462,7 @@ export class BattleScene extends Phaser.Scene {
         // shot, with a hand sliding off and a notch in the body). A shot nudges the whole soldier back along the aim with
         // a small shoulder punch that settles at once; it leans only slightly toward the target, and breathes.
         const tilt = dirs ? swing * 0.35 : face * Math.max(-0.35, Math.min(0.35, Math.sin(s.aim))) * 0.15 + swing * 0.35;
-        const back = Math.max(0, s.recoil) * px * fit * 0.45, rx = -Math.cos(s.aim) * back, ry = -Math.sin(s.aim) * back * 0.3;
+        const back = Math.max(0, s.recoil) * px * fit * (pose && /-f\d$/.test(pose) ? 0.15 : 0.45), rx = -Math.cos(s.aim) * back, ry = -Math.sin(s.aim) * back * 0.3;
         const rot = tilt - face * Math.max(0, kick) * 0.035;
         const sx = k, sy = k;
         s.gunArt?.setVisible(false);
@@ -1532,7 +1555,7 @@ export class BattleScene extends Phaser.Scene {
       const [bx, by] = slotSpot(u.slot);
       let f = this.flyers.get(u.id);
       if (!f) { f = { x: bx, y: by, a: Math.random() * 6.283, hd: 0 }; this.flyers.set(u.id, f); }
-      const [ox, oy] = this.mzScreen(f.x, f.y), fast = u.cls === 'plane' && looks[0] >= 3 ? 1.6 : 1;
+      const [ox, oy] = this.mzScreen(f.x, f.y), fast = u.cls === 'plane' && looks[1] >= 3 ? 1.6 : 1;   // (the jet: Fighter, path 2)
       let wx = bx, wy = by, step = fl.speed * fast * dt;
       if (u.cls === 'plane') {
         const route = u.route ?? 0, len = route === 0 ? 1350 : route === 1 ? 4200 : 5200;   // rough length of one lap, to keep the same air speed on every route
@@ -1585,7 +1608,7 @@ export class BattleScene extends Phaser.Scene {
   private petList(u: Placed, tiers: readonly number[]): { kind: string; k: number; air: boolean }[] {
     const top = Math.max(tiers[0], tiers[1], tiers[2]);
     if (u.cls === 'drone') return Array.from({ length: top >= 4 ? 2 : 1 }, () => ({ kind: 'drone-bot', k: 1.5 + 0.1 * top, air: true }));
-    const kinds = ['pet-bird', 'pet-ape', 'pet-cat'], out = kinds.map((kind, p) => ({ kind, k: 1 + 0.22 * tiers[p], air: p === 0, t: tiers[p] })).filter((x) => x.t > 0);
+    const kinds = ['pet-cat', 'pet-bird', 'pet-ape'], out = kinds.map((kind, p) => ({ kind, k: 1 + 0.22 * tiers[p], air: p === 1, t: tiers[p] })).filter((x) => x.t > 0);
     if (!out.length) return [{ kind: 'pet-bird', k: 1, air: true }];
     if (top >= 4) out.push({ ...out.reduce((a, b) => (b.t > a.t ? b : a)) });
     return out;
@@ -2357,7 +2380,7 @@ export class BattleScene extends Phaser.Scene {
       const face = tx < s.body.x - 2 * px ? -1 : tx > s.body.x + 2 * px ? 1 : s.face ?? 1;
       if (face !== (s.face ?? 1)) { s.face = face; if (!s.shade) s.gun.x = s.body.x + face * (HERO_GRIP.x - HERO_W / 2) * px * this.crowd; }
       s.aim = Math.atan2(ty - s.gun.y, tx - s.gun.x);
-      s.idle = 0;
+      s.idle = 0; s.shots = (s.shots ?? 0) + 1;
       s.recoil = KICK[cls] ?? 1.5;
       s.flashK = FLASH_K[cls] ?? 1;
       if (!s.shade) this.animKick(s, cls);
@@ -2644,7 +2667,8 @@ export class BattleScene extends Phaser.Scene {
   /** How this soldier's upgrades colour its shots. */
   private shotFx(u: Placed, st: Stats): ShotFx | undefined {
     if (u.hero) return undefined;
-    if (u.cls === 'flamer') { const pl = u.tiers[1]; return pl >= 2 ? { hue: pl >= 5 ? 'w' : 'b', beam: pl >= 4 } : undefined; }
+    if (u.cls === 'flamer') { const pl = u.tiers[0];   // (Plasma, path 1)
+      return pl >= 2 ? { hue: pl >= 5 ? 'w' : 'b', beam: pl >= 4 } : undefined; }
     const frost = st.slow > 0, ember = st.burn > 0, stun = st.stun > 0, mark = st.mark > 0, gold = (st.bounty ?? 0) > 0;
     const tint: ShotFx | undefined = frost || ember || stun || mark || gold ? { col: frost ? 0x9fe4ff : ember ? 0xff8a3a : stun ? 0xc8a0ff : gold ? 0xffd23f : undefined, frost, ember, stun, mark, gold } : undefined;
     // the Farmer jabs until Wide Sweep (or the scythe) makes it a sweep; on the tractor it charges
