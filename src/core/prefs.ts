@@ -40,7 +40,7 @@ export const live3dOn = () => live3d;
 export function setLive3d(on: boolean) { live3d = on; try { localStorage.setItem(LIVE3D_PREF, on ? '1' : '0'); } catch { /* storage blocked */ } }
 
 const DIRS_PREF = 'zombie-coop-dirs';
-let dirs: 8 | 16 | 32 = (() => { try { const v = Number(localStorage.getItem(DIRS_PREF)); return v === 16 || v === 32 ? v : 8; } catch { return 8; } })();
-/** Test (owner 2026-12-05): how many directions 3D-rendered soldiers turn in (8, 16 or 32); 8 by default. */
+let dirs: 8 | 16 | 32 = (() => { try { const v = Number(localStorage.getItem(DIRS_PREF)); return v === 8 || v === 16 ? v : 32; } catch { return 32; } })();
+/** Test (owner 2026-12-05): how many directions 3D-rendered soldiers turn in (8, 16 or 32); 32 by default (owner 2026-12-06: "32 looks the best"). */
 export const dirCount = () => dirs;
 export function setDirCount(n: 8 | 16 | 32) { dirs = n; try { localStorage.setItem(DIRS_PREF, String(n)); } catch { /* storage blocked */ } }

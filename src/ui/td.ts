@@ -1046,7 +1046,7 @@ function showSettings() {
       <p class="sub small">Graphics: Auto trims effects when your phone starts to slow down. Looks only, never gameplay.</p>
       <button class="st-row" data-td="fps" role="switch" aria-checked="${showFps()}"><span>⏱️</span><div><b>FPS counter</b><small>Frames per second over the battlefield</small></div><i class="sw ${showFps() ? 'on' : ''}"></i></button>
       <button class="st-row" data-td="live3d" role="switch" aria-checked="${live3dOn()}"><span>🧊</span><div><b>3D units (test)</b><small>The Rifleman as a live 3D model that turns freely to aim. Turns the FPS counter on too, to see how your phone copes</small></div><i class="sw ${live3dOn() ? 'on' : ''}"></i></button>
-      <button class="st-row" data-td="dirs"><span>🧭</span><div><b>Turning directions (test)</b><small>How many directions the 3D-rendered Rifleman turns in: tap to switch 8 → 16 → 32 (pictures, not the live model; 3D units overrides it)</small></div><em class="st-val">${dirCount()}</em></button></section>
+      <button class="st-row" data-td="dirs"><span>🧭</span><div><b>Turning directions</b><small>How many directions the 3D-rendered Rifleman turns in: tap to switch 8 → 16 → 32 (pictures, not the live model; 3D units overrides it)</small></div><em class="st-val">${dirCount()}</em></button></section>
     <section class="st-sec"><h4>Commander</h4>${nameBox()}<button class="btn sm" data-td="set-name">Save name</button></section>
     <section class="st-sec"><h4>Help</h4>
       <button class="st-row" data-td="help"><span>❓</span><div><b>How to play</b></div><i>›</i></button>
