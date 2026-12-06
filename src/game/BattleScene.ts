@@ -189,7 +189,7 @@ const POSE_KICK = 0.14, POSE_AIM = 1.4;
 /** 3D soldiers' firing frames (owner 2026-12-06): `-f1` (the kick) and `-f2` (settling) for these seconds after a shot.
  * The reload (`-r1` … `-r7`) is only a look: it plays once a soldier that has fired has had nothing to shoot for
  * `RELOAD_IDLE` seconds, each frame held for its `RELOAD_STEPS` seconds, and a shot cuts it short. */
-const FIRE_F1 = 0.05, FIRE_F2 = 0.11, RELOAD_IDLE = 1.6;
+const FIRE_F1 = 0.05, FIRE_F2 = 0.11, RELOAD_IDLE = 1.6, RELOAD_CLIP = 8, RELOAD_LOCK = 0.12;
 const RELOAD_STEPS = [0.12, 0.16, 0.34, 0.16, 0.12, 0.26, 0.16];
 /** Seconds a pose change blends over. Firing and recoil swap at once (owner 2026-12-05: a blend there showed both
  * pictures, two guns, and looked like two shots); raising and lowering the gun blends very briefly. The flashing these
@@ -1438,12 +1438,14 @@ export class BattleScene extends Phaser.Scene {
           const fr = (f: string) => (tex(`${pose}-${f}`), `${pose}-${f}`);
           for (const f of ['f1', 'f2', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7']) tex(`${pose}-${f}`);
           const idle = s.idle ?? 9;
-          if (idle < 0.01) s.rl = undefined;                                         // a shot cuts a reload short
-          else if (s.rl === undefined && (s.shots ?? 0) > 0 && idle > RELOAD_IDLE) { s.rl = 0; s.shots = 0; }
-          if (idle < FIRE_F1) pose = fr('f1');
-          else if (idle < FIRE_F2) pose = fr('f2');
+          // a shot cuts a reload short only in its first moment; after that the soldier finishes the swap (owner
+          // 2026-12-06: the reload was almost never seen, the next zombie always cut it off)
+          if (idle < 0.01 && (s.rl ?? 0) < RELOAD_LOCK) s.rl = undefined;
+          else if (s.rl === undefined && (((s.shots ?? 0) > 0 && idle > RELOAD_IDLE) || ((s.shots ?? 0) >= RELOAD_CLIP && idle > FIRE_F2))) { s.rl = 0; s.shots = 0; }   // after a pause, or when the 8-round clip is spent
+          if (s.rl === undefined && idle < FIRE_F1) pose = fr('f1');
+          else if (s.rl === undefined && idle < FIRE_F2) pose = fr('f2');
           else if (s.rl !== undefined) {
-            s.rl += dt;
+            s.rl += dt / Math.max(1, run.speed);   // on the real clock, so it shows at 4x and 16x too
             let t = s.rl, i = 0;
             while (i < RELOAD_STEPS.length && t >= RELOAD_STEPS[i]) t -= RELOAD_STEPS[i++];
             if (i < RELOAD_STEPS.length) pose = fr(`r${i + 1}`); else s.rl = undefined;
@@ -2380,7 +2382,7 @@ export class BattleScene extends Phaser.Scene {
       const face = tx < s.body.x - 2 * px ? -1 : tx > s.body.x + 2 * px ? 1 : s.face ?? 1;
       if (face !== (s.face ?? 1)) { s.face = face; if (!s.shade) s.gun.x = s.body.x + face * (HERO_GRIP.x - HERO_W / 2) * px * this.crowd; }
       s.aim = Math.atan2(ty - s.gun.y, tx - s.gun.x);
-      s.idle = 0; s.shots = (s.shots ?? 0) + 1; s.rl = undefined;   // a shot cuts a reload short
+      s.idle = 0; s.shots = (s.shots ?? 0) + 1; if ((s.rl ?? 0) < RELOAD_LOCK) s.rl = undefined;   // an early shot cuts a reload short
       s.recoil = KICK[cls] ?? 1.5;
       s.flashK = FLASH_K[cls] ?? 1;
       if (!s.shade) this.animKick(s, cls);

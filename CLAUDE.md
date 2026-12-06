@@ -562,6 +562,13 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
 - Laser sight (owner 2026-12-05: it should always show): the laser hangs under the barrel (`soldier3d.py`), the renders store its lens (`artmeta` entries 7-8, `cut3d.py`), and the scene draws a short red beam
   from it every frame along the gun's direction (`laserBeam`, `Shooter.lens`/`lensAng`).
 
+## Firing and reload frames (owner 2026-12-06; only the base Rifleman look `b0-m1` so far)
+- `soldier3d.py` with `ANIM=1` renders poses f1 f2 (kick) and r1-r7 (reload: tip the rifle, magazine out, new one from
+  the hip, bolt) per direction; `cut3d.py` writes `<look>-<dir>-<frame>`. ~11 min and ~1.8 MB a look.
+- Scene (`tdShooters`): f1/f2 right after a shot; the reload plays after `RELOAD_IDLE` (1.6 s) without firing or once
+  `RELOAD_CLIP` (8) shots are spent, on the real clock. Only a shot in its first `RELOAD_LOCK` s cancels it (otherwise the
+  next zombie always cut it off and it was never seen). Visual only: it never delays a shot.
+
 ## 32 directions (owner 2026-12-06: the standard for every unit; live 3D and the 8/16 setting were removed)
 - 3D-rendered soldiers turn in 32 directions: 17 pictures per look, 11.25° apart, mirrored for the left. Names: `-d0..d4`
   every 45°, `-q1/q3/q5/q7` (22.5°, rendered with `HALF=1 tools/art/rifle3d.py`) and `-o1/o3/…/o15` (11.25°, `QUART=1`),

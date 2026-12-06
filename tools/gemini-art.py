@@ -8,6 +8,7 @@ parts = [{'inline_data': {'mime_type': 'image/png', 'data': base64.b64encode(ope
 parts.append({'text': prompt})
 body = {'contents': [{'parts': parts}], 'generationConfig': {'responseModalities': ['IMAGE']}}
 if os.environ.get('GSIZE'): body['generationConfig']['imageConfig'] = {'imageSize': os.environ['GSIZE']}   # e.g. 2K or 4K (Pro model)
+if os.environ.get('GASPECT'): body['generationConfig'].setdefault('imageConfig', {})['aspectRatio'] = os.environ['GASPECT']   # e.g. 16:9
 req = urllib.request.Request(f'https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent',
   data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
 key = os.environ.get('GEMINI_API_KEY') or os.environ.get('Value')
