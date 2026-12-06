@@ -454,7 +454,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
     `styles.css` sizes painted `img[src*="art/"]` by height (they are upright figures, the old icons were wide guns).
     Dock cards (owner 2026-12-03, ~50% bigger): the picture fills the card and the price is laid over its foot on a
     dark fade; landscape card rows are 108px. Dock cards, the roster, the knowledge page and the tree's default portrait
-    always show the painted standing picture `u/<cls>/base` (`unitPic` with no tiers; owner 2026-12-05), never a 3D render.
+    always show the painted standing picture `u/<cls>/base` (`unitPic` with no tiers; owner 2026-12-05), except the
+    Rifleman, which shows its 3D look (owner 2026-12-06).
 
 ## 2.5D pilot (owner 2026-12-05: "everything looks super flat", units should turn to shoot; chose 2.5D sprites from our art)
 Only the Rifleman's base look and the level-1 green so far; the owner decides with us what comes next.
@@ -516,7 +517,10 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
 - Knowledge (owner 2026-12-05): `REWORKED` in `knowledge.ts` gives a reworked unit four chains (General, Firepower,
   Attack Speed, Support for the Rifleman; ids `rifle-r<chain><step>`; old ids drop out and their points come back).
   Rally Point (`RALLY_PERK`) gives every Rifleman a small aura, drawn as a faint ring when it has no Support upgrades.
-  The Night Vision Goggles have no picture on the soldier yet.
+  Night Vision Goggles (owner 2026-12-06): every look has a goggles version, `u/rifle/3d/<look>-nvg-<dir>` (rendered with
+  `NVG=1 ALL=1 tools/art/rifle3d.py`; `soldier3d.py` builds the goggles from primitives at the head bone), shown for a
+  player who owns the perk (`run.hasPerk(owner, NVG_PERK)`; `nvgOn` in `td.ts`, the `nvg` argument of `unitArt`).
+  The Rifleman shows its 3D look everywhere (dock, roster, knowledge page, tree), not the painted `u/rifle/base`.
   Rule for every unit (owner 2026-12-05): the knowledge branches are themed after the paths, but no perk is path based;
   every perk works on every soldier of that type, whatever its upgrades or Ultimate (`need` [0, 0, 0]), and the page
   says so (`isReworked`, `.kn-all`). Write perk text without path conditions.

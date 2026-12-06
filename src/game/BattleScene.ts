@@ -20,6 +20,7 @@ import { run, TD, COLS, ROWS, SLOTS, AUTO_DELAY, PLAYER_COLORS, type Placed , sl
 const TRAP_MAX = 28;
 import { BOSS_STUN_REST, ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, soldierDef, type ZoneDef } from '../core/td/data.ts';
 import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
+import { NVG_PERK } from '../core/td/knowledge.ts';
 import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
 import { drawMaze, mazeArtReady } from './mazeart.ts';
 import { gearBody, gearGun, gearVehicle } from './gear.ts';
@@ -692,7 +693,7 @@ export class BattleScene extends Phaser.Scene {
     if (FLYERS[pend.cls]) this.ghostGun!.setVisible(false);
     // painted art: the whole figure (or the helipad / hangar)
     // (a hero shows its own level-1 picture, not the soldier it's drawn as: owner 2026-12-05, Chad looked like a Pistoleer)
-    const gp = FLYERS[pend.cls] ? `u/${pend.cls}/pad` : (pend.hero ? heroArt(pend.hero, 1) : null) ?? unitArt(pend.cls, [0, 0, 0]);
+    const gp = FLYERS[pend.cls] ? `u/${pend.cls}/pad` : (pend.hero ? heroArt(pend.hero, 1) : null) ?? unitArt(pend.cls, [0, 0, 0], undefined, pend.cls === 'rifle' && run.hasPerk(run.me, NVG_PERK));
     const ga = gp ? this.artTex(gp, HERO_H * RES * sc * (FLYERS[pend.cls] ? 0.9 : ART_SOLDIER), true) : null;
     if (ga) {
       const k = (HERO_H * RES * sc * (FLYERS[pend.cls] ? 0.9 : ART_SOLDIER)) / (FLYERS[pend.cls] ? ga.m[1] : refHeight(gp!)) * (ga.m[1] / ga.h);
@@ -1398,7 +1399,7 @@ export class BattleScene extends Phaser.Scene {
       const face = s.face ?? 1, kick = Math.max(-1, Math.min(1, s.recoil / 4));
       s.idle = (s.idle ?? 9) + dt;
       // 2.5D pilot (owner 2026-12-05): a look with direction pictures (`-d0` down ... `-d4` up, the left side mirrored)
-      const dirLook = u.hero ? null : unitArt(u.cls, looks, u.ult ? u.ultP ?? 0 : undefined), dirs = !!dirLook && !!artMeta(`${dirLook}-d0`);
+      const dirLook = u.hero ? null : unitArt(u.cls, looks, u.ult ? u.ultP ?? 0 : undefined, u.cls === 'rifle' && run.hasPerk(u.owner, NVG_PERK)), dirs = !!dirLook && !!artMeta(`${dirLook}-d0`);
       if (s.idle > 1.2 && !dirs) {   // nothing to shoot: the gun comes back level and sweeps slowly
         const rest = (face < 0 ? Math.PI : 0) + Math.sin(this.time.now / 900 + u.id) * 0.12 * face;
         s.aim += Phaser.Math.Angle.Wrap(rest - s.aim) * Math.min(1, dt * 5);
@@ -1408,7 +1409,7 @@ export class BattleScene extends Phaser.Scene {
       if (s.swing) { s.swing.t += dt; const f = Math.min(1, s.swing.t / s.swing.dur), e = 1 - (1 - f) ** 3; swing = face * (s.swing.from + (s.swing.to - s.swing.from) * e); if (f >= 1 && s.swing.t > s.swing.dur + 0.08) s.swing = undefined; }
       if (s.dash) { s.dash = Math.max(0, s.dash - dt * 4.5); const d = Math.sin(s.dash * Math.PI) * 9 * px * fit * (s.dashK ?? 1); fx += Math.cos(s.aim) * d; fy += Math.sin(s.aim) * d * 0.7; }
       // painted art: one picture with the weapon in hand, flipped to face the target and tipped toward it
-      const ap0 = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks, u.ult ? u.ultP ?? 0 : undefined);
+      const ap0 = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks, u.ult ? u.ultP ?? 0 : undefined, u.cls === 'rifle' && run.hasPerk(u.owner, NVG_PERK));
       // Pose pictures (owner 2026-12-05, the Rifleman first): `-aim` while it has something to shoot, `-kick` for a
       // moment after each shot; a pose that isn't loaded yet falls back to the standing picture.
       let pose = ap0 && (s.idle ?? 9) < POSE_KICK && artMeta(`${ap0}-kick`) ? `${ap0}-kick` : ap0 && (s.idle ?? 9) < POSE_AIM && artMeta(`${ap0}-aim`) ? `${ap0}-aim` : null;
@@ -1565,7 +1566,7 @@ export class BattleScene extends Phaser.Scene {
     s.recoil = 0;
     const plane = u.cls === 'plane', face = s.face ?? 1;
     // painted aircraft (nose to the right: the plane seen from above, the helicopter from the side)
-    const cp = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks, u.ult ? u.ultP ?? 0 : undefined);
+    const cp = u.hero ? heroArt(u.hero, run.heroLevel(u)) : unitArt(u.cls, looks, u.ult ? u.ultP ?? 0 : undefined, u.cls === 'rifle' && run.hasPerk(u.owner, NVG_PERK));
     const cw = VEH_W * RES * sc * 0.95 * 1.5, ca = cp ? this.artTex(cp, cw * (artMeta(cp)![1] / artMeta(cp)![0]), true) : null;
     if (ca) { s.craft.setTexture(ca.key).setPosition(gx, ay).setScale(cw / ca.w * (ca.m[0] / artMeta(cp!)![0])); const cs = this.artTex(cp!, cw * (artMeta(cp!)![1] / artMeta(cp!)![0]))!; s.shade.setTexture(cs.key).setScale((cw / cs.w) * 0.85, (cw / cs.w) * (plane ? 0.85 : 0.35)); }   // the shadow without the white edge
     else s.craft.setTexture(v.key).setPosition(gx, ay).setScale(sc * 0.95);

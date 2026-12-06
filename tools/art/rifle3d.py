@@ -1,6 +1,6 @@
 # Every look of the 3D Rifleman (owner 2026-12-05): body by highest tier, gun by the path past tier 3, attachments by
 # tiers 1, 2 and 4, and an Ultimate per path. Must match `rifleLook` in src/game/artlib.ts.
-# QUART=1: the 32-direction in-betweens (o1 o3 ... o15). HALF=1: also the 16-direction in-betweens (q1 q3 q5 q7), after the main five.
+# NVG=1 (with ALL=1): every look again wearing night vision goggles, as <look>-nvg. QUART=1: the 32-direction in-betweens (o1 o3 ... o15). HALF=1: also the 16-direction in-betweens (q1 q3 q5 q7), after the main five.
 # usage: python3 tools/art/rifle3d.py MODELDIR OUTDIR [parallel]   (MODELDIR has body0..3, ult1..3 rigs, gun-*, att-*)
 import itertools, os, sys, subprocess, concurrent.futures as cf
 def look(t, ult=None):
@@ -32,6 +32,7 @@ if __name__ == '__main__':
   def go(item):
     n, (body, gun, atts) = item
     MF = 'meta-o.json' if os.environ.get('QUART') == '1' else 'meta-q.json' if os.environ.get('HALF') == '1' else 'meta.json'
+    if os.environ.get('NVG') == '1': n += '-nvg'   # NVG=1 ALL=1: the night-vision set, every direction
     if os.path.exists(f'{OUT}/{n}/{MF}'): return n + ' skip'
     cmd = ['python3', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soldier3d.py'), f'{M}/{body}-rig-rigged_character_glb_url.glb', f'{M}/gun-{gun}.glb', f'{OUT}/{n}'] + [f'{x}={M}/att-{x}.glb' for x in atts]
     r = subprocess.run(cmd, capture_output=True, text=True)

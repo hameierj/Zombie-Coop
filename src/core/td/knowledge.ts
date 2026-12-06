@@ -154,6 +154,8 @@ const REWORKED: Partial<Record<ClassId, { chains: string[]; perks: RPerk[][] }>>
 };
 /** Rifle perks that also change the look (owner 2026-12-05): the scene draws a small aura ring for Rally Point. */
 export const RALLY_PERK = 'rifle-r32';
+/** The Night Vision Goggles perk: every Rifleman picture then wears goggles. */
+export const NVG_PERK = 'rifle-r30';
 export const isReworked = (c: string) => !!REWORKED[c as ClassId];
 function reworkedTree(c: ClassId, nm: string, pl: string): KnowNode[] {
   const r = REWORKED[c]!, out: KnowNode[] = [];

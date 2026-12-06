@@ -21,7 +21,7 @@ import { coop, myName, setMyName } from './coop.ts';
 import { friends } from '../core/td/friends.ts';
 import { HEROES as HERO_DEFS, heroDef, heroXpFor, heroTiers, heroTrack, abilityOpen, abilityName, abilityIcon, HERO_MAX, type HeroId } from '../core/td/heroes.ts';
 import { winKey, xpForLevel } from '../core/td/run.ts';
-import { KNOWLEDGE, CAMP, unitChains, isReworked, UNIT_PERK_COUNT, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, knowLock, type KnowCat } from '../core/td/knowledge.ts';
+import { KNOWLEDGE, CAMP, unitChains, isReworked, UNIT_PERK_COUNT, KNOW_UNITS, RESPEC_BOUNTY, knowOpen, knowLock, NVG_PERK, type KnowCat } from '../core/td/knowledge.ts';
 import { PLAYER_COLORS } from '../core/td/run.ts';
 import { REJOIN_MS } from '../core/td/net.ts';
 import { graphics, setGraphics, showFps, setShowFps, type Graphics } from '../core/prefs.ts';
@@ -757,7 +757,11 @@ function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
 const gPic = (d: { id: string; icon: string }) => { const src = artSrc(`g/${d.id}`); return src ? `<img class="art" src="${src}" alt="">` : d.icon; };
 /** A soldier's picture with the gun of its furthest path. With no tiers (dock cards, roster, knowledge): the painted
  * standing picture, which reads better at card size than a 3D render (owner 2026-12-05). */
-const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers ? artSrc(unitArt(cls, tiers)) : artSrc(`u/${cls}/base`) ?? artSrc(unitArt(cls, [0, 0, 0]))) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
+/** Night vision goggles on the Rifleman's pictures once its owner has learned the perk (owner 2026-12-06). */
+const nvgOn = (cls: ClassId, owner = run.me) => cls === 'rifle' && run.hasPerk(owner, NVG_PERK);
+// Cards show the painted standing picture, except a unit with 3D pictures (the Rifleman), which shows its 3D look
+// everywhere, goggles included once the player has them (owner 2026-12-06).
+const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers || cls === 'rifle' ? artSrc(unitArt(cls, tiers ?? [0, 0, 0], undefined, nvgOn(cls))) : artSrc(`u/${cls}/base`) ?? artSrc(unitArt(cls, [0, 0, 0]))) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
 function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane', cryo: 'Cryo Trooper' } as Record<ClassId, string>)[cls]; }
 /** Damage per second against one zombie: shots (crits averaged in) plus burn. */
 const dpsOf = (st: Stats) => dps(st) + st.burn;
@@ -789,7 +793,7 @@ function ultCard(u: Placed, mine: boolean) {
   if (u.hero || (!u.ult && !u.tiers.includes(5))) return '';
   const p = run.ultPath(u), d = ultInfo(u.cls, p), xp = run.soldierXp(u.cls);
   const what = `${d.line}${d.own ? '' : ' All three paths at tier 5 at once, ×2.5 damage, 25% faster, more range.'} One Ultimate per path: up to three of this soldier.`;
-  const pic = artSrc(unitArt(u.cls, u.tiers, p));
+  const pic = artSrc(unitArt(u.cls, u.tiers, p, nvgOn(u.cls, u.owner)));
   const wrap = (cls: string, inner: string, help = what) => `<div class="up-ult ${cls} ${pic ? 'pic' : ''}" data-help="${esc(`${d.name}: ${help}`)}">${pic ? `<img class="uu-pic" src="${pic}" alt="">` : ''}<div class="uu-main"><div class="uu-h"><b>👑 ${esc(d.name)}</b><em>Ultimate</em></div>${inner}</div></div>`;
   if (u.ult) return wrap('have', `<span class="uu-t">${esc(d.line)}</span>`);
   const span = (s: string) => `<span class="uu-t">${s}</span>`;
@@ -808,7 +812,7 @@ function soldierPanel(u: Placed) {
   const owner = run.coop && !mine ? `<i>${esc(run.player(u.owner)?.name ?? '')}'s</i>` : '';
   const stat = `${d.passive ? `<i data-help="Kills by soldiers in its range, and zombies that died in its range.">🤝 <b>${u.kills.toLocaleString('en-US')}</b> assists</i>`
     : `<i data-help="Damage per second against one zombie, with boosts from soldiers nearby.">⚔ <b>${fmtDps(dpsOf(st))}</b> DPS</i><i>💀 <b>${u.kills.toLocaleString('en-US')}</b></i>`}${mine && !run.mode.sandbox ? `<i data-help="${esc(`${name(u.cls)} XP: spend it to unlock tiers.`)}">⭐ <b>${short(xp)}</b> XP</i>` : ''}${owner}`;
-  const frame = (body: string) => upFrame({ title: u.ult ? `👑 ${esc(ultInfo(u.cls, run.ultPath(u)).name)}` : esc(name(u.cls)), pic: `<img class="px" src="${artSrc(unitArt(u.cls, u.tiers, u.ult ? run.ultPath(u) : undefined)) ?? unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
+  const frame = (body: string) => upFrame({ title: u.ult ? `👑 ${esc(ultInfo(u.cls, run.ultPath(u)).name)}` : esc(name(u.cls)), pic: `<img class="px" src="${artSrc(unitArt(u.cls, u.tiers, u.ult ? run.ultPath(u) : undefined, nvgOn(u.cls, u.owner))) ?? unitPic(u.cls, u.tiers)}" alt="">`, picAct: `data-td="info" data-arg="${u.cls}" data-help="${esc(`${name(u.cls)}: ${d.desc} Tap for all its upgrades.`)}"`, u,
     stat, body, sell: mine && !run.mode.noSell ? sellFoot(run.sellValue(u), 'sell') : '' });
   if (targetPick) return frame(targetPicker(u));
   const rows = d.paths!.map((p, i) => {
@@ -1221,7 +1225,7 @@ function showInfo(cls: ClassId) {
   // column 6 is each path's Ultimate (owner 2026-12-05: one per path, with its picture)
   const ultT = (p: number) => { const u = ultInfo(cls, p), m = PATH_ULTS[cls]?.[p]?.mods ?? ULT_MODS;
     return { name: u.name, desc: u.own ? u.line : `${u.line} All three paths at tier 5 at once, ×2.5 damage, 25% faster, more range.`, cost: ultCost(cls), mods: m }; };
-  const ultPic = (p: number) => { const t: [number, number, number] = [0, 0, 0]; t[p] = 5; const src = artSrc(unitArt(cls, t, p)); return src ? `<span class="tt-ulf"><img class="px tp-gun tp-ult" src="${src}" alt=""></span>` : fitPic(cls, [0, 0, 0], p, 5); };
+  const ultPic = (p: number) => { const t: [number, number, number] = [0, 0, 0]; t[p] = 5; const src = artSrc(unitArt(cls, t, p, nvgOn(cls))); return src ? `<span class="tt-ulf"><img class="px tp-gun tp-ult" src="${src}" alt=""></span>` : fitPic(cls, [0, 0, 0], p, 5); };
   const selT = sel ? (sel[1] === 5 ? ultT(sel[0]) : d.paths![sel[0]].tiers[sel[1]]) : null;
   const isOpen = (p: number, k: number) => (k === 5 ? run.ultOpen(cls, p) : run.tierOpen(cls, p, k));
   const tile = (p: number, k: number) => {

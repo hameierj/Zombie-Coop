@@ -5,7 +5,7 @@ import META from './artmeta.json';
 import type { ClassId } from '../core/model.ts';
 
 /** Bump when the art files change, so the offline cache fetches the new ones. */
-export const ART_V = 17;
+export const ART_V = 18;
 /** [w, h, feet x, feet y, gun tip x, gun tip y], and for 3D renders with a laser sight its lens x, y. */
 export type ArtMeta = [number, number, number, number, number, number, ...number[]];
 const meta = META as unknown as Record<string, ArtMeta>;
@@ -73,7 +73,8 @@ export function artCanvas(p: string, h: number, outline = false): { key: string;
  * (helmet at 1, backpack at 2, patches at 4), the gun by the path past tier 3 (SCAR / marksman rifle on path 1, M4 /
  * machine gun on path 2, the M1 otherwise), and attachments from tiers 1, 2 and 4 of paths 1 and 2 (a drum replaces the
  * extended magazine). An Ultimate (`ult` = its path) has its own outfit. */
-export function rifleLook(t: readonly number[], ult?: number): string {
+export function rifleLook(t: readonly number[], ult?: number, nvg = false): string {
+  if (nvg) return `${rifleLook(t, ult)}-nvg`;   // the Night Vision Goggles perk: the same look wearing goggles
   if (ult !== undefined) return `u${Math.max(0, Math.min(2, ult))}`;
   const top = Math.max(t[0], t[1], t[2]), body = top >= 4 ? 3 : top >= 2 ? 2 : top >= 1 ? 1 : 0;
   const gun = t[0] >= 5 ? 'p1t5' : t[0] >= 3 ? 'scar' : t[1] >= 5 ? 'p2t5' : t[1] >= 3 ? 'm4' : 'm1';
@@ -86,9 +87,13 @@ export function rifleLook(t: readonly number[], ult?: number): string {
   a.sort();
   return `b${body}-${gun}` + (a.length ? '-' + a.join('.') : '');
 }
-/** A soldier's picture: its furthest path at that tier (the base look with no upgrades). `ult`: the path of its Ultimate. */
-export function unitArt(cls: ClassId, tiers: readonly number[], ult?: number): string | null {
-  if (cls === 'rifle') { const k = `u/rifle/3d/${rifleLook(tiers, ult)}`; if (meta[k]) return k; }
+/** A soldier's picture: its furthest path at that tier (the base look with no upgrades). `ult`: the path of its Ultimate.
+ * `nvg`: wearing night vision goggles (the Rifleman's perk), when that picture exists. */
+export function unitArt(cls: ClassId, tiers: readonly number[], ult?: number, nvg = false): string | null {
+  if (cls === 'rifle') {
+    if (nvg) { const g = `u/rifle/3d/${rifleLook(tiers, ult, true)}`; if (meta[g]) return g; }
+    const k = `u/rifle/3d/${rifleLook(tiers, ult)}`; if (meta[k]) return k;
+  }
   let p = 0;
   for (let i = 1; i < 3; i++) if ((tiers[i] ?? 0) > (tiers[p] ?? 0)) p = i;
   const t = tiers[p] ?? 0, key = t > 0 ? `u/${cls}/p${p}t${Math.min(5, t)}` : `u/${cls}/base`;
