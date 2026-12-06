@@ -542,7 +542,9 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   `export3d.py`), the renders store its lens (`artmeta` entries 7-8, `cut3d.py`), and the scene draws a short red beam
   from it every frame along the gun's direction (`laserBeam`, `Shooter.lens`/`lensAng`).
 
-## Turning directions (owner 2026-12-05 test; Settings → Turning directions (test): 8 / 16 / 32, `dirCount` in prefs)
+## Turning directions (Settings → Turning directions: 8 / 16 / 32, `dirCount` in prefs)
+- Owner 2026-12-06: "32 looks the best". 32 is the default and the standard for every unit's 3D pictures from now on
+  (17 renders per look; about 8 MB for the Rifleman's 39 looks).
 - The 3D Rifleman pictures come every 45° (`u/rifle/3d/<look>-d0..d4`), with in-betweens for 16 directions (22.5°:
   `-q1/q3/q5/q7`, rendered with `HALF=1 tools/art/rifle3d.py`) and 32 (11.25°: `-o1/o3/…/o15`, `QUART=1`). They are saved
   as `q*.png`/`o*.png` with `meta-q.json`/`meta-o.json` and cut by `cut3d.py` with the rest. `tdShooters` picks among
