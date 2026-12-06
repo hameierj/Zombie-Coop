@@ -5,8 +5,7 @@
 // Wave survival (WAVES, see waves.ts): zombies come in numbered waves with a break between them, at the wave's tier.
 // Every 10th wave ends with a boss. Zombies that reach the barricade damage the base; when it falls the run is over.
 // (The idle game's endless stream and optional hordes are still here, unused while WAVES is on.)
-import { showRanges, skipAnims, live3dOn, dirCount } from '../core/prefs';
-import type { Live3D } from './live3d.ts';
+import { showRanges, skipAnims } from '../core/prefs';
 import { titleUp } from '../ui/title.ts';
 import { overlayUp } from '../ui/unlocks.ts';
 import { coachUp } from '../ui/tutorial.ts';
@@ -55,8 +54,6 @@ const NUM_FONT = '"Saira Condensed", "Arial Narrow", sans-serif';
 const BOSS_HEADSHOT = 10;
 /** Painted soldiers and zombies are drawn this much taller than the code-drawn ones were (the art reads better a bit bigger). */
 const ART_SOLDIER = 1.45, ART_ZOMBIE = 1.12;
-/** Bump when the live 3D models (public/art/3d) change. */
-const L3_V = 2;
 /** At most this many zombies walk on a bending mesh at once; any more use the plain picture (crowded late waves). */
 const ZWALK_MAX = 150;
 /** Every zombie and boss picture, loaded when the battle starts so nothing pops in mid-wave. */
@@ -1372,7 +1369,6 @@ export class BattleScene extends Phaser.Scene {
     this.crowd = fit;   // muzzle flashes and shadows follow the soldiers' size
     if (!this.streamG) this.streamG = this.add.graphics().setDepth(8590).setBlendMode(Phaser.BlendModes.ADD);
     this.streamG.clear();
-    const l3 = this.l3Begin(list, sc);
     for (const u of list) {
       const key = `td-${u.id}`;
       let s = this.shooters.get(key);
@@ -1417,9 +1413,9 @@ export class BattleScene extends Phaser.Scene {
       if (ap0 && artMeta(`${ap0}-aim`)) { tex(`${ap0}-aim`); if (artMeta(`${ap0}-kick`)) tex(`${ap0}-kick`); }   // load the poses before they are needed
       let dirAng: number | undefined;
       if (dirs && ap0) {   // the picture that points closest to where it aims: always facing its last target
-        // 16 directions (Settings test, owner 2026-12-05): 9 pictures 22.5° apart, the in-betweens named q1 q3 q5 q7,
-        // and 32 (11.25°): 17 pictures, the extra in-betweens named o1 o3 ... o15
-        const want = dirCount(), n32 = want === 32 && !!artMeta(`${ap0}-o1`), n16 = !n32 && want >= 16 && !!artMeta(`${ap0}-q1`);
+        // 32 directions (owner 2026-12-06, the standard): 17 pictures 11.25° apart (d0-d4 every 45°, q1 q3 q5 q7 and
+        // o1 o3 ... o15 in between), mirrored for the left; a look missing them falls back to 16 or 8
+        const n32 = !!artMeta(`${ap0}-o1`), n16 = !n32 && !!artMeta(`${ap0}-q1`);
         const steps = n32 ? 16 : n16 ? 8 : 4;
         const dn = (i: number) => (n32 ? (i % 4 === 0 ? `d${i / 4}` : i % 2 === 0 ? `q${i / 2}` : `o${i}`) : n16 ? (i % 2 ? `q${i}` : `d${i / 2}`) : `d${i}`);
         for (let d = 0; d <= steps; d++) tex(`${ap0}-${dn(d)}`);
@@ -1432,18 +1428,8 @@ export class BattleScene extends Phaser.Scene {
       }
       const pa = pose ? tex(pose) : null, ap = pa ? pose : ap0;
       const art = pa ?? (ap0 ? tex(ap0) : null);
-      // live 3D (Settings → 3D units, a test): the model turned to the exact aim
-      const f3 = l3 && u.cls === 'rifle' && !u.hero ? this.l3!.draw(u.id, this.l3Mod!.rifleParts(looks, u.ult ? u.ultP ?? 0 : undefined), s.aim, Math.max(0, Math.min(1, s.recoil / 4))) : null;
       s.lens = undefined;
-      if (f3) {
-        const tk = this.l3Tex(), k = this.l3!.scale;
-        if (!tk.has(f3.name)) { const [x, y, c] = this.l3!.frameRect(f3.name); tk.add(f3.name, 0, x, y, c, c); }
-        s.body.setTexture(tk.key, f3.name).setOrigin(0.5, f3.feet[1] / f3.c).setPosition(fx, fy).setDepth(UD(fy)).setFlipX(false).setRotation(0).setScale(k).setAlpha(1);
-        s.mesh?.setVisible(false); s.mesh0?.setVisible(false); s.gunArt?.setVisible(false);
-        const at = (p: [number, number]): [number, number] => [fx + (p[0] - f3.feet[0]) * k, fy + (p[1] - f3.feet[1]) * k];
-        s.tip = at(f3.tip); s.kickOff = undefined;
-        if (f3.lens) { s.lens = at(f3.lens); s.lensAng = s.aim; }
-      } else if (art) {
+      if (art) {
         const m = art.m, k = (HERO_H * RES * sc * ART_SOLDIER) / refHeight(ap!) * (m[1] / art.h);
         // The picture moves as one piece (owner 2026-12-04: cutting the gun out of the painting split it in two on every
         // shot, with a hand sliding off and a notch in the body). A shot nudges the whole soldier back along the aim with
@@ -1492,7 +1478,7 @@ export class BattleScene extends Phaser.Scene {
       if (s.lens && s.body.visible) this.laserBeam(s.lens, s.lensAng ?? s.aim, fit);
       // the Rally Point perk's look: a Rifleman with no Support upgrades still has a small aura, and stands in a faint ring
       if (u.cls === 'rifle' && !u.hero && !u.ult && !u.tiers[2] && st.aura && s.body.visible) { this.streamG.lineStyle(1.2 * px * fit, 0xffd84a, 0.22); this.streamG.strokeEllipse(fx, fy, 26 * px * fit, 9 * px * fit); }
-      s.gun.setVisible(u.hero !== 'chad' && !art && !f3).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(UD(fy) + 0.01).setScale(sc);
+      s.gun.setVisible(u.hero !== 'chad' && !art).setPosition(Math.round(gx), Math.round(gy)).setRotation(s.aim + swing).setFlipY(Math.cos(s.aim) < 0).setDepth(UD(fy) + 0.01).setScale(sc);
       if (u.cls === 'zoo' || u.cls === 'drone') this.tdPets(u, st, fx, fy, dt, looks);
       s.flash.setScale(sc * (s.flashK ?? 1) * (s.tip ? FLASH_ART : 1) * (s.flashS ?? 1) * (0.75 + 0.25 * Math.max(0, s.flashT) / 0.06)).setRotation(s.aim + (s.flashJ ?? 0));
       s.flashT -= TD ? dt / Math.max(1, run.speed) : dt;   // (the muzzle flash on the real clock too, like tracers)
@@ -1501,29 +1487,6 @@ export class BattleScene extends Phaser.Scene {
       if (dt > 0 && this.phase === 'wave') { this.tdFire(u, st, s, dt); if (st.zone?.aimed) this.tdZoneAimed(u, st, s, dt); }
       if (u.cls === 'flamer' && !u.hero && this.phase === 'wave' && (s.idle ?? 9) < 0.45 && s.tx !== undefined) this.flameStream(s, this.shotFx(u, st), dt);
     }
-    if (l3 && this.l3!.dirty) this.l3Tex().source[0].update();
-  }
-  // ---------- live 3D soldiers (owner 2026-12-05 test; src/game/live3d.ts) ----------
-  private l3?: Live3D; private l3Mod?: typeof import('./live3d.ts'); private l3Loading = false; private l3Key = '';
-  /** Ready to draw 3D soldiers this frame? Loads three.js and the models the first time the switch is on. */
-  private l3Begin(list: Placed[], sc: number): boolean {
-    if (!live3dOn() || !list.some((u) => u.cls === 'rifle' && !u.hero)) return false;
-    if (!this.l3) {
-      if (!this.l3Loading) {
-        this.l3Loading = true;
-        import('./live3d.ts').then((m) => { this.l3Mod = m; this.l3 = new m.Live3D('./art/3d/rifle/', `?v=${L3_V}`); })
-          .catch((e) => log('error', `3D units: ${(e as Error).message}`));
-      }
-      return false;
-    }
-    const ref = 'u/rifle/3d/b0-m1-d0', m = artMeta(ref);
-    return this.l3.begin(HERO_H * RES * sc * ART_SOLDIER * (m ? m[1] / refHeight(ref) : 1.2), new Set(list.map((u) => u.id)));
-  }
-  /** The atlas as a Phaser texture (a new one whenever the cell size changes, so old frames don't linger). */
-  private l3Tex(): Phaser.Textures.Texture {
-    const key = `live3d-${this.l3!.layout}`;
-    if (key !== this.l3Key) { if (this.l3Key && this.textures.exists(this.l3Key)) this.textures.remove(this.l3Key); this.l3Key = key; }
-    return this.textures.exists(key) ? this.textures.get(key) : this.textures.addImage(key, this.l3!.canvas as unknown as HTMLImageElement)!;
   }
   /** A laser sight's beam: short, red, fading out (owner 2026-12-05: it should always show). */
   private laserBeam([x, y]: [number, number], ang: number, fit: number) {

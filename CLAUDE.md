@@ -538,30 +538,17 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   rim light (the old single sun looked flat); `cut3d.py` sharpens after the reduction. About 1 minute a look, 2 at once.
   The laser hangs from the barrel's underside near 0.7 of the gun (`barrel_bot`), not the gun's lowest point (the magazine).
 - Upgrade buttons show the item a tier gives (owner 2026-12-05), not the whole soldier: `u/<cls>/item/p{p}t{t}` (`fitPic`
-- Laser sight (owner 2026-12-05: it should always show): the laser hangs under the barrel (`soldier3d.py`,
-  `export3d.py`), the renders store its lens (`artmeta` entries 7-8, `cut3d.py`), and the scene draws a short red beam
+  in `td.ts`, `.tp-item`), cut by `tools/art/items.py` from the Gemini attachment / gun pictures and knowledge icons.
+- Laser sight (owner 2026-12-05: it should always show): the laser hangs under the barrel (`soldier3d.py`), the renders store its lens (`artmeta` entries 7-8, `cut3d.py`), and the scene draws a short red beam
   from it every frame along the gun's direction (`laserBeam`, `Shooter.lens`/`lensAng`).
 
-## Turning directions (Settings → Turning directions: 8 / 16 / 32, `dirCount` in prefs)
-- Owner 2026-12-06: "32 looks the best". 32 is the default and the standard for every unit's 3D pictures from now on
-  (17 renders per look; about 8 MB for the Rifleman's 39 looks).
-- The 3D Rifleman pictures come every 45° (`u/rifle/3d/<look>-d0..d4`), with in-betweens for 16 directions (22.5°:
-  `-q1/q3/q5/q7`, rendered with `HALF=1 tools/art/rifle3d.py`) and 32 (11.25°: `-o1/o3/…/o15`, `QUART=1`). They are saved
-  as `q*.png`/`o*.png` with `meta-q.json`/`meta-o.json` and cut by `cut3d.py` with the rest. `tdShooters` picks among
-  5, 9 or 17 pictures (`dn`), mirrored for the left, falling back to fewer when a set is missing. Live 3D overrides it.
-
-## Live 3D units (owner 2026-12-05 test; Settings → 3D units (test), off by default, `live3dOn` in prefs)
-- `src/game/live3d.ts` (three.js, loaded only when the switch is on): the Rifleman drawn live from light models in
-  `public/art/3d/rifle` (bodies ~7k triangles posed holding a rifle with a `mount` empty; guns with every attachment as an
-  `att-<name>` part and `tip` / `tip-suppressor` / `lens` empties; made by `tools/art/export3d.py` from the rigged Meshy
-  models). Bump `L3_V` in the scene when they change.
-- One small renderer draws each soldier into its own cell of an atlas canvas (35° orthographic camera, toon shading,
-  inverted-hull outline on welded geometry, colour boost), only when its look, facing or recoil changed; the atlas is as
-  big as the soldiers need, drawn 1.5x (`SS`) and scaled down. The scene shows each cell as the soldier's sprite
-  (`l3Begin`, `l3Tex`, the `f3` branch in `tdShooters`), so depth sorting, shots and flashes work as before; the model
-  turns to the exact aim (`s.aim` → ground yaw), and the muzzle and lens come from the model. Falls back to the pictures
-  until the models load. Turning it on also turns the FPS counter on.
-  in `td.ts`, `.tp-item`), cut by `tools/art/items.py` from the Gemini attachment / gun pictures and knowledge icons.
+## 32 directions (owner 2026-12-06: the standard for every unit; live 3D and the 8/16 setting were removed)
+- 3D-rendered soldiers turn in 32 directions: 17 pictures per look, 11.25° apart, mirrored for the left. Names: `-d0..d4`
+  every 45°, `-q1/q3/q5/q7` (22.5°, rendered with `HALF=1 tools/art/rifle3d.py`) and `-o1/o3/…/o15` (11.25°, `QUART=1`),
+  saved as `q*.png`/`o*.png` with `meta-q.json`/`meta-o.json` and cut by `cut3d.py` with the rest. `tdShooters` picks the
+  nearest (`dn`), falling back to 16 or 8 when a look is missing a set. About 8 MB for the Rifleman's 39 looks.
+- Live 3D (three.js models drawn in the browser) was tried and dropped (owner 2026-12-06): it looked only a little better
+  and costs far more on a phone than pictures.
 
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
