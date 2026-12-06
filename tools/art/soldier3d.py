@@ -129,6 +129,52 @@ for side in ('Right', 'Left'):
   e.location = (grip if side == 'Right' else fore) + fwd * 0.3 * k; c.target = e; c.influence = 0.6
 bpy.context.view_layer.update()
 
+# ---- night vision goggles (NVG=1; owner 2026-12-06: shown on every look once the Night Vision Goggles perk is learned) ----
+# Built here from simple shapes: two tubes flipped down over the eyes on a mount up to the helmet (a strap round a cap or
+# a bare head), dark olive, with glowing green lenses.
+if os.environ.get('NVG') == '1':
+  dg = bpy.context.evaluated_depsgraph_get(); pts = []
+  for o in meshes:
+    e = o.evaluated_get(dg); me = e.to_mesh(); pts += [e.matrix_world @ v.co for v in me.vertices]; e.to_mesh_clear()
+  hb, ht = head('Head'), M @ bone('head_end').head
+  hx = hb.x; eyez = hb.z + (ht.z - hb.z) * 0.42
+  band = [p for p in pts if abs(p.z - eyez) < 0.02 * k]
+  mid = [p for p in band if abs(p.x - hx) < 0.05 * k]
+  fy = min(p.y for p in mid)                         # the face's front at eye height (the body faces -y)
+  hw = max(p.x for p in band if abs(p.y - fy) < 0.25 * k) - min(p.x for p in band if abs(p.y - fy) < 0.25 * k)
+  hw = min(hw, 0.5 * k)
+  def mat(n, col, emit=0.0):
+    m = bpy.data.materials.new(n); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*col, 1); b.inputs['Roughness'].default_value = 0.55
+    if emit: b.inputs['Emission Color'].default_value = (*col, 1); b.inputs['Emission Strength'].default_value = emit
+    return m
+  dark, lens, metal = mat('nvg', (0.045, 0.055, 0.04)), mat('nvg-lens', (0.2, 0.9, 0.3), 1.2), mat('nvg-mount', (0.12, 0.12, 0.11))
+  r, L, sep = 0.095 * hw, 0.2 * hw, 0.215 * hw
+  y0 = fy - 0.02 * k
+  goggles = []
+  def add(o, m): o.data.materials.append(m); goggles.append(o); return o
+  for sx in (-1, 1):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=r, depth=L, location=(hx + sx * sep, y0 - L / 2, eyez), rotation=(math.radians(90), 0, 0))
+    add(bpy.context.object, dark)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=r * 1.12, depth=L * 0.18, location=(hx + sx * sep, y0 - L * 0.95, eyez), rotation=(math.radians(90), 0, 0))
+    add(bpy.context.object, dark)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=r * 0.78, depth=0.004 * k, location=(hx + sx * sep, y0 - L * 1.05, eyez), rotation=(math.radians(90), 0, 0))
+    add(bpy.context.object, lens)
+  bpy.ops.mesh.primitive_cube_add(size=1, location=(hx, y0 - L * 0.35, eyez + r * 0.2)); o = bpy.context.object
+  o.scale = (sep * 1.3, L * 0.5, r * 1.1); add(o, dark)                       # the bridge between the tubes
+  top = eyez + (ht.z - eyez) * 0.3                                          # the mount up to the helmet's front
+  bpy.ops.mesh.primitive_cube_add(size=1, location=(hx, y0 - L * 0.25, (eyez + top) / 2 + r * 0.4)); o = bpy.context.object
+  o.scale = (r * 1.2, r * 0.9, top - eyez); add(o, metal)
+  bpy.ops.mesh.primitive_cube_add(size=1, location=(hx, y0 - L * 0.1, top + r * 0.4)); o = bpy.context.object
+  o.scale = (r * 2.2, r * 1.2, r * 1.1); add(o, metal)
+  if os.environ.get('NVG_STRAP') == '1':                                     # no helmet to clip it to: a strap round the head
+    bpy.ops.mesh.primitive_torus_add(major_radius=hw * 0.53, minor_radius=0.012 * k, location=(hx, (fy + hb.y) / 2 + 0.03 * k, top + r * 0.3))
+    add(bpy.context.object, dark)
+  for o in goggles:
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+    bpy.ops.object.shade_smooth()
+  meshes += goggles
+
 # ---- materials, light, camera (as render3d.py) ----
 for o in [o for o in bpy.data.objects if o.type == 'MESH']:
   for slot in o.material_slots:
@@ -161,8 +207,12 @@ meta = {}
 QUART = os.environ.get('QUART') == '1'
 HALF = os.environ.get('HALF') == '1' or QUART
 PFX, STEP = ('o', 11.25) if QUART else ('q', 22.5)
-for di in (range(1, 16, 2) if QUART else [1, 3, 5, 7] if HALF else range(5)):
-  piv.rotation_euler = (0, 0, math.radians(di * STEP if HALF else [0, 45, 90, 135, 180][di]))
+# ALL=1: all 17 pictures of the 32 directions in one go (d0-d4, q1-q7, o1-o15), with the three meta files
+ALL = os.environ.get('ALL') == '1'
+if ALL: views = [(f'd{i}', i * 45) for i in range(5)] + [(f'q{i}', i * 22.5) for i in (1, 3, 5, 7)] + [(f'o{i}', i * 11.25) for i in range(1, 16, 2)]
+else: views = [(f'{PFX}{i}' if HALF else f'd{i}', (i * STEP) if HALF else [0, 45, 90, 135, 180][i]) for i in (range(1, 16, 2) if QUART else [1, 3, 5, 7] if HALF else range(5))]
+for nm, deg in views:
+  piv.rotation_euler = (0, 0, math.radians(deg))
   bpy.context.view_layer.update()
   fp = piv.matrix_world @ feet
   tgt = Vector((fp.x, fp.y, ground + H * 0.5))
@@ -171,10 +221,12 @@ for di in (range(1, 16, 2) if QUART else [1, 3, 5, 7] if HALF else range(5)):
   bpy.context.view_layer.update()
   f2 = world_to_camera_view(sc, cam, fp)
   t2 = world_to_camera_view(sc, cam, g.matrix_world @ tip_local)
-  nm = f'{PFX}{di}' if HALF else f'd{di}'
   sc.render.filepath = os.path.join(out, f'{nm}.png'); bpy.ops.render.render(write_still=True)
   meta[nm] = {'feet': [round(f2.x, 4), round(1 - f2.y, 4)], 'tip': [round(t2.x, 4), round(1 - t2.y, 4)]}
   if lens_local is not None:
     l2 = world_to_camera_view(sc, cam, g.matrix_world @ lens_local); meta[nm]['lens'] = [round(l2.x, 4), round(1 - l2.y, 4)]
-  print('rendered', di, flush=True)
-json.dump(meta, open(os.path.join(out, f'meta-{PFX}.json' if HALF else 'meta.json'), 'w'))
+  print('rendered', nm, flush=True)
+if ALL:
+  for f, x in (('meta-q.json', 'q'), ('meta-o.json', 'o')): json.dump({k: v for k, v in meta.items() if k[0] == x}, open(os.path.join(out, f), 'w'))
+  json.dump({k: v for k, v in meta.items() if k[0] == 'd'}, open(os.path.join(out, 'meta.json'), 'w'))
+else: json.dump(meta, open(os.path.join(out, f'meta-{PFX}.json' if HALF else 'meta.json'), 'w'))

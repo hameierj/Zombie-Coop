@@ -201,6 +201,11 @@ export class Run {
     if (!k) { k = knowEffects((this.player(owner)?.know ?? []).filter((id) => KNOWLEDGE.some((n) => n.id === id))); this.knowByOwner.set(owner, k); }
     return k;
   }
+  /** Has this player learned a knowledge perk (and is it in effect)? For looks, e.g. the Rifleman's Night Vision Goggles. */
+  hasPerk(owner: string, id: string): boolean {
+    if (this.s?.room) return (this.player(owner)?.know ?? []).includes(id);
+    return this.knowOn && (this.profile.know ?? []).includes(id);   // (called every frame: no filtering)
+  }
   buyKnow(id: string) {
     if (this.knowPoints < 1 || !knowOpen(id, this.knowOwned)) return false;
     this.profile.know = [...this.knowOwned, id];
