@@ -5,12 +5,18 @@
 #   attachment models in ATTDIR, default MODELDIR/../att)
 # How each holds its weapon (HOLD for soldier3d.py, the weapon's length in metres; the Pistoleer's Rapid path is akimbo).
 HOLD = {'pistol': ('pistol', 0.36), 'shotgun': ('rifle', 1.0), 'sniper': ('rifle', 1.25), 'flamer': ('rifle', 1.0),
-        'mg': ('rifle', 1.15), 'grenade': ('rifle', 0.9), 'rail': ('rifle', 1.2), 'tesla': ('rifle', 1.1)}
+        'mg': ('rifle', 1.15), 'grenade': ('rifle', 0.9), 'rail': ('rifle', 1.2), 'tesla': ('rifle', 1.1),
+        'bow': ('bow', 0.85), 'mortar': ('ground', 0.75), 'drone': ('drone', 0.55)}
+# a weapon that is held differently from the unit's own, or is its own size (the Archer's crossbows are shouldered; the
+# Mortar's ground weapons and the Drone Op's drones each have their own length)
+HOLDG = {'bow': {'g2': ('rifle', 0.95), 'g3': ('rifle', 0.9), 'g4': ('rifle', 1.0)},
+         'mortar': {'g1': ('ground', 0.8), 'g2': ('ground', 1.5), 'g3': ('ground', 1.1), 'g4': ('ground', 1.7), 'g5': ('ground', 0.8), 'g6': ('ground', 0.85)},
+         'drone': {'g1': ('drone', 0.65), 'g2': ('drone', 0.75), 'g3': ('drone', 0.7), 'g4': ('drone', 0.85), 'g5': ('drone', 0.6), 'g6': ('drone', 0.9)}}
 AKIMBO = {'pistol': ('g3', 'g4')}
 # Items that are not held (the Machine Gunner's sandbag nest and bunker, the Tesla's coil towers): the soldier keeps his starting gun in those looks.
 GUNSUB = {'mg': {'g5': 'g0', 'g6': 'g0'}, 'tesla': {'g5': 'g0', 'g6': 'g0'}}
 # guns whose muzzle is the thicker end (a big flash hider and a slim wooden stock fool the thickness test)
-FLIPGUN = {'mg': {'g0'}}
+FLIPGUN = {'mortar': {'g4'}}   # the rocket truck: its picture has the rockets pointing left
 # Attachments a tier puts on the gun (owner 2026-12-07: like the Rifleman's, they show on the unit): (path, tier, part).
 # They stay on through later guns. An Ultimate keeps its own path's parts. Must match `ATT3D` in src/game/artlib.ts.
 ATT = {'pistol': [(0, 4, 'reddot'), (1, 2, 'extmag'), (2, 1, 'laser'), (2, 2, 'light')],
@@ -38,12 +44,13 @@ def all_looks():
   for u in range(3): n, v = look(None, u); out[n] = v
   return out
 if __name__ == '__main__':
-  C, M, OUT = sys.argv[1:4]; P = int(sys.argv[4]) if len(sys.argv) > 4 else 2; hold, glen = HOLD[C]
+  C, M, OUT = sys.argv[1:4]; P = int(sys.argv[4]) if len(sys.argv) > 4 else 2
   AD = os.environ.get('ATTDIR', os.path.join(os.path.dirname(M.rstrip('/')), 'att'))
   looks = all_looks(); print(len(looks), 'looks', flush=True)
   def go(item):
     n, (body, gun, at) = item
     if os.path.exists(f'{OUT}/{n}/meta-o.json'): return n + ' skip'
+    hold, glen = HOLDG.get(C, {}).get(GUNSUB.get(C, {}).get(gun, gun), HOLD[C])
     env = dict(os.environ, HOLD=hold, GUNLEN=str(glen), ALL='1', ATTK=str(ATTK.get(C, 1.5)), AKIMBO='1' if gun in AKIMBO.get(C, ()) else '0',
                FLIPGUN='1' if GUNSUB.get(C, {}).get(gun, gun) in FLIPGUN.get(C, ()) else '0')
     cmd = ['python3', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soldier3d.py'), f'{M}/{body}-rig.glb', f'{M}/{GUNSUB.get(C, {}).get(gun, gun)}.glb', f'{OUT}/{n}'] + [f'{x}={AD}/{x}.glb' for x in at]
