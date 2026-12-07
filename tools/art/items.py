@@ -26,6 +26,17 @@ def cutout(p, tol=38):
       if 0 <= ny < h and 0 <= nx < w and near[ny, nx] and not out[ny, nx]: out[ny, nx] = True; q.append((ny, nx))
   if bg[0] > 200 and bg[2] > 200 and bg[1] < 80:   # magenta: every magenta pixel goes, holes included, and pink fringes lose their tint
     mag = (im[..., 0] - im[..., 1] > 90) & (im[..., 2] - im[..., 1] > 90); out |= mag
+  # drop stray pieces: smudges (no dark outline) and specks far smaller than the item
+  from scipy import ndimage
+  hole, nh = ndimage.label(near & ~out)   # background showing through enclosed gaps (inside a net or a trigger guard)
+  if nh: hs = ndimage.sum(np.ones_like(hole), hole, np.arange(1, nh + 1)); out |= np.isin(hole, np.arange(1, nh + 1)[hs >= h * w * 0.002])
+  lab, n = ndimage.label(~out)
+  if n > 1:
+    idx = np.arange(1, n + 1); size = ndimage.sum(np.ones_like(lab), lab, idx)
+    dark = ndimage.mean((im.max(2) < 80).astype(float), lab, idx)   # share of dark outline pixels: items are outlined, smudges are not
+    inked = dark >= 0.015; big = size[inked].max() if inked.any() else size.max()
+    keep = inked & (size >= big * 0.04) if inked.any() else size == size.max()
+    out |= ~np.isin(lab, idx[keep])
   a = Image.fromarray(np.where(out, 0, 255).astype('uint8'))
   rgba = Image.open(p).convert('RGBA'); rgba.putalpha(a); return rgba.crop(a.getbbox())
 for arg in sys.argv[3:]:
