@@ -237,14 +237,15 @@ elif HOLD == 'drone':
     b.inputs['Base Color'].default_value = (*col, 1)
     if emit: b.inputs['Emission Color'].default_value = (*col, 1); b.inputs['Emission Strength'].default_value = emit
     o.data.materials.append(m); return o
-  tc = Vector((chest.x, sh.y - 0.27 * k, sh.z - 0.24 * k)); tilt = Matrix.Rotation(math.radians(-55), 4, 'X')
-  tab = boxm('tablet', (0.27 * k, 0.18 * k, 0.018 * k), (0.06, 0.06, 0.07))
-  scr = boxm('screen', (0.23 * k, 0.14 * k, 0.004 * k), (0.25, 0.75, 1.0), 2.5)
+  tc = Vector((chest.x, sh.y - 0.27 * k, sh.z - 0.24 * k)); tilt = Matrix.Rotation(math.radians(-30), 4, 'X')
+  tab = boxm('tablet', (0.32 * k, 0.22 * k, 0.02 * k), (0.32, 0.33, 0.3))
+  scr = boxm('screen', (0.28 * k, 0.18 * k, 0.004 * k), (0.25, 0.75, 1.0), 2.5)
   tab.matrix_world = Matrix.Translation(tc) @ tilt
   scr.matrix_world = Matrix.Translation(tc) @ tilt @ Matrix.Translation((0, 0, 0.011 * k))
-  grip = tc + Vector((sgn * 0.13 * k, 0.02 * k, 0)); fore = tc + Vector((-sgn * 0.13 * k, 0.02 * k, 0))
+  grip = tc + Vector((sgn * 0.16 * k, 0.02 * k, 0)); fore = tc + Vector((-sgn * 0.16 * k, 0.02 * k, 0))
   # the drone hovers by his shoulder, nose forward
-  P = Vector((sh.x + sgn * 0.4 * k, sh.y - 0.25 * k, sh.z + 0.32 * k))
+  dw = max(v.y for v in loc) - min(v.y for v in loc)   # the drone's width
+  P = Vector((sh.x + sgn * (0.12 * k + dw / 2), sh.y - 0.15 * k, sh.z + 0.45 * k))
   g.matrix_world = Matrix.Translation(P - (R @ Vector((L / 2, 0, (top + bot) / 2)))) @ R; bpy.context.view_layer.update()
   tip_local = Vector((L, 0, (top + bot) / 2))
   RPOLE = sh + Vector((sgn * 0.3 * k, 0.1 * k, -0.5 * k)); LPOLE = lsh + Vector((-sgn * 0.3 * k, 0.1 * k, -0.5 * k))
