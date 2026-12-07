@@ -192,12 +192,14 @@ export interface Mods {
 }
 /** Something a soldier leaves on the road every `every` seconds, for `dur` seconds, `r` across (like splash).
  * fire burns (dps), frost slows, a trap or mine goes off under the zombies that step on it (`uses` times), gas slows and
- * chokes, a shock field stuns, a bomb is one blast. `aimed`: at a spot the player picks; otherwise where it's shooting. */
-export type ZoneKind = 'fire' | 'frost' | 'trap' | 'mine' | 'gas' | 'shock' | 'bomb' | 'shredder';
+ * chokes, a shock field stuns, a bomb is one blast, water (the Handyman's burst pipe) pushes zombies back at `push` times
+ * their walking speed, up to `pushMax` of the road each, and slows when the spray freezes.
+ * `aimed`: at a spot the player picks; otherwise where it's shooting. */
+export type ZoneKind = 'fire' | 'frost' | 'trap' | 'mine' | 'gas' | 'shock' | 'bomb' | 'shredder' | 'water';
 /** Flying units: they fight from where they are in the air, not from where they were placed. They fly to a station
  * (a road spot the player picks; `Placed.aim`) at `speed` map units a second; `orbit` > 0 circles it at that radius. */
 export const FLYERS: Partial<Record<ClassId, { orbit: number; speed: number }>> = { heli: { orbit: 0, speed: 320 }, plane: { orbit: 210, speed: 430 } };
-export interface ZoneDef { kind: ZoneKind; name: string; every: number; dur: number; r: number; dps?: number; dmg?: number; slow?: number; stun?: number; uses?: number; aimed?: boolean }
+export interface ZoneDef { kind: ZoneKind; name: string; every: number; dur: number; r: number; dps?: number; dmg?: number; slow?: number; stun?: number; uses?: number; aimed?: boolean; push?: number; pushMax?: number }
 /** How far from the soldier an aimed spot can be, as a multiple of its range (never less than MIN_AIM of the map). */
 export const AIM_REACH = 1.6, MIN_AIM = 0.45;
 /** After a boss stun (`Mods.bossStun`) wears off, the boss can't be stunned that way again for this long. */
@@ -287,10 +289,10 @@ export const SOLDIERS: SoldierDef[] = [
   // Plane: circles the spot you pick, strafing what it passes. Fighter = guns; Bomber = bombs; Cargo = a flying gun platform that pays.
   { cls: 'plane', level: 6, cost: 1200, dmg: 2, rate: 2, range: 0.24, targets: 2, crit: 0, desc: 'You place its hangar; the plane flies a route you choose (round its base, round the map, or a figure of eight), firing on zombies anywhere on the map.',
     paths: U.plane.paths },
-  // Cryo Trooper (owner 2026-12-01): the freeze unit. A short-range spray that slows everything it reaches and freezes
-  // some of it solid. Deep Freeze locks a crowd down, Shatter makes frozen zombies take more damage (and hits hard
-  // itself), Blizzard freezes a patch of road you pick. White, Grey and Purple zombies don't slow or freeze.
-  { cls: 'cryo', level: 4, cost: 500, dmg: 1, rate: 0.6, range: 0.3, targets: 6, crit: 0, slow: 0.3, stun: 0.1, desc: 'Sprays freezing mist over up to 6 zombies: slows them by 30% and freezes one in ten solid for a moment.',
+  // Handyman (owner 2026-12-07; replaced the Cryo Trooper under the same id): melee with a wrench. Handyman = bigger
+  // tools and raw damage, Electrician = speed and live wires on the road, Plumber = a burst pipe that pushes zombies back
+  // and then freezes into an icy patch.
+  { cls: 'cryo', level: 4, cost: 450, dmg: 2, rate: 1, range: 0.17, targets: 2, crit: 0, desc: 'Melee: whacks the zombies within reach with a big wrench, two at a time.',
     paths: U.cryo.paths },
 ];
 export const soldierDef = (c: ClassId) => SOLDIERS.find((s) => s.cls === c)!;
@@ -330,7 +332,7 @@ export const ULTIMATES: Record<string, { name: string; line: string }> = {
   engineer: { name: 'The Master Builder', line: 'Death traps, The Maw and a sentry nest.' },
   zoo: { name: 'Lord of Beasts', line: 'Thunderbirds, the king of the jungle and sabretooths.' },
   heli: { name: 'The Sky Dreadnought', line: 'Sky reaper, sky fortress and night stalker.' },
-  cryo: { name: 'The Winter King', line: 'Ice age, glacier breaker and permafrost at once.' },
+  cryo: { name: 'Master Tradesman', line: 'Chainsaw, power grid and commercial freezer at once.' },
   plane: { name: 'The Ace of Aces', line: 'Air superiority, a flying fortress and a sky battleship.' },
 };
 /** The unit rework (owner 2026-12-06: path 1 damage, path 2 speed, path 3 utility) put these units' paths in a new

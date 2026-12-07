@@ -1,43 +1,47 @@
 import { t, type Unit } from './kit.ts';
 
-// Cryo Trooper (rework, owner 2026-12-06; doc "Unit Rework: Every Unit"): a short freezing spray over a crowd that
-// slows and sometimes freezes. Shatter = damage to frozen zombies (an Icicle Lance at 3, an ice hammer launcher at 5);
-// Deep Freeze = freeze chance and crowds (a Cryo Cannon at 3, twin cryo cannons that stop bosses at 5); Blizzard = an
-// aimed frost patch (from tier 3; a snow cannon whose patch never thaws at 5).
+// Handyman (owner 2026-12-07; replaces the Cryo Trooper under the same id, so old saves keep their unit): melee with a
+// wrench. Handyman = raw damage through bigger tools (a power drill at 3, an industrial chainsaw at 5); Electrician =
+// speed, and from tier 3 live wires laid across the road at a spot you pick (a shock field); Plumber = a burst pipe at a
+// spot you pick whose stream pushes zombies back (a 'water' zone), and from tier 2 the spray freezes: an icy patch that
+// grows and slows harder through a chest freezer to a walk-in commercial freezer.
+const pipe = (name: string, r: number, push: number, slow = 0, stun = 0) =>
+  ({ kind: 'water' as const, name, every: 2, dur: 2.6, r, push, pushMax: 0.05 + push * 0.03, slow, stun, aimed: true });
+const wire = (name: string, r: number, dps: number, stun: number) => ({ kind: 'shock' as const, name, every: 5, dur: 5.4, r, dps, stun, aimed: true });
 export const unit: Unit = {
   paths: [
-    { name: 'Shatter', tiers: [
-      t('Ice Shards', 350, '+1 damage.', { dmg: 1 }),
-      t('Brittle', 700, 'Chilled zombies take 15% more damage from everyone.', { mark: 0.15 }),
-      t('Icicle Lance', 2600, 'An icicle lance: +3 damage, breaks armour.', { dmg: 3, ap: true, evo: 1 }),
-      t('Shatter', 8500, '+6 damage; chilled zombies take 30% more; double damage to big zombies.', { dmg: 6, mark: 0.3, bossDmg: 2, evo: 1 }),
-      t('Glacier Breaker', 50000, 'An ice hammer launcher: +25 damage, triple damage to big zombies; chilled zombies take 50% more.', { dmg: 25, bossDmg: 3, mark: 0.5, evo: 1 }),
+    { name: 'Handyman', tiers: [
+      t('Heavy Wrench', 300, '+1 damage.', { dmg: 1 }),
+      t('Claw Hammer', 650, '+1 damage and breaks armour.', { dmg: 1, ap: true }),
+      t('Power Drill', 2400, 'A power drill: +4 damage, drills through 1 more zombie.', { dmg: 4, targets: 1, evo: 1 }),
+      t('Circular Saw', 7500, '+7 damage, cuts through 2 more, double damage to big zombies.', { dmg: 7, targets: 2, bossDmg: 2, evo: 1 }),
+      t('Industrial Chainsaw', 48000, 'An industrial chainsaw: +28 damage, triple damage to big zombies, chews through everything in reach.', { dmg: 28, bossDmg: 3, targets: 3, splash: 0.03, evo: 1 }),
     ] },
-    { name: 'Deep Freeze', tiers: [
-      t('Colder Mist', 300, 'Slows by 45%.', { slow: 0.45 }),
-      t('Flash Freeze', 650, 'Freezes a quarter of what it hits.', { stun: 0.25 }),
-      t('Cryo Cannon', 2200, 'A cryo cannon: freezes 40%, +4 pierce, fires 30% faster.', { stun: 0.4, targets: 4, rate: 1.3, evo: 0 }),
-      t('Whiteout', 7500, 'Slows by 65%, freezes 55%, +6 pierce.', { slow: 0.65, stun: 0.55, targets: 6, evo: 0 }),
-      t('Ice Age', 45000, 'Twin cryo cannons: slows by 80%, freezes 75%, +12 pierce, and stops even a boss for 1.5 seconds (then not again for 6).', { slow: 0.8, stun: 0.75, targets: 12, bossStun: 1.5, evo: 0 }),
+    { name: 'Electrician', tiers: [
+      t('Rubber Gloves', 300, 'Works 20% faster.', { rate: 1.2 }),
+      t('Cordless Driver', 600, 'Works 25% faster.', { rate: 1.25 }),
+      t('Live Wire', 2300, 'Works 25% faster and strings a live wire across the road at a spot you pick: zombies on it are zapped and some stunned.', { rate: 1.25, evo: 0, zone: wire('Live wire', 0.07, 2, 0.2) }),
+      t('Junction Box', 7000, 'Works 40% faster; a bigger tangle of wires that zaps harder and stuns more.', { rate: 1.4, evo: 0, zone: wire('Junction box', 0.09, 5, 0.35) }),
+      t('High Voltage', 42000, 'Works twice as fast; a high-voltage grid that fries anything on it and stuns half.', { rate: 2, evo: 0, zone: wire('High voltage', 0.12, 16, 0.5) }),
     ] },
-    { name: 'Blizzard', tiers: [
-      t('Wide Nozzle', 300, '+3 pierce.', { targets: 3 }),
-      t('Long Hose', 500, '+8% range.', { range: 0.08 }),
-      t('Ice Patch', 2400, 'Freezes a patch of road at a spot you pick: zombies crawl across it (60% slower).', { zone: { kind: 'frost', name: 'Ice patch', every: 8, dur: 6, r: 0.08, slow: 0.6, aimed: true } }),
-      t('Blizzard', 8000, '+6% range; a bigger patch (70% slower) that freezes a third of what steps on it.', { range: 0.06, zone: { kind: 'frost', name: 'Blizzard', every: 7, dur: 6, r: 0.1, slow: 0.7, stun: 0.35, aimed: true } }),
-      t('Permafrost', 40000, 'A snow cannon: a huge patch that never thaws, 85% slower, freezing half of what steps on it.', { zone: { kind: 'frost', name: 'Permafrost', every: 6, dur: 6, r: 0.13, slow: 0.85, stun: 0.5, aimed: true } }),
+    { name: 'Plumber', tiers: [
+      t('Burst Pipe', 400, 'Bursts a pipe beside the road at a spot you pick: its stream pushes zombies back.', { zone: pipe('Burst pipe', 0.07, 1.6) }),
+      t('Frozen Spray', 750, 'The spray freezes in the air: an icy patch that slows zombies by 30%, and the stream still pushes them back.', { zone: pipe('Frozen spray', 0.08, 1.6, 0.3) }),
+      t('Water Main', 2600, 'A water main: a harder push and a wider icy patch that slows by 45%.', { evo: 1, zone: pipe('Water main', 0.1, 2.2, 0.45) }),
+      t('Chest Freezer', 8000, 'A chest freezer by the road: 60% slower over a wider patch, and 15% freeze solid.', { evo: 1, zone: pipe('Chest freezer', 0.12, 2.2, 0.6, 0.15) }),
+      t('Commercial Freezer', 40000, 'A walk-in commercial freezer: a huge patch 80% slower, 40% freeze solid, and the hardest push.', { evo: 1, zone: pipe('Commercial freezer', 0.15, 3, 0.8, 0.4) }),
     ] }],
   ults: [
-    { name: 'Glacier Breaker', line: 'Frost armour and the ice hammer. Frozen zombies shatter: far more damage, 70% more taken from everyone, and 4% die outright.',
-      mods: { dmgMul: 2.5, mark: 0.7, bossDmg: 3.5, execute: 0.04 } },
-    { name: 'The Winter King', line: 'A crown of ice. Freezes whole crowds solid and stops a boss for 2.5 seconds.',
-      mods: { dmgMul: 1.5, rate: 1.3, slow: 0.85, stun: 0.9, targets: 20, splash: 0.04, bossStun: 2.5 } },
-    { name: 'Permafrost', line: 'A snow-caked parka and the snow cannon. The road freezes wherever it aims: a huge patch every 3 seconds that freezes most of what crosses it.',
-      mods: { dmgMul: 1.6, range: 0.06, zone: { kind: 'frost', name: 'Permafrost', every: 3, dur: 8, r: 0.16, slow: 0.9, stun: 0.7, aimed: true } } },
+    { name: 'The Wrecking Crew', line: 'Hard hat, tool belt and a demolition saw. Far more damage, armour means nothing, and big zombies take four times as much.',
+      mods: { dmgMul: 2.5, ap: true, bossDmg: 4, splash: 0.04, targets: 2 } },
+    { name: 'Power Station', line: 'Wired into the grid. Works far faster, and the whole road around the spot crackles: a huge grid that stuns most of what crosses it.',
+      mods: { dmgMul: 1.5, rate: 1.6, zone: { kind: 'shock', name: 'Power station', every: 3, dur: 3.4, r: 0.16, dps: 40, stun: 0.7, aimed: true } } },
+    { name: 'Cold Storage', line: 'A refrigerated warehouse. A vast frozen patch: 90% slower, most of it freezes solid, and the pipes blast zombies right back.',
+      mods: { dmgMul: 1.5, zone: { kind: 'water', name: 'Cold storage', every: 2, dur: 2.6, r: 0.19, push: 3.5, pushMax: 0.16, slow: 0.9, stun: 0.6, aimed: true } } },
   ],
-  know: { chains: ['Shatter', 'Deep Freeze', 'Blizzard'], perks: [
-    [['🧊', 'Sharp Ice', { dmg: 1 }], ['🦴', 'Brittle Bones', { mark: 0.1 }], ['📍', 'Ice Spike', { bossDmg: 1.5 }]],
-    [['🧴', 'Coolant', { stun: 0.3 }], ['🥶', 'Frostbite', { slow: 0.8 }], ['❄️', 'Cold Snap', { targets: 1 }]],
-    [['🚿', 'Long Nozzle', { range: 0.05 }], ['🌨️', 'Snowdrift', { splash: 0.03 }], ['🌧️', 'Hail', { pzone: { kind: 'bomb', name: 'a hail of ice', every: 7, dur: 0, r: 0.07, dmg: 4 } }]],
+  know: { chains: ['Handyman', 'Electrician', 'Plumber'], perks: [
+    [['🔧', 'Torque Wrench', { dmg: 1 }], ['🪚', 'Sharp Blades', { bossDmg: 1.5 }], ['🧰', 'Full Toolbox', { targets: 1 }]],
+    [['⚡', 'Fast Hands', { rate: 1.1 }], ['🔌', 'Spare Fuse', { stun: 0.08 }], ['🔋', 'Battery Pack', { rate: 1.08 }]],
+    [['🚿', 'Long Hose', { range: 0.05 }], ['🧊', 'Ice Maker', { slow: 0.3 }], ['🪣', 'Bucket Brigade', { knock: 0.006 }]],
   ] },
 };

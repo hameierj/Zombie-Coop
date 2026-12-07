@@ -5,10 +5,10 @@
 #   attachment models in ATTDIR, default MODELDIR/../att)
 # How each holds its weapon (HOLD for soldier3d.py, the weapon's length in metres; the Pistoleer's Rapid path is akimbo).
 HOLD = {'pistol': ('pistol', 0.36), 'shotgun': ('rifle', 1.0), 'sniper': ('rifle', 1.25), 'flamer': ('rifle', 1.0),
-        'mg': ('rifle', 1.15), 'grenade': ('rifle', 0.9), 'rail': ('rifle', 1.2)}
+        'mg': ('rifle', 1.15), 'grenade': ('rifle', 0.9), 'rail': ('rifle', 1.2), 'tesla': ('rifle', 1.1)}
 AKIMBO = {'pistol': ('g3', 'g4')}
-# Items that are not held (the Machine Gunner's sandbag nest and bunker): the soldier keeps his starting gun in those looks.
-GUNSUB = {'mg': {'g5': 'g0', 'g6': 'g0'}}
+# Items that are not held (the Machine Gunner's sandbag nest and bunker, the Tesla's coil towers): the soldier keeps his starting gun in those looks.
+GUNSUB = {'mg': {'g5': 'g0', 'g6': 'g0'}, 'tesla': {'g5': 'g0', 'g6': 'g0'}}
 # guns whose muzzle is the thicker end (a big flash hider and a slim wooden stock fool the thickness test)
 FLIPGUN = {'mg': {'g0'}}
 # Attachments a tier puts on the gun (owner 2026-12-07: like the Rifleman's, they show on the unit): (path, tier, part).
