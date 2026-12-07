@@ -52,6 +52,12 @@ g = gm[0]
 if len(gm) > 1:
   for o in gm: o.select_set(True)
   bpy.context.view_layer.objects.active = g; bpy.ops.object.join()
+gmn, gmx = mesh_bounds([g]); ext = gmx - gmn
+# a gun modelled standing up (or along y): turn its longest side onto x first
+if ext.z > ext.x * 1.15 and ext.z >= ext.y:
+  g.data.transform(g.matrix_world); g.matrix_world = Matrix(); g.data.transform(Matrix.Rotation(math.radians(90), 4, 'Y'))
+elif ext.y > ext.x * 1.15:
+  g.data.transform(g.matrix_world); g.matrix_world = Matrix(); g.data.transform(Matrix.Rotation(math.radians(90), 4, 'Z'))
 gmn, gmx = mesh_bounds([g]); L = gmx.x - gmn.x
 # thickness (height) near each end tells the stock (thick) from the muzzle (thin)
 vs = [g.matrix_world @ v.co for v in g.data.vertices]
