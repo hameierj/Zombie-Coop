@@ -1,6 +1,7 @@
 # Weapon models: drop stray pieces Meshy made from faint ghost copies in a reference picture (owner 2026-12-07: the
 # Shotgunner held two shotguns). Keeps the biggest loose piece and every piece whose box overlaps it; the rest goes.
-# usage: [KEEP=n] python3 tools/art/gclean.py IN.glb [OUT.glb]   (no OUT: just report the pieces)
+# ONLY=1 keeps the biggest piece alone (drops muzzle glows modelled as loose streaks).
+# usage: [KEEP=n] [ONLY=1] python3 tools/art/gclean.py IN.glb [OUT.glb]   (no OUT: just report the pieces)
 import os, sys, bpy, bmesh
 from mathutils import Vector
 IN = sys.argv[1]; OUT = sys.argv[2] if len(sys.argv) > 2 else None
@@ -27,7 +28,7 @@ for o in meshes:
   # KEEP=n keeps the n-th biggest piece instead (a ghost made of several smudged copies can outweigh the real gun)
   big = sorted(parts, key=lambda p: -len(p[0]))[min(int(os.environ.get('KEEP', '0')), len(parts) - 1)]; bmn, bmx = big[1], big[2]; pad = (bmx - bmn) * 0.05
   def overlaps(p): return all(p[1][i] <= bmx[i] + pad[i] and p[2][i] >= bmn[i] - pad[i] for i in range(3))
-  drop = [p for p in parts if p is not big and not overlaps(p)]
+  drop = [p for p in parts if p is not big and (os.environ.get('ONLY') == '1' or not overlaps(p))]
   mostly = sorted(len(p[0]) for p in parts)[::-1][:4]
   report.append(f'{o.name}: {len(parts)} pieces, {len(drop)} stray ({sum(len(p[0]) for p in drop)} of {len(bm.verts)} verts) biggest {mostly}')
   if OUT and drop:

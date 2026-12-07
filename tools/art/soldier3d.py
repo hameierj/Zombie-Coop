@@ -58,6 +58,7 @@ vs = [g.matrix_world @ v.co for v in g.data.vertices]
 def tall(x0, x1):
   zs = [v.z for v in vs if x0 <= v.x <= x1]; return (max(zs) - min(zs)) if zs else 0
 muzzle_pos = tall(gmx.x - L * 0.12, gmx.x) < tall(gmn.x, gmn.x + L * 0.12)
+if os.environ.get('FLIPGUN') == '1': muzzle_pos = not muzzle_pos   # this gun's muzzle is its thicker end
 s = GUNLEN * k / L
 # gun frame: origin at the stock end, +x toward the muzzle, z up
 stock = Vector((gmn.x if muzzle_pos else gmx.x, (gmn.y + gmx.y) / 2, (gmn.z + gmx.z) / 2))
@@ -97,7 +98,9 @@ F = min(1.0, max(0.45, GUNLEN / 1.05)) * float(os.environ.get('ATTK', '1')); MAG
 if 'reddot' in atts: added['reddot'] = place('reddot', atts['reddot'], (L * 0.52, top - 0.01 * k, 'bottom'), sizex=0.13 * k * F)
 for sc_n in ('scope', 'nscope'):   # long scopes ride the top of the gun
   if sc_n in atts: added[sc_n] = place(sc_n, atts[sc_n], (L * 0.5, top - 0.01 * k, 'bottom'), sizex=0.32 * k * F)
-if 'suppressor' in atts: added['suppressor'] = place('suppressor', atts['suppressor'], (L - 0.005 * k, (top + bot) / 2 + (top - bot) * 0.22, 'mid'), along='start', sizex=0.2 * k * F)
+if 'suppressor' in atts:   # slid a third of its length back over the barrel, so a thin glowing tip or brake can't leave a gap
+  tipz = sorted(v.co.z for v in g.data.vertices if v.co.x >= L * 0.96) or [(top + bot) / 2]
+  added['suppressor'] = place('suppressor', atts['suppressor'], (L - 0.2 * k * F * 0.35, tipz[len(tipz) // 2], 'mid'), along='start', sizex=0.2 * k * F)
 if 'muzzle' in atts: added['muzzle'] = place('muzzle', atts['muzzle'], (L - 0.005 * k, (top + bot) / 2 + (top - bot) * 0.22, 'mid'), along='start', sizex=0.13 * k * F)
 # the laser hangs under the barrel (owner 2026-12-05: so it, and its beam, always show); with a weapon light there too,
 # the light takes the underside and the laser moves to the side of the barrel
