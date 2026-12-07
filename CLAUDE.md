@@ -162,7 +162,7 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   against a local Postgres (`/usr/lib/postgresql/16`), never by creating rows in the real project.
 - **Heroes** (`src/core/td/heroes.ts`; `placeHero`/`useAbility`/`heroPath`/`heroSoul` in `run.ts`; `tdAbility` and
   `tdHeroTick` in the scene; `heroPanel`/`abilityBar`/`showHeroes` in `td.ts`): one per player (no level tag on the map, owner 2026-12-05: the level shows in its panel), a `Placed` with `hero`
-  set. There is a hero for every kind of soldier except the Cryo Trooper (owner 2026-11-29; 20 in `HEROES`), drawn as that soldier.
+  set. There is a hero for every kind of soldier except the Handyman (owner 2026-11-29; 20 in `HEROES`), drawn as that soldier.
   - Levels 1-20 from hero XP (every kill and wave cleared; `heroXpFor` is 24 x (lv-1)^2, slowed from 16). Every
     level gives something (`heroTrack`): steady growth (`per`), two abilities, and major upgrades at 5, 10, 15 and 20
     (`majors`, as `Mods`), each of which also moves the hero one step up its costume (`heroTiers`, `fit`).
@@ -267,9 +267,15 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   Brutes and Juggernauts (up to 6 / 4 together) with the odd Abomination, not one or two giants; a kind too big for
   five to fit in the wave is rare. Ordinary zombies get `MOB_CLIMB` (0.6, as a power) of the late health climb; bosses
   get all of it.
-- **Cryo Trooper** (owner 2026-12-01; `cls: 'cryo'`, Tech): the freeze unit. A short-range spray that slows (30%) and
-  freezes (10%) up to 6 zombies from the start (`SoldierDef.slow` / `stun`). Deep Freeze locks crowds down (and stops a
-  boss at tier 5), Shatter marks and hits hard, Blizzard freezes an aimed patch of road. It has no hero.
+- **Handyman** (owner 2026-12-07; replaced the Cryo Trooper under the same `cls: 'cryo'`, so saves keep the unit; Tech):
+  melee with a wrench, swung like the Farmer's fork (`shoot` case, `shotFx` style: a jab, a sweep from the Circular Saw).
+  Paths (`units/cryo.ts`): Handyman (raw damage: Power Drill at 3, Industrial Chainsaw at 5), Electrician (speed, and from
+  tier 3 live wires on the road at an aimed spot: a `shock` zone), Plumber (a burst pipe at an aimed spot: a `water` zone
+  whose stream pushes zombies back at `push` times their walk, up to `pushMax` of the road per zombie (`z.pushLeft`; a
+  stronger pipe tops it up; never bosses or big ones), and from Frozen Spray (tier 2) the road ices: slow, then freezes,
+  growing through a Chest Freezer to a walk-in Commercial Freezer). One stream per Handyman (`tdDrop` replaces the old one).
+  Art: new painted base / tiers / Ultimates / item pictures (scratchpad `keys/handy.py`; olive cap, beard, grey work shirt).
+  It has no hero.
 - **Tier 5 prices** were doubled (owner 2026-12-01), except the income tiers already matched to a farm economy.
 - **Hero power** (`HERO_POWER` = 4 in `heroes.ts`): a hero's damage and fire are multiplied by up to 4 by level 20
   (((lv-1)/19)^1.5 of the way there), on top of its levels and major upgrades.

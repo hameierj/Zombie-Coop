@@ -28,7 +28,7 @@ export interface KnowNode { id: string; cat: KnowCat; chain: number; step: 0 | 1
   needs?: string[] }
 const n = (id: string, cat: KnowCat, chain: number, step: 0 | 1 | 2, icon: string, name: string, desc: string, apply: (e: KnowEffects) => void): KnowNode => ({ id, cat, chain, step, icon, name, desc, apply });
 
-export const UNIT_NAMES: Record<ClassId, string> = { pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane', cryo: 'Cryo Trooper' } as Record<ClassId, string>;
+export const UNIT_NAMES: Record<ClassId, string> = { pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane', cryo: 'Handyman' } as Record<ClassId, string>;
 /** A unit perk: [icon, name, what every soldier of that type gets]. */
 type Perk = [string, string, Mods];
 const V = (dmg: number, cap = 15, more: { rate?: number; range?: number; income?: number } = {}): Mods => ({ vet: { dmg, cap, ...more } });
@@ -92,9 +92,9 @@ const UNIT_PERKS: Record<string, { gear: Perk[]; training: Perk[]; tactics: Perk
   heli: { gear: [['🔫', 'Door Gun Mount', { rate: 1.1 }], ['🔦', 'Searchlight Mount', { range: 0.05 }], ['🛡️', 'Armour Plating', { dmgMul: 1.1 }]],
     training: [['🎓', 'Flight School', { range: 0.04 }], ['🌲', 'Nap of the Earth', { crit: 0.08 }], ['⏱️', 'Combat Hours', V(0.02)]],
     tactics: [['🌪️', 'Rotor Wash', { knock: 0.006 }], ['🔄', 'Circle the Zone', { targets: 1 }], ['🎇', 'Flare Pods', { slow: 0.1 }]], supply: ['⛽', 'Fuel Bladder', { range: 0.03 }] },
-  cryo: { gear: [['🧊', 'Insulated Tank', { targets: 2 }], ['❄️', 'Liquid Nitrogen', { dmgMul: 1.15 }], ['🌫️', 'Cold Snap', { slow: 0.1 }]],
-    training: [['🧤', 'Cold Hands', { rate: 1.1 }], ['🎿', 'Arctic Survival', V(0.02)], ['🌬️', 'Steady Spray', { range: 0.04 }]],
-    tactics: [['🧱', 'Black Ice', { mark: 0.1 }], ['💎', 'Ice Pick', { crit: 0.1 }], ['🏔️', 'Avalanche', { splash: 0.02 }]], supply: ['🧴', 'Spare Canister', { rate: 1.06 }] },
+  cryo: { gear: [['🔧', 'Torque Wrench', { dmgMul: 1.15 }], ['🧰', 'Full Toolbox', { targets: 1 }], ['🔌', 'Spare Fuse', { stun: 0.06 }]],
+    training: [['🧤', 'Work Gloves', { rate: 1.1 }], ['🛠️', 'Journeyman', V(0.02)], ['🚿', 'Long Hose', { range: 0.04 }]],
+    tactics: [['🧊', 'Ice Maker', { slow: 0.1 }], ['🪚', 'Sharp Blades', { crit: 0.1 }], ['🪣', 'Bucket Brigade', { knock: 0.006 }]], supply: ['🚐', 'Work Van', { rate: 1.06 }] },
   plane: { gear: [['⚙️', 'Tuned Engine', { rate: 1.1 }], ['🎥', 'Gun Camera', { crit: 0.08 }], ['🛢️', 'Drop Tanks', { rate: 1.06 }]],
     training: [['🎪', 'Barnstorming', { targets: 1 }], ['🌀', 'Dogfighting', { dmgMul: 1.12 }], ['🏅', 'Squadron Ace', V(0.02)]],
     tactics: [['➖', 'Strafing Pass', { rate: 1.08 }], ['⤵️', 'Dive Bombing', { splash: 0.02 }], ['🎨', 'Nose Art', { crit: 0.05, critx: 1 }]], supply: ['🧑‍🔧', 'Ground Crew', { rate: 1.06 }] },

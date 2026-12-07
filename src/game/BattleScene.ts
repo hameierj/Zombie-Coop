@@ -122,7 +122,7 @@ interface Zombie {
   pay?: number; leak?: number;
   // tower defense: set health (hpMax; `hp` stays a 0–1 fraction), cash and lives, armour, who hit it last, status effects
   zid?: number;
-  hpMax?: number; slowT?: number; litT?: number; doomT?: number; pitT?: number;
+  hpMax?: number; slowT?: number; litT?: number; pushLeft?: number; pushCap?: number; doomT?: number; pitT?: number;
   /** Maze maps with several roads: which road this zombie walks. */
   path?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; stunRest?: number; mark?: number; share?: number;
   /** Zombie type id (data.ts ZTYPES); greens keep their level as health (hpMax levels, `hp` the share left). */
@@ -176,7 +176,7 @@ interface Zone { id: number; by: number; def: ZoneDef; path: number; p: number; 
 /** How each kind of soldier moves when it attacks (owner 2026-12-05): a gun kicks the upper body back (heavy guns
  * hard, with a squash), automatic fire shudders, a throw winds back then whips forward, a bow draws and snaps, melee lunges. */
 type AnimStyle = 'light' | 'heavy' | 'auto' | 'throw' | 'bow' | 'melee';
-const ANIM: Partial<Record<ClassId, AnimStyle>> = { shotgun: 'heavy', sniper: 'heavy', rail: 'heavy', mortar: 'heavy', grenade: 'heavy', mg: 'auto', flamer: 'auto', cryo: 'auto', tesla: 'auto', chemist: 'throw', banker: 'throw', bow: 'bow', farmer: 'melee', zoo: 'throw' };
+const ANIM: Partial<Record<ClassId, AnimStyle>> = { shotgun: 'heavy', sniper: 'heavy', rail: 'heavy', mortar: 'heavy', grenade: 'heavy', mg: 'auto', flamer: 'auto', cryo: 'melee', tesla: 'auto', chemist: 'throw', banker: 'throw', bow: 'bow', farmer: 'melee', zoo: 'throw' };
 /** Seconds of wind-up before a throw or a bow shot. */
 const WIND: Partial<Record<AnimStyle, number>> = { throw: 0.2, bow: 0.28 };
 const BEND_ROWS = 8;
@@ -195,9 +195,9 @@ const RELOAD_STEPS = [0.12, 0.16, 0.34, 0.16, 0.12, 0.26, 0.16];
  * pictures, two guns, and looked like two shots); raising and lowering the gun blends very briefly. The flashing these
  * blends were first added for was a blank frame on every rebuild (fixed in `bendAnim`), not the swap itself. */
 const fadeFor = (from: string, to: string) => (to.includes('-kick@') || from.includes('-kick@') || /-[dqo]\d+(-[fr]\d)?@/.test(to) || /-[dqo]\d+(-[fr]\d)?@/.test(from) ? 0 : 0.07);   // (turning to a new direction is instant: a blend shows two guns)
-const KICK: Partial<Record<ClassId, number>> = { cryo: 0.5, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
+const KICK: Partial<Record<ClassId, number>> = { cryo: -4, pistol: 2, bow: 1.2, shotgun: 4, rifle: 1.6, sniper: 4.5, flamer: 0.5, grenade: 3, mg: 1.3, drone: 0.4, rail: 3.4, mortar: 3.6, tesla: 1.4, chemist: 2.4, comms: 0.8, banker: 1.2, farmer: -4, engineer: 1.4, zoo: 1 };
 /** The new units borrow an older gun's sound. */
-const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { cryo: 'flamer', chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
+const SHOT_SFX: Partial<Record<ClassId, ClassId>> = { cryo: 'bow', chemist: 'grenade', comms: 'pistol', banker: 'pistol', farmer: 'bow', engineer: 'pistol', zoo: 'bow', heli: 'mg', plane: 'mg' };
 const FLASH_K: Partial<Record<ClassId, number>> = { shotgun: 1.6, sniper: 1.7, mg: 1.15, rail: 1.5 };
 interface FloatText { obj: Phaser.GameObjects.Text; t: number; vy: number; style?: string }
 interface Crate { img: Phaser.GameObjects.Image; t: number; color: number }
@@ -1794,7 +1794,7 @@ export class BattleScene extends Phaser.Scene {
       if (st.zone && !st.zone.aimed) { s.zoneT = (s.zoneT ?? 0) - 1 / drawn; if (s.zoneT <= 0) { s.zoneT = st.zone.every; this.tdDrop(u.id, st.zone, { path: target.path ?? 0, p: target.p, l: target.l }); } }
       if (st.pzone) { s.pzT = (s.pzT ?? st.pzone.every * 0.5) - 1 / drawn; if (s.pzT <= 0) { s.pzT = st.pzone.every; this.tdDrop(u.id, st.pzone, { path: target.path ?? 0, p: target.p, l: target.l }); } }
       const splashed = st.splash > 0 ? this.zombies.filter((z) => z.alive && !hits.includes(z) && this.dist(z, target!) < st.splash) : [];
-      if (st.splash > 0 && u.cls !== 'chemist' && u.cls !== 'farmer') { const [tx, ty] = this.zombieCenter(target); this.explode(tx, ty + 6 * this.px, Math.min(1.4, 0.4 + st.splash * 6)); }
+      if (st.splash > 0 && u.cls !== 'chemist' && u.cls !== 'farmer' && u.cls !== 'cryo') { const [tx, ty] = this.zombieCenter(target); this.explode(tx, ty + 6 * this.px, Math.min(1.4, 0.4 + st.splash * 6)); }
       if (run.mirror) continue;   // guests only draw the shots
       const type = st.blast ? 'blast' : u.cls === 'flamer' ? 'fire' : 'hit';
       for (const z of [...hits, ...splashed]) {
@@ -2462,7 +2462,7 @@ export class BattleScene extends Phaser.Scene {
         });
         break;
       }
-      case 'farmer': {
+      case 'farmer': case 'cryo': {   // (the Handyman swings his tools the same way)
         const pts = hits.map((z) => this.zombieCenter(z)), k = this.crowd, cx = s.body.x, cy = s.body.y - 12 * px * k;
         if (fx?.style === 'tractor') {   // the tractor lurches into them: dust off the wheels, everything in the way goes flying
           s.dash = 1; s.dashK = 2.2; s.recoil = 0;
@@ -2675,6 +2675,8 @@ export class BattleScene extends Phaser.Scene {
     const tint: ShotFx | undefined = frost || ember || stun || mark || gold ? { col: frost ? 0x9fe4ff : ember ? 0xff8a3a : stun ? 0xc8a0ff : gold ? 0xffd23f : undefined, frost, ember, stun, mark, gold } : undefined;
     // the Farmer jabs until Wide Sweep (or the scythe) makes it a sweep; on the tractor it charges
     if (u.cls === 'farmer') return { ...tint, style: u.tiers[1] >= 3 ? 'tractor' : u.tiers[0] >= 2 ? 'sweep' : 'stab' };
+    // the Handyman jabs with the wrench and drill, and sweeps once he has a saw
+    if (u.cls === 'cryo') return { ...tint, style: u.tiers[0] >= 4 || u.ultP === 0 ? 'sweep' : 'stab' };
     if ((u.cls === 'heli' || u.cls === 'plane') && st.blast) return { ...tint, rocket: true };
     // Rifleman bullets (owner 2026-12-05): white, yellow-orange from Firepower 1, red tracers at Firepower 5, blue at
     // Attack Speed 5 (an Ultimate keeps its path's colour)
@@ -2733,6 +2735,7 @@ export class BattleScene extends Phaser.Scene {
     const [tx, ty] = this.toScreen(at.p, at.l, at.path), px = this.px, [mx, my] = [s.gun.x, s.gun.y];
     const face = tx < s.body.x ? -1 : 1; s.face = face; s.aim = Math.atan2(ty - my, tx - mx); s.idle = 0; s.recoil = 3;
     const land = () => this.tdDrop(u.id, def, at);
+    if (def.kind === 'water') { land(); return; }   // the pipe bursts where it's aimed: nothing is thrown
     if (def.kind === 'shock') {   // an arc straight to the spot
       this.tracer(mx, my, tx, ty, 2.4, 0x8a7aff, 0.16); this.tracer(mx, my, tx, ty, 1, 0xffffff, 0.16); land(); return;
     }
@@ -2758,6 +2761,9 @@ export class BattleScene extends Phaser.Scene {
     if (def.kind === 'frost') { this.light(x, y, 60, 0x9fe4ff, 0.8, 0.3); this.burst(x, y, 0xdff6ff, 12); }
     if (def.kind === 'gas') for (let i = 0; i < 8; i++) this.part('gas', x + (Math.random() - 0.5) * R, y + (Math.random() - 0.5) * R * 0.6, { vx: (Math.random() - 0.5) * 20 * px, vy: -6 * px, life: 1.6 + Math.random(), s0: R / 70, s1: R / 28, a: 0.7 });
     if (def.kind === 'shock') { this.light(x, y, 50, 0x8a7aff, 0.9, 0.25); this.spark(x, y); }
+    if (def.kind === 'water') {   // one stream at a time per Handyman (a new burst replaces the old, so they never stack)
+      const old = this.zones.find((o) => o.by === by && o.def.kind === 'water'); if (old) { zn.age = old.age; this.zones = this.zones.filter((o) => o !== old); }
+    }
     if (def.kind === 'mine' || def.kind === 'trap') {   // only so many of one soldier's are out at a time: the oldest goes
       // Spike traps (owner 2026-12-05) stay until they are used up, wave after wave, up to TRAP_MAX per soldier (a basic
       // Bloons TD6 Spike Factory's peak: a pile every 1.75 s that lasts 50 s). Mines keep a few at a time.
@@ -2830,6 +2836,52 @@ export class BattleScene extends Phaser.Scene {
           if (live) for (const z of inside) {
             this.tdHit(z, (d.dps ?? 1) * dt, null, false, zn.by, false, 'pct');
             if (zap && d.stun && !this.noSlow(z) && R0() < d.stun * (z.boss ? 0.25 : z.big ? 0.5 : 1)) { z.stun = Math.max(z.stun ?? 0, z.boss ? 0.25 : 0.6); const [zx, zy] = this.zombieCenter(z); this.spark(zx, zy); }
+          }
+          break;
+        }
+        case 'water': {   // the Handyman's burst pipe (owner 2026-12-07): a stream from beside the road; from Frozen Spray on it ices the road
+          const icy = (d.slow ?? 0) > 0;
+          // the pipe stands just off the road: step sideways from the road's direction at the spot
+          const [ax, ay] = this.toScreen(Math.max(0, zn.p - 0.01), zn.l, zn.path), [bx, by] = this.toScreen(Math.min(1, zn.p + 0.01), zn.l, zn.path);
+          const tl = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / tl, ny = (bx - ax) / tl, off = R * 1.25 + 6 * px;
+          const flip = ny < 0 ? -1 : 1, px0 = x + nx * off * flip, py0 = y + ny * off * flip * 0.72 + 4 * px;
+          if (icy) {   // sheet ice: pale blue, a white glare and frost crosses
+            g.fillStyle(0x8fd8ff, 0.5 * fade).fillEllipse(x, y, R * 2, ry * 2);
+            g.fillStyle(0xe8f8ff, 0.55 * fade).fillEllipse(x - R * 0.2, y - ry * 0.2, R * 1.2, ry * 0.85);
+            g.lineStyle(1.6 * px, 0xffffff, 0.9 * fade).strokeEllipse(x, y, R * 2, ry * 2);
+            for (let i = 0; i < 7; i++) { const a2 = (i / 7) * 6.283 + zn.id, r = 0.5 + 0.3 * Math.sin(zn.id * 3 + i), cx2 = x + Math.cos(a2) * R * r, cy2 = y + Math.sin(a2) * ry * r; g.lineStyle(px, 0xffffff, 0.85 * fade).lineBetween(cx2 - 2.5 * px, cy2, cx2 + 2.5 * px, cy2).lineBetween(cx2, cy2 - 2.5 * px, cx2, cy2 + 2.5 * px); }
+          } else {   // a spreading puddle with ripples
+            g.fillStyle(0x1f6fd0, 0.5 * fade).fillEllipse(x, y, R * 2, ry * 2);
+            g.fillStyle(0x5ab0ff, 0.35 * fade).fillEllipse(x, y, R * 1.3, ry * 1.3);
+            for (let i = 0; i < 2; i++) { const q = ((now / 900 + i / 2 + zn.id * 0.13) % 1); g.lineStyle(1.4 * px, 0xcfeaff, 0.7 * (1 - q) * fade).strokeEllipse(x, y, R * 2 * q, ry * 2 * q); }
+          }
+          // the pipe: a stub out of the ground with a crack, and the stream arcing onto the road
+          const pk = this.crowd, pw = 5 * px * pk, ph = 12 * px * pk;
+          g.fillStyle(0x2a2f36, 0.5).fillEllipse(px0, py0 + 1 * px, pw * 2.4, pw * 1);
+          g.fillStyle(0x5d6672, 1).fillRect(px0 - pw / 2, py0 - ph, pw, ph);
+          g.fillStyle(0x8e98a6, 1).fillRect(px0 - pw * 0.75, py0 - ph - 2.5 * px * pk, pw * 1.5, 3.5 * px * pk);
+          g.lineStyle(1.2 * px, 0x1a1d22, 1).strokeRect(px0 - pw / 2, py0 - ph, pw, ph);
+          const col = icy ? 0xe6f8ff : 0x6ec0ff, sx = px0, sy = py0 - ph - 2 * px * pk;
+          for (let k = 0; k < 3; k++) {
+            const w = Math.sin(now / 90 + k * 2) * 3 * px, mx2 = (sx + x) / 2 + w, my2 = Math.min(sy, y) - 22 * px * pk - k * 3 * px;
+            g.lineStyle((k ? 2.2 - k * 0.6 : 5) * px * pk, k ? 0xffffff : col, (k ? 0.6 : 0.85) * fade).beginPath().moveTo(sx, sy);
+            for (let i = 1; i <= 8; i++) { const q = i / 8, a = 1 - q; g.lineTo(a * a * sx + 2 * a * q * mx2 + q * q * (x + w), a * a * sy + 2 * a * q * my2 + q * q * y); }
+            g.strokePath();
+          }
+          if (R0() < dt * 16 * fade) this.part('spark', x + (R0() - 0.5) * R, y + (R0() - 0.5) * ry, { vx: (R0() - 0.5) * 60 * px, vy: -40 * px, vz: 40 * px, life: 0.35, tint: col });
+          if (live) for (const z of inside) {
+            if ((z.path ?? 0) !== zn.path) continue;
+            const pushOk = !z.boss && !z.big && !(z.kind && ztype(z.kind).immune);
+            if (pushOk && d.push) {   // shoved back at `push` times its own walk, up to pushMax of the road (a stronger pipe tops it up)
+              const cap = (d.pushMax ?? 0.05) * this.pU(zn.path);
+              if ((z.pushCap ?? 0) < cap) { z.pushLeft = (z.pushLeft ?? 0) + cap - (z.pushCap ?? 0); z.pushCap = cap; }
+              const mv = Math.min(z.pushLeft ?? 0, d.push * z.speed * this.pK(zn.path) * dt);
+              if (mv > 0) { z.p = Math.max(0, z.p - mv); z.pushLeft = (z.pushLeft ?? 0) - mv; }
+            }
+            if (icy && !this.noSlow(z)) {
+              z.slow = Math.max(z.slow, z.boss ? (d.slow ?? 0) * 0.5 : d.slow ?? 0); z.slowT = Math.max(z.slowT ?? 0, 0.3);
+              if (!zn.seen.has(z)) { zn.seen.add(z); if (d.stun && R0() < d.stun * (z.boss ? 0.25 : z.big ? 0.5 : 1)) { z.stun = Math.max(z.stun ?? 0, z.boss ? 0.4 : 1.2); const [zx, zy] = this.zombieCenter(z); this.burst(zx, zy, 0xdff6ff, 6); } }
+            }
           }
           break;
         }

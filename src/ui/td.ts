@@ -731,13 +731,16 @@ function fitPic(cls: ClassId, tiers: readonly number[], p: number, t = tiers[p] 
 /** Knowledge chains' colours on a soldier's tree: Gear steel, Training green, Tactics red, Supply gold. */
 const KN_CHAIN = ['#9fc4e8', '#6fe08f', '#ff8a6a', '#ffd34d'];
 const ROUTES = ['Circles its base', 'Circles the map', 'Figure 8 across', 'Figure 8 up and down'];
-const ZONE_ICON: Record<string, string> = { fire: '🔥', frost: '❄️', trap: '🪤', mine: '💣', gas: '☣️', shock: '⚡', bomb: '✈️', shredder: '⚙️' };
+const ZONE_ICON: Record<string, string> = { fire: '🔥', frost: '❄️', trap: '🪤', mine: '💣', gas: '☣️', shock: '⚡', bomb: '✈️', shredder: '⚙️', water: '🚿' };
 /** The soldier's signature moves, and the Aim button for the ones the player points. */
 function sigHtml(u: Placed, st: ReturnType<typeof run.stats>, mine: boolean) {
   const out: string[] = [], z = st.zone;
   if (z) {
     const what = z.kind === 'bomb' ? `${z.dmg} hits` : z.kind === 'trap' || z.kind === 'mine' ? `${z.dmg} hits` : z.dps ? `${z.dps} hits a second` : `slows ${Math.round((z.slow ?? 0) * 100)}%`;
-    out.push(`<i class="bz-sig" data-help="${esc(`${z.name}: every ${z.every} seconds, ${what}. ${z.aimed ? 'Lands on the spot you pick: tap Aim, then the road.' : 'Lands where it is shooting.'}`)}">${ZONE_ICON[z.kind]} ${esc(z.name)} · ${z.every}s</i>`);
+    if (z.kind === 'water') {   // the Handyman's burst pipe sprays all the time
+      const water = `pushes zombies back${z.slow ? `, and the road ices over: ${Math.round(z.slow * 100)}% slower${z.stun ? `, ${Math.round(z.stun * 100)}% freeze solid` : ''}` : ''}`;
+      out.push(`<i class="bz-sig" data-help="${esc(`${z.name}: a constant stream that ${water}. Bosses and big zombies can't be pushed. Tap Aim, then the road, to pick where the pipe bursts.`)}">${ZONE_ICON.water} ${esc(z.name)}</i>`);
+    } else out.push(`<i class="bz-sig" data-help="${esc(`${z.name}: every ${z.every} seconds, ${what}. ${z.aimed ? 'Lands on the spot you pick: tap Aim, then the road.' : 'Lands where it is shooting.'}`)}">${ZONE_ICON[z.kind] ?? '✳️'} ${esc(z.name)} · ${z.every}s</i>`);
     if (z.aimed && mine) out.push(`<button class="bz-aim ${aiming ? 'on' : ''}" data-td="aim" data-help="Pick where it lands: tap this, then tap the road inside the ring.">🎯 ${aiming ? 'Tap the road…' : 'Aim'}</button>`);
   }
   if (u.cls === 'heli') out.push(`<i class="bz-sig" data-help="The helicopter flies anywhere on the map: it chases the zombie its targeting picks (First, Last, Strong or Close) and fights whatever is in range of where it is. It comes back to its pad between waves.">🚁 Hunts across the whole map</i>`);
@@ -762,7 +765,7 @@ const nvgOn = (cls: ClassId, owner = run.me) => cls === 'rifle' && run.hasPerk(o
 // Cards show the painted standing picture, except a unit with 3D pictures (the Rifleman), which shows its 3D look
 // everywhere, goggles included once the player has them (owner 2026-12-06).
 const unitPic = (cls: ClassId, tiers?: [number, number, number]) => (tiers || cls === 'rifle' ? artSrc(menuArt(cls, tiers ?? [0, 0, 0], undefined, nvgOn(cls))) : artSrc(`u/${cls}/base`) ?? artSrc(unitArt(cls, [0, 0, 0]))) ?? ((FLYERS[cls] && gearIcon(cls, tiers ?? [0, 0, 0], undefined)) || (tiers && gearIcon(cls, tiers, baseStats(cls, tiers).evo)) || armedIcon(cls, tiers ? baseStats(cls, tiers).evo : undefined));
-function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane', cryo: 'Cryo Trooper' } as Record<ClassId, string>)[cls]; }
+function name(cls: ClassId) { return ({ pistol: 'Pistoleer', bow: 'Hunter', shotgun: 'Shotgunner', rifle: 'Rifleman', sniper: 'Sniper', flamer: 'Pyro', grenade: 'Grenadier', mg: 'Machine Gunner', drone: 'Drone Op', rail: 'Railgunner', mortar: 'Mortar', tesla: 'Tesla', chemist: 'Chemist', comms: 'Comms Specialist', banker: 'Banker', farmer: 'Farmer', engineer: 'Engineer', zoo: 'Zoo Keeper', heli: 'Helicopter', plane: 'Plane', cryo: 'Handyman' } as Record<ClassId, string>)[cls]; }
 /** Damage per second against one zombie: shots (crits averaged in) plus burn. */
 const dpsOf = (st: Stats) => dps(st) + st.burn;
 const fmtDps = (v: number) => (v >= 10000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v >= 100 ? String(Math.round(v)) : v.toFixed(1));
