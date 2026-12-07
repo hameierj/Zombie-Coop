@@ -11,7 +11,10 @@ from bpy_extras.object_utils import world_to_camera_view
 args = [a for a in sys.argv[1:] if not a.startswith('-')]
 body, gunf, out = args[0], args[1], args[2]
 atts = dict(a.split('=', 1) for a in args[3:])
-GUNLEN = float(os.environ.get('GUNLEN', '1.05'))   # metres, muzzle to stock, for a 1.75 m soldier
+# HOLD=pistol (owner 2026-12-06, the Pistoleer): held out in front at chest height in both hands; AKIMBO=1 a second gun
+# in the left hand. Default: a long gun at the right shoulder.
+HOLD = os.environ.get('HOLD', 'rifle'); AKIMBO = os.environ.get('AKIMBO') == '1'
+GUNLEN = float(os.environ.get('GUNLEN', '0.36' if HOLD == 'pistol' else '1.05'))   # metres, muzzle to stock, for a 1.75 m soldier
 os.makedirs(out, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -107,12 +110,21 @@ if 'laser' in added:
 sh = head('RightArm'); chest = head('Spine')
 fwd = Vector((0, -1, 0))
 stock_at = Vector((sh.x * 0.55, sh.y - 0.06 * k, sh.z - 0.01 * k))
+if HOLD == 'pistol':   # arms out in front, the gun's back end at about chest height (left of centre for akimbo's right gun)
+  stock_at = Vector((sh.x * (0.75 if AKIMBO else 0.2), sh.y - 0.4 * k, sh.z - 0.03 * k - (bot + (top - bot) * 0.6)))
 # gun local x -> world -y (forward), local y -> world +x, local z -> up
 R = Matrix(((0, 1, 0), (-1, 0, 0), (0, 0, 1))).to_4x4()
 g.matrix_world = Matrix.Translation(stock_at) @ R
 bpy.context.view_layer.update()
 grip = g.matrix_world @ Vector((L * 0.32, 0, bot + (top - bot) * 0.35))
 fore = g.matrix_world @ Vector((L * 0.62, 0, bot + (top - bot) * 0.45))
+if HOLD == 'pistol':
+  grip = g.matrix_world @ Vector((L * 0.2, 0, bot + (top - bot) * 0.45))
+  fore = grip + Vector((-sh.x * 0.12, 0.01 * k, -0.035 * k))   # the left hand cups the right
+  if AKIMBO:   # a second gun in the left hand, mirrored across the body
+    g2 = g.copy(); g2.data = g.data; sc.collection.objects.link(g2)
+    g2.matrix_world = Matrix.Translation(Vector((2 * chest.x - stock_at.x, stock_at.y, stock_at.z))) @ R
+    bpy.context.view_layer.update(); fore = g2.matrix_world @ Vector((L * 0.2, 0, bot + (top - bot) * 0.45))
 
 # ---- arms by inverse kinematics ----
 def ik(side, target, pole):

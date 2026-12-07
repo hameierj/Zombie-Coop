@@ -587,6 +587,28 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
 - Live 3D (three.js models drawn in the browser) was tried and dropped (owner 2026-12-06): it looked only a little better
   and costs far more on a phone than pictures.
 
+## 3D zombies and more 3D soldiers (owner 2026-12-06/07)
+- Every zombie kind has its own 3D walk and death fall (owner: "more unique walks similar to the base green"): Gemini
+  A-pose refs from the painted picture (scratchpad `keys/zrefs.py`), Meshy model + rig + a library walk and death
+  (`keys/zall.py`, table `ZW`: e.g. Yellow sprint 509, Bloater penguin walk 62, Purple mummy stagger 113, Red Frankenstein
+  walk 112; deaths 181/183/184/188/366), rendered by `render3d.py` and cut by `sprites3d.py` into `z/<kind>-w*`/`-x*`.
+  Bosses the same (`boss/<kind>-w*`) except the Brood (eight legs: Meshy only rigs two or four, so it stays painted).
+- Stride: `render3d.py` measures how far one cycle carries the body (the planted foot's speed x the cycle) and
+  `sprites3d.py` stores it as the 7th artmeta entry of each walk frame; `zWalkFrame` steps through the cycle by distance
+  walked over that stride (the green's run measures 1.44, it had been tuned by eye to 1.4).
+- The Leaper boss jumps, it doesn't run (owner 2026-12-07): `boss/leaper-j<dir>-<frame>` (Meshy 466 Regular Jump, 16
+  frames rendered with `DEATH=1` so the height is in the pictures) played in step with `leap`: standing, crouch frames
+  1-4 in the last 0.32 s, 5-8 in the air, 9-15 landing; no extra lift or squash on top.
+- Soldiers from their approved designs: `tools/art/unit3d.py CLS MODELDIR OUTDIR` renders every look (body by highest
+  tier, weapon g1-g6 by the path at tier 3/5, `u0-u2` Ultimates; `HOLD` per class, `GUNSUB` for items not held such as
+  the MG's nest and bunker) into `u/<cls>/3d/`, matching `gearLook` / `LOOK3D` in `artlib.ts`. Menus keep the painted
+  pictures (`menuArt` → `paintedArt`). `soldier3d.py` has `HOLD=pistol` (both hands out front) and `AKIMBO=1`.
+  Done: Pistoleer. Weapon refs with beams or flames drawn in model as solid sticks: redraw them clean first (`keys/gfix.py`).
+  Support units (Chemist, Farmer, Banker, Comms, Engineer, Zoo Keeper) have buildings, machines or animals as items:
+  how to show them in 3D is still to be decided with the owner.
+- Meshy: `keys/m3d.py go CLS NAMES` (models, decimate, rig) and `anim CLS NAME IDS` (library actions). Run decimation
+  jobs a few at a time: many at once ran out of memory.
+
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
 and prestige code is still there but unreachable. Model and balance numbers: `src/core/waves.ts`.

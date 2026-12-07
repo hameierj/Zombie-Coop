@@ -3277,9 +3277,10 @@ export class BattleScene extends Phaser.Scene {
         z.sprite.setTexture(za.key).setOrigin(goRight ? za.m[2] : 1 - za.m[2], za.m[3]).setPosition(x, y - Math.abs(step) * 1.6 * px * sc).setDepth(y0)
           .setScale(k * (1 + step * 0.03), k * crouchK * (1 - Math.abs(step) * 0.04));
         z.sprite.setFlipX(!goRight);   // the painted ones face right
-        const walk = !z.under && artMeta(`${zp}-w0-0`) ? this.zWalkFrame(z, zp!, zH, x, y) : null;
+        const walk = !z.under && (artMeta(`${zp}-w0-0`) || artMeta(`${zp}-j0-0`)) ? this.zWalkFrame(z, zp!, zH, x, y) : null;
         if (walk) {   // 2.5D pilot: a walk cycle drawn for the way it is heading
-          z.sprite.setTexture(walk.key).setOrigin(walk.right ? walk.m[2] : 1 - walk.m[2], walk.m[3]).setFlipX(!walk.right).setPosition(x, y).setScale(walk.k, walk.k * crouchK);
+          // (a rendered jump has its own height and crouch: no lift or squash on top)
+          z.sprite.setTexture(walk.key).setOrigin(walk.right ? walk.m[2] : 1 - walk.m[2], walk.m[3]).setFlipX(!walk.right).setPosition(x, walk.jump ? y0 : y).setScale(walk.k, walk.k * (walk.jump ? 1 : crouchK));
           this.zUnmesh(z);
         } else if (fxLevel < 2 && !z.under && (z.mesh || this.zMeshLive < ZWALK_MAX)) this.zWalkMesh(z, za.key, za.m, k, crouchK, x, y, y0, goRight);
         else this.zUnmesh(z);
@@ -3326,20 +3327,35 @@ export class BattleScene extends Phaser.Scene {
   private zWalkFrame(z: Zombie, zp: string, zH: number, x: number, y: number) {
     const a = z.dang ?? (z.goRight ? 0 : Math.PI), right = Math.cos(a) >= -0.02;
     const di = Math.max(0, Math.min(4, Math.round((Math.PI / 2 - Math.atan2(Math.sin(a), Math.abs(Math.cos(a)))) / (Math.PI / 4))));
-    const nk = `${zp}-w${di}`;
-    let n = this.zWalkN.get(nk);
+    // The Leaper jumps (owner 2026-12-07: it shouldn't run, it should jump): its rendered jump plays in step with `leap`,
+    // landing and getting up after it comes down, standing, crouching for the last moments before take-off, then up
+    const jk = `${zp}-j${di}`;
+    let jn = this.zWalkN.get(jk);
+    if (jn === undefined) { jn = 0; while (artMeta(`${jk}-${jn}`)) jn++; this.zWalkN.set(jk, jn); }
+    const jumping = z.bossKind === 'leaper' && jn > 0;
+    const nk = jumping ? jk : `${zp}-w${di}`;
+    let n = jumping ? jn : this.zWalkN.get(nk);
     if (n === undefined) { n = 0; while (artMeta(`${nk}-${n}`)) n++; this.zWalkN.set(nk, n); }
     if (!n) return null;
+    if (jumping) {   // (frames of a 16-frame jump: 0 standing, 1-4 crouch, 5-8 in the air, 9-15 landing and standing up)
+      const CROUCH = 1.6, AIR = 0.8, e = CROUCH - (z.hopT ?? CROUCH);
+      const f16 = z.air && z.air > 0 ? 5 + Math.min(3, Math.floor((1 - z.air / AIR) * 4))
+        : e < 0.55 && z.p > 0 ? 9 + Math.min(6, Math.floor(e / 0.55 * 7)) : (z.hopT ?? CROUCH) < 0.32 ? 1 + Math.min(3, Math.floor((0.32 - (z.hopT ?? 0)) / 0.32 * 4)) : 0;
+      z.wd = Math.round(f16 * (n - 1) / 15) / n + 0.5 / n;
+    }
     const moved = z.wx === undefined ? 0 : Math.min(zH * 0.5, Math.hypot(x - z.wx, y - (z.wy ?? y)));
     z.wx = x; z.wy = y;
     const still = z.p >= 1 || (z.stun ?? 0) > 0;
-    if (!still) z.wd = ((z.wd ?? Math.random()) + moved / (zH * (n >= 8 ? 1.4 : 0.8))) % 1;   // (the rendered 3D run, arms held out: a loop covers more ground than a 4-frame walk)
+    // a loop covers its own stride (owner 2026-12-06: each kind its own walk; measured when rendered, the 7th meta entry),
+    // else 1.4 heights for the 3D run and 0.8 for a 4-frame walk
+    const stride = artMeta(`${nk}-0`)?.[6] || (n >= 8 ? 1.4 : 0.8);
+    if (!still && !jumping) z.wd = ((z.wd ?? Math.random()) + moved / (zH * stride)) % 1;
     const base = artMeta(zp)!, fk = `${nk}-${Math.floor((z.wd ?? 0) * n) % n}`, fm = artMeta(fk)!;
     const h = zH * fm[1] / base[1], t = this.artTex(fk, h);
     for (let i = 0; i < n; i++) this.artTex(`${nk}-${i}`, zH * artMeta(`${nk}-${i}`)![1] / base[1]);   // (load the rest of the cycle)
     if (!t) return null;
     z.wzp = zp; z.wdi = di; z.wright = right; z.wzH = zH;   // (a death animation picks up from here)
-    return { key: t.key, m: t.m, right, k: h / (base[3] * t.h) };   // one scale for every frame (each frame's own anchor made it grow and shrink: a bob)
+    return { key: t.key, m: t.m, right, k: h / (base[3] * t.h), jump: jumping };   // one scale for every frame (each frame's own anchor made it grow and shrink: a bob)
   }
   /** A 3D zombie's death (owner 2026-12-05): the rendered fall plays where it died, facing the way it walked, then the
    * body lying on the road is stamped into the decal layer (darkened, like every corpse) and the sprite fades off it. */

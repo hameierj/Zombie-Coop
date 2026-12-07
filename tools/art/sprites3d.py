@@ -25,6 +25,6 @@ for key, im in ims.items():
   d, k = key[1:].split('-'); nm = f'{NAME}-{KIND}{d}-{k}'
   c.save(f'{ROOT}/public/art/{nm}.webp', 'WEBP', quality=86, method=6)
   # (ay can be past 1: the render pins the head, so the anchor sits below the feet while they are off the ground)
-  meta[nm] = [c.width, c.height, round(ax, 3), round(ay, 3), round(ax, 3), 0.5]
+  meta[nm] = [c.width, c.height, round(ax, 3), round(ay, 3), round(ax, 3), 0.5] + ([rm['stride']] if KIND == 'w' and rm.get('stride') else [])   # (7th: the cycle's stride in heights)
 json.dump(meta, open(f'{ROOT}/src/game/artmeta.json', 'w'), separators=(',', ':'))
 print('wrote', len(ims), 'frames; scale', round(f, 3))
