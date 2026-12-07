@@ -5,7 +5,7 @@ import META from './artmeta.json';
 import type { ClassId } from '../core/model.ts';
 
 /** Bump when the art files change, so the offline cache fetches the new ones. */
-export const ART_V = 24;
+export const ART_V = 25;
 /** [w, h, feet x, feet y, gun tip x, gun tip y], and for 3D renders with a laser sight its lens x, y. */
 export type ArtMeta = [number, number, number, number, number, number, ...number[]];
 const meta = META as unknown as Record<string, ArtMeta>;
