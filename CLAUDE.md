@@ -239,7 +239,8 @@ mode below (which stays in the code, unreachable, as do the idle systems).
 - **Income cap** (owner 2026-12-01; `incomeCap`, `takePassive` in `run.ts`): each player's passive income is capped per
   wave at $500 + $100 × wave (a backstop; price is the main limit): soldiers' and heroes' end-of-wave income and interest, plus the extra cash from bounties
   during the wave (`bountyPay`). Kill cash, the wave bonus and ability payouts are not capped. The panel of an
-  income unit shows used / cap.
+  income unit shows used / cap. Bounties only take what's left after the wave-end pay is set aside (`wageDue`: the owner's
+  units' income + interest and Chad's payout; owner 2026-12-07: a Chemist's Alchemy used up the cap and starved the Banker).
 - **Banker economy** (owner 2026-12-01: mimic a well-known tower defense's farm numbers): $1,250 for $80 a wave.
   Savings pays 120 / 160 / 320 / 1,500 / 6,000 a wave for $500 / 600 / 3,000 / 19,000 / 100,000; Interest is the bank
   ($230 a wave plus 15% of your cash up to $1,050, then $1,500, then $6,000); Loan Shark is the market (320 / 1,120 /
