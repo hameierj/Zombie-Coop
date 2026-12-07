@@ -99,7 +99,7 @@ export interface RunSave {
   space?: 'zones' | 'shared';
   /** Seconds of wave time so far (hero cooldowns run on it). */
   clock?: number;
-  /** Passive income taken so far in wave `w`, per player (see `incomeCap`). */
+  /** Passive income taken so far in wave `w`, per unit id (see `incomeCap`). */
   passive?: { w: number; by: Record<string, number> };
 }
 interface RunSaveV1 { v: 1; cash: number; kills: number; soldiers: Omit<Placed, 'owner'>[] }
@@ -356,37 +356,19 @@ export class Run {
     } else this.shareXp();
     for (const h of this.s.soldiers) if (h.hero) this.heroXp(h, heroKillXp(this.s.wave));
   }
-  /** Passive income is capped per player per wave (`incomeCap`): how much of `amt` this player can still take in wave
-   * `wave`, counted as taken. */
-  takePassive(owner: string, amt: number, wave = this.s?.wave ?? 0, reserve = 0) {
+  /** Passive income is capped per unit per wave (`incomeCap`; owner 2026-12-07: each unit has its own cap, not the
+   * player): how much of `amt` unit `id` can still take in wave `wave`, counted as taken. */
+  takePassive(id: number | undefined, amt: number, wave = this.s?.wave ?? 0) {
     const s = this.s; if (!s || amt <= 0) return 0;
     if (!s.passive || s.passive.w !== wave) s.passive = { w: wave, by: {} };
-    const used = s.passive.by[owner] ?? 0, ok = Math.max(0, Math.min(amt, incomeCap(wave) - used - reserve));
-    s.passive.by[owner] = used + ok;
+    const k = String(id ?? -1), used = s.passive.by[k] ?? 0, ok = Math.max(0, Math.min(amt, incomeCap(wave) - used));
+    s.passive.by[k] = used + ok;
     return ok;
   }
-  /** A bounty's extra cash for a hit, after the cap (counted against whoever owns the unit that set the bounty). */
-  // (owner 2026-12-07: a Chemist's Alchemy bounties used up the whole cap during the wave, so the Banker and Chad, who are
-  // paid at its end, got almost nothing.) Bounties only take what's left after this wave's end-of-wave pay is set aside.
-  bountyPay(id: number | undefined, amt: number) { const u = id === undefined ? undefined : this.soldier(id), o = u?.owner ?? this.me; return this.takePassive(o, amt, undefined, this.wageDue(o)); }
-  private wageMemo = new Map<string, { at: number; w: number; v: number }>();
-  /** What a player's soldiers and Chad will pay at the end of this wave (income, interest), before the cap. Kept for a
-   * second, since bounties ask on every hit. */
-  wageDue(owner: string) {
-    const s = this.s; if (!s || this.mode.noIncome) return 0;
-    const now = Date.now(), m = this.wageMemo.get(owner);
-    if (m && m.w === s.wave && now - m.at < 1000) return m.v;
-    const p = this.player(owner); let v = 0;
-    for (const u of s.soldiers) {
-      if (u.owner !== owner) continue;
-      if (u.hero === 'chad') { const lv = this.heroLevel(u); v += Math.min(150 + 60 * lv, (p?.cash ?? 0) * (0.03 + 0.002 * lv)); }
-      const st = this.ownStats(u); v += (st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, (p?.cash ?? 0) * st.interest.pct) : 0);
-    }
-    this.wageMemo.set(owner, { at: now, w: s.wave, v: Math.floor(v) });
-    return Math.floor(v);
-  }
-  /** This wave's passive income so far and its cap, for a player. */
-  passiveInfo(by = this.me) { const s = this.s, w = s?.wave ?? 0; return { used: Math.floor(s?.passive && s.passive.w === w ? s.passive.by[by] ?? 0 : 0), cap: incomeCap(w) }; }
+  /** A bounty's extra cash for a hit, after the cap of the unit that set the bounty. */
+  bountyPay(id: number | undefined, amt: number) { return this.takePassive(id, amt); }
+  /** This wave's passive income so far and its cap, for one unit. */
+  passiveInfo(id: number) { const s = this.s, w = s?.wave ?? 0; return { used: Math.floor(s?.passive && s.passive.w === w ? s.passive.by[String(id)] ?? 0 : 0), cap: incomeCap(w) }; }
   /** Wave n is over (everything in it dead or through): the clear bonus, then the next wave is up. */
   waveCleared(n: number) {
     const s = this.s;
@@ -402,7 +384,7 @@ export class Run {
     if (!this.mode.noIncome) for (const u of s.soldiers) {
       const st = this.ownStats(u), p = this.player(u.owner);
       if (!p || (!st.income && !st.interest)) continue;
-      const pay = this.takePassive(u.owner, Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, p.cash * st.interest.pct) : 0)), n);
+      const pay = this.takePassive(u.id, Math.floor((st.income ?? 0) + (st.interest ? Math.min(st.interest.cap, p.cash * st.interest.pct) : 0)), n);
       if (pay > 0) {
         p.cash += pay; u.earned = (u.earned ?? 0) + pay; this.emit('interest', { id: u.id, pay });
         // earning is this soldier's job, so it levels up by it: 1 XP for every $5 it pays out (INCOME_XP)
@@ -411,7 +393,7 @@ export class Run {
     }
     for (const h of s.soldiers) if (h.hero) {
       this.heroXp(h, heroWaveXp(n));
-      if (h.hero === 'chad') { const p = this.player(h.owner), lv = this.heroLevel(h); if (p && !this.mode.noIncome) { const pay = this.takePassive(h.owner, Math.floor(Math.min(150 + 60 * lv, p.cash * (0.03 + 0.002 * lv))), n); if (pay > 0) { p.cash += pay; h.earned = (h.earned ?? 0) + pay; this.emit('interest', { id: h.id, pay }); } } }
+      if (h.hero === 'chad') { const p = this.player(h.owner), lv = this.heroLevel(h); if (p && !this.mode.noIncome) { const pay = this.takePassive(h.id, Math.floor(Math.min(150 + 60 * lv, p.cash * (0.03 + 0.002 * lv))), n); if (pay > 0) { p.cash += pay; h.earned = (h.earned ?? 0) + pay; this.emit('interest', { id: h.id, pay }); } } }
     }
     this.record();
     const final = n === this.diff.waves && !s.won;
