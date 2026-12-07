@@ -5,7 +5,7 @@ import META from './artmeta.json';
 import type { ClassId } from '../core/model.ts';
 
 /** Bump when the art files change, so the offline cache fetches the new ones. */
-export const ART_V = 21;
+export const ART_V = 23;
 /** [w, h, feet x, feet y, gun tip x, gun tip y], and for 3D renders with a laser sight its lens x, y. */
 export type ArtMeta = [number, number, number, number, number, number, ...number[]];
 const meta = META as unknown as Record<string, ArtMeta>;
@@ -87,13 +87,20 @@ export function rifleLook(t: readonly number[], ult?: number, nvg = false): stri
   a.sort();
   return `b${body}-${gun}` + (a.length ? '-' + a.join('.') : '');
 }
-/** A soldier's picture: its furthest path at that tier (the base look with no upgrades). `ult`: the path of its Ultimate.
- * `nvg`: wearing night vision goggles (the Rifleman's perk), when that picture exists. */
-export function unitArt(cls: ClassId, tiers: readonly number[], ult?: number, nvg = false): string | null {
-  if (cls === 'rifle') {
-    if (nvg) { const g = `u/rifle/3d/${rifleLook(tiers, ult, true)}`; if (meta[g]) return g; }
-    const k = `u/rifle/3d/${rifleLook(tiers, ult)}`; if (meta[k]) return k;
-  }
+/** A 3D soldier's look from its approved designs (owner 2026-12-06; must match tools/art/unit3d.py): the body by the
+ * highest tier (1, 2-3, 4-5), the weapon by the path at tier 3 or more (g1/g2 path 1 at tiers 3/5, g3/g4 path 2, g5/g6
+ * path 3; g0 the starting one), and an Ultimate per path. */
+export function gearLook(t: readonly number[], ult?: number): string {
+  if (ult !== undefined) return `u${Math.max(0, Math.min(2, ult))}`;
+  const top = Math.max(t[0], t[1], t[2]), body = top >= 4 ? 3 : top >= 2 ? 2 : top >= 1 ? 1 : 0;
+  let g = 0;
+  for (let p = 0; p < 3; p++) if (t[p] >= 3) g = (t[p] >= 5 ? 2 : 1) + 2 * p;
+  return `b${body}-g${g}`;
+}
+/** Soldiers rendered from 3D models (`u/<cls>/3d/<look>`, 32 directions): the look for a build. */
+const LOOK3D: Partial<Record<ClassId, (t: readonly number[], ult?: number) => string>> = { rifle: rifleLook, pistol: gearLook, shotgun: gearLook, sniper: gearLook, flamer: gearLook, mg: gearLook, grenade: gearLook, rail: gearLook };
+/** The painted picture for a build: its furthest path at that tier (the base look with no upgrades), or its Ultimate. */
+function paintedArt(cls: ClassId, tiers: readonly number[], ult?: number): string | null {
   // an Ultimate has its own painted look (owner 2026-12-06: every unit in its approved designs)
   if (ult !== undefined && meta[`u/${cls}/u${ult}`]) return `u/${cls}/u${ult}`;
   let p = 0;
@@ -101,15 +108,26 @@ export function unitArt(cls: ClassId, tiers: readonly number[], ult?: number, nv
   const t = tiers[p] ?? 0, key = t > 0 ? `u/${cls}/p${p}t${Math.min(5, t)}` : `u/${cls}/base`;
   return meta[key] ? key : meta[`u/${cls}/base`] ? `u/${cls}/base` : null;
 }
-/** The picture menus show (cards, roster, panel, tree): a painted cartoon version of the look where one exists
- * (`u/rifle/card/<look>`, owner 2026-12-06: the 3D renders looked out of place next to the painted units), else
- * the same picture as on the map. */
-export function menuArt(cls: ClassId, tiers: readonly number[], ult?: number, nvg = false): string | null {
-  if (cls === 'rifle') {
-    if (nvg) { const g = `u/rifle/card/${rifleLook(tiers, ult, true)}`; if (meta[g]) return g; }
-    const k = `u/rifle/card/${rifleLook(tiers, ult)}`; if (meta[k]) return k;
+/** A soldier's picture on the map: its 3D look where there is one, else the painted picture. `ult`: the path of its
+ * Ultimate. `nvg`: wearing night vision goggles (the Rifleman's perk), when that picture exists. */
+export function unitArt(cls: ClassId, tiers: readonly number[], ult?: number, nvg = false): string | null {
+  const lk = LOOK3D[cls];
+  if (lk) {
+    if (nvg) { const g = `u/${cls}/3d/${lk(tiers, ult)}-nvg`; if (meta[g]) return g; }
+    const k = `u/${cls}/3d/${lk(tiers, ult)}`; if (meta[k]) return k;
   }
-  return unitArt(cls, tiers, ult, nvg);
+  return paintedArt(cls, tiers, ult);
+}
+/** The picture menus show (cards, roster, panel, tree): a painted cartoon version of the look where one exists
+ * (`u/rifle/card/<look>`, owner 2026-12-06: the 3D renders looked out of place next to the painted units), else the
+ * painted picture for that build, else the map's. */
+export function menuArt(cls: ClassId, tiers: readonly number[], ult?: number, nvg = false): string | null {
+  const lk = LOOK3D[cls];
+  if (lk) {
+    if (nvg) { const g = `u/${cls}/card/${lk(tiers, ult)}-nvg`; if (meta[g]) return g; }
+    const k = `u/${cls}/card/${lk(tiers, ult)}`; if (meta[k]) return k;
+  }
+  return paintedArt(cls, tiers, ult) ?? unitArt(cls, tiers, ult, nvg);
 }
 /** A hero's picture at its level: a new stage at levels 5, 10, 15 and 20. */
 export function heroArt(id: string, lv: number): string | null {

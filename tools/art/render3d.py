@@ -83,6 +83,21 @@ hz = []
 for fr in frames:
   sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update(); hz.append((arm.matrix_world @ neck.tail).z)
 hz0 = sum(hz) / len(hz); STEADY = os.environ.get('BOB') != '1' and not DEATH
+# Stride (owner 2026-12-06: every kind its own walk): how far one cycle carries the body, in heights. A planted foot slides
+# back under the hips at the walking speed, so the speed of whichever foot is on the ground, times the cycle's length,
+# is the ground covered (a run also travels while both feet are in the air). The game moves through the cycle by it.
+fp = {f: [] for f in ('LeftFoot', 'RightFoot')}
+for fr in frames:
+  sc.frame_set(int(fr), subframe=fr - int(fr)); bpy.context.view_layer.update(); hy = (arm.matrix_world @ hips.head).y
+  for f in fp: p_ = arm.matrix_world @ pbone(f).head; fp[f].append((p_.y - hy, p_.z))
+sp = []
+for f, v in fp.items():
+  z0 = min(z for _, z in v)
+  for i in range(NF):
+    (y1, z1), (y2, z2) = v[i], v[(i + 1) % NF]
+    if max(z1, z2) < z0 + 0.04 * H: sp.append(y2 - y1)   # (+y is backward: the model faces -y)
+sp.sort(); STRIDE = round(max(0.2, sp[len(sp) // 2] if sp else 0) * NF / H, 3); print('stride', STRIDE, flush=True)
+if os.environ.get('STRIDE_ONLY') == '1': sys.exit(0)
 sc.frame_set(f0); bpy.context.view_layer.update(); hip0 = arm.matrix_world.inverted() @ (arm.matrix_world @ hips.head)   # (in the armature's own space)
 for di in range(5):
   piv.rotation_euler = (0, 0, math.radians([0, 45, 90, 135, 180][di]))
@@ -101,4 +116,4 @@ for di in range(5):
     name = f'd{di}-{fi}'; sc.render.filepath = os.path.join(out, name + '.png'); bpy.ops.render.render(write_still=True)
     meta[name] = [round(foot.x, 4), round(1 - foot.y, 4)]
     print('rendered', name, flush=True)
-json.dump({'frames': meta, 'n': NF}, open(os.path.join(out, 'meta.json'), 'w'))
+json.dump({'frames': meta, 'n': NF, 'stride': STRIDE}, open(os.path.join(out, 'meta.json'), 'w'))
