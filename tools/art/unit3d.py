@@ -10,7 +10,7 @@ AKIMBO = {'pistol': ('g3', 'g4')}
 # Items that are not held (the Machine Gunner's sandbag nest and bunker, the Tesla's coil towers): the soldier keeps his starting gun in those looks.
 GUNSUB = {'mg': {'g5': 'g0', 'g6': 'g0'}, 'tesla': {'g5': 'g0', 'g6': 'g0'}}
 # guns whose muzzle is the thicker end (a big flash hider and a slim wooden stock fool the thickness test)
-FLIPGUN = {'mg': {'g0'}}
+FLIPGUN = {}   # (none since the muzzle rule changed, owner 2026-12-07)
 # Attachments a tier puts on the gun (owner 2026-12-07: like the Rifleman's, they show on the unit): (path, tier, part).
 # They stay on through later guns. An Ultimate keeps its own path's parts. Must match `ATT3D` in src/game/artlib.ts.
 ATT = {'pistol': [(0, 4, 'reddot'), (1, 2, 'extmag'), (2, 1, 'laser'), (2, 2, 'light')],

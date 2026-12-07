@@ -29,6 +29,14 @@ for o in objs:
 arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
 if arm.animation_data: arm.animation_data.action = None
 for pb in arm.pose.bones: pb.matrix_basis = Matrix()
+# (owner 2026-12-07: arms held straight out) glTF import leaves bone tails metres away, so inverse kinematics aimed each
+# forearm's far-off tail at the grip and the arms always came out straight. Tails go to the next joint instead.
+bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='EDIT')
+eb = arm.data.edit_bones
+for sd in ('Left', 'Right'):
+  ua, fa, hd = (next(b for b in eb if b.name.lower() == f'{sd}{n}'.lower()) for n in ('Arm', 'ForeArm', 'Hand'))
+  ua.tail = fa.head.copy(); fa.tail = hd.head.copy(); hd.tail = hd.head + (hd.head - fa.head).normalized() * 0.08 * (ua.length / 0.25)
+bpy.ops.object.mode_set(mode='OBJECT')
 bpy.context.view_layer.update()
 M = arm.matrix_world
 def bone(n): return next(b for b in arm.pose.bones if b.name.lower() == n.lower())
@@ -52,19 +60,22 @@ g = gm[0]
 if len(gm) > 1:
   for o in gm: o.select_set(True)
   bpy.context.view_layer.objects.active = g; bpy.ops.object.join()
-gmn, gmx = mesh_bounds([g]); ext = gmx - gmn
+gmn, gmx = mesh_bounds([g]); ext = gmx - gmn; turned = False
 # a gun modelled standing up (or along y): turn its longest side onto x first
 if ext.z > ext.x * 1.15 and ext.z >= ext.y:
-  g.data.transform(g.matrix_world); g.matrix_world = Matrix(); g.data.transform(Matrix.Rotation(math.radians(90), 4, 'Y'))
+  g.data.transform(g.matrix_world); g.matrix_world = Matrix(); g.data.transform(Matrix.Rotation(math.radians(90), 4, 'Y')); turned = True
 elif ext.y > ext.x * 1.15:
-  g.data.transform(g.matrix_world); g.matrix_world = Matrix(); g.data.transform(Matrix.Rotation(math.radians(90), 4, 'Z'))
+  g.data.transform(g.matrix_world); g.matrix_world = Matrix(); g.data.transform(Matrix.Rotation(math.radians(90), 4, 'Z')); turned = True
 gmn, gmx = mesh_bounds([g]); L = gmx.x - gmn.x
 # thickness (height) near each end tells the stock (thick) from the muzzle (thin)
 vs = [g.matrix_world @ v.co for v in g.data.vertices]
 def tall(x0, x1):
   zs = [v.z for v in vs if x0 <= v.x <= x1]; return (max(zs) - min(zs)) if zs else 0
-muzzle_pos = tall(gmx.x - L * 0.12, gmx.x) < tall(gmn.x, gmn.x + L * 0.12)
-if os.environ.get('FLIPGUN') == '1': muzzle_pos = not muzzle_pos   # this gun's muzzle is its thicker end
+# (owner 2026-12-07: the grenade launchers were held backwards) Every weapon reference is drawn with the muzzle on the
+# right, and Meshy keeps that: the picture's right is the model's -x. The old "thin end is the muzzle" test got fat-muzzled
+# launchers and slim stocks wrong, so it is only used for a weapon that had to be turned onto x above.
+muzzle_pos = (tall(gmx.x - L * 0.12, gmx.x) < tall(gmn.x, gmn.x + L * 0.12)) if turned else False
+if os.environ.get('FLIPGUN') == '1': muzzle_pos = not muzzle_pos
 s = GUNLEN * k / L
 # gun frame: origin at the stock end, +x toward the muzzle, z up
 stock = Vector((gmn.x if muzzle_pos else gmx.x, (gmn.y + gmx.y) / 2, (gmn.z + gmx.z) / 2))
@@ -126,24 +137,48 @@ if 'laser' in added:
   lmn, lmx = mesh_bounds([added['laser']]); lens_local = Vector((lmx.x, (lmn.y + lmx.y) / 2, (lmn.z + lmx.z) / 2))
 
 # ---- where the gun sits: stock at the right shoulder, pointing forward (-y), held level ----
-sh = head('RightArm'); chest = head('Spine')
+# (owner 2026-12-07: "holding their arms straight out to hold their gun" looked unnatural) These cartoon bodies have arms
+# about as long as their shoulders are wide, so square-on the front hand can't reach the forward grip and both arms lock
+# straight. Like a real shooter, the upper body turns (the left shoulder forward, TWIST degrees, spread down the spine)
+# and the head turns back to the target; then the gun is placed where the hands reach it with the elbows bent.
+def twist(name, deg):
+  pb = bone(name)
+  ax = (M @ pb.bone.matrix_local).to_3x3().inverted() @ Vector((0, 0, 1))
+  pb.matrix_basis = pb.matrix_basis @ mathutils.Quaternion(ax.normalized(), math.radians(deg)).to_matrix().to_4x4()
+TWIST = float(os.environ.get('TWIST', '15' if HOLD == 'pistol' else '40'))
+if TWIST:
+  for n in ('Spine02', 'Spine01', 'Spine'): twist(n, -TWIST / 3)
+  twist('neck', TWIST * 0.45); twist('Head', TWIST * 0.45)
+  bpy.context.view_layer.update()
+def reach(side): return (head(f'{side}ForeArm') - head(f'{side}Arm')).length + (head(f'{side}Hand') - head(f'{side}ForeArm')).length
+sh = head('RightArm'); lsh = head('LeftArm'); chest = head('Spine')
 fwd = Vector((0, -1, 0))
-stock_at = Vector((sh.x * 0.55, sh.y - 0.06 * k, sh.z - 0.01 * k))
+GRIP_A, FORE_B = 0.24, 0.42   # where the hands go along the gun (from the stock)
+sx = chest.x + (sh.x - chest.x) * 0.45; sz = sh.z + 0.0 * k
+# slide the gun along its line until both hands sit at about HANDK of their reach (elbows bent, neither stretched)
+HANDK = float(os.environ.get('HANDK', '0.75')); best = None
+for i in range(-120, 121):
+  y = lsh.y + i * 0.005 * k
+  rr = (Vector((sx, y - GRIP_A * L, sz)) - sh).length / reach('Right'); rl = (Vector((sx, y - FORE_B * L, sz)) - lsh).length / reach('Left')
+  c = (rr - HANDK) ** 2 + (rl - HANDK) ** 2 + 4 * max(0, rr - 0.95) ** 2 + 4 * max(0, rl - 0.95) ** 2
+  if best is None or c < best[0]: best = (c, y)
+sy = best[1]
+stock_at = Vector((sx, sy, sz - (top + bot) / 2))
 if HOLD == 'pistol':   # arms out in front, the gun's back end at about chest height (left of centre for akimbo's right gun)
   stock_at = Vector((sh.x * (0.75 if AKIMBO else 0.2), sh.y - 0.4 * k, sh.z - 0.03 * k - (bot + (top - bot) * 0.6)))
 # gun local x -> world -y (forward), local y -> world +x, local z -> up
 R = Matrix(((0, 1, 0), (-1, 0, 0), (0, 0, 1))).to_4x4()
 g.matrix_world = Matrix.Translation(stock_at) @ R
 bpy.context.view_layer.update()
-grip = g.matrix_world @ Vector((L * 0.32, 0, bot + (top - bot) * 0.35))
-fore = g.matrix_world @ Vector((L * 0.62, 0, bot + (top - bot) * 0.45))
+grip = g.matrix_world @ Vector((L * GRIP_A, 0, bot + (top - bot) * 0.35))
+fore = g.matrix_world @ Vector((L * FORE_B, 0, bot + (top - bot) * 0.45))
 if HOLD == 'pistol':
-  grip = g.matrix_world @ Vector((L * 0.2, 0, bot + (top - bot) * 0.45))
+  grip = g.matrix_world @ Vector((L * 0.2, 0, bot + (top - bot) * 0.3))
   fore = grip + Vector((-sh.x * 0.12, 0.01 * k, -0.035 * k))   # the left hand cups the right
   if AKIMBO:   # a second gun in the left hand, mirrored across the body
     g2 = g.copy(); g2.data = g.data; sc.collection.objects.link(g2)
     g2.matrix_world = Matrix.Translation(Vector((2 * chest.x - stock_at.x, stock_at.y, stock_at.z))) @ R
-    bpy.context.view_layer.update(); fore = g2.matrix_world @ Vector((L * 0.2, 0, bot + (top - bot) * 0.45))
+    bpy.context.view_layer.update(); fore = g2.matrix_world @ Vector((L * 0.2, 0, bot + (top - bot) * 0.3))
 
 # ---- arms by inverse kinematics ----
 def ik(side, target, pole):
@@ -151,9 +186,11 @@ def ik(side, target, pole):
   p = bpy.data.objects.new(f'{side}P', None); sc.collection.objects.link(p); p.location = pole
   c = bone(f'{side}ForeArm').constraints.new('IK'); c.target = e; c.pole_target = p; c.chain_count = 2; c.pole_angle = math.radians(-90)
   return e
-ik('Right', grip, sh + Vector((-0.35 * k, 0.25 * k, -0.45 * k)))
-ik('Left', fore, head('LeftArm') + Vector((0.25 * k, -0.1 * k, -0.5 * k)))
+ik('Right', grip, sh + Vector((-0.3 * k, 0.15 * k, -0.5 * k)))
+ik('Left', fore, head('LeftArm') + Vector((0.05 * k, -0.15 * k, -0.6 * k)))
 bpy.context.view_layer.update()
+if os.environ.get('DBGIK'):
+  for sd, t in (('Right', grip), ('Left', fore)): print('IK', sd, [round(x,3) for x in t], [round(x,3) for x in head(sd + 'Hand')], [round(x,3) for x in head(sd + 'ForeArm')], round(reach(sd),3), flush=True)
 # the hands follow the gun's direction a little
 for side in ('Right', 'Left'):
   c = bone(f'{side}Hand').constraints.new('DAMPED_TRACK'); e = bpy.data.objects.new(f'{side}H', None); sc.collection.objects.link(e)
@@ -166,7 +203,7 @@ bpy.context.view_layer.update()
 # A pose: back (m along the gun), dz (m), pitch (deg, muzzle up), roll (deg, cant), pivot ('stock' or 'grip'), the left
 # hand's place ('fore', 'mag', 'pouch', 'top'), the upper back's lean (deg, + forward) and the head's nod (deg, + down).
 BASE_G = Matrix.Translation(stock_at) @ R
-GRIP_L = Vector((L * 0.32, 0, bot + (top - bot) * 0.35)); FORE_L = Vector((L * 0.62, 0, bot + (top - bot) * 0.45))
+GRIP_L = Vector((L * GRIP_A, 0, bot + (top - bot) * 0.35)); FORE_L = Vector((L * FORE_B, 0, bot + (top - bot) * 0.45))
 MAG_L = Vector((L * 0.47, 0, bot + (top - bot) * 0.05)); TOP_L = Vector((L * 0.36, -0.03 * k, top))
 hips = head('Hips'); POUCH = Vector((hips.x + (head('LeftArm').x - hips.x) * 1.25, hips.y - 0.1 * k, hips.z + 0.04 * k))   # the left hip, arm hanging off the gun
 POSES = {
