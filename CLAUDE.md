@@ -609,7 +609,9 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   drum, breaching muzzle; Sniper suppressor, range finder; MG tripod; Railgunner lens; Grenadier sight). Looks are named
   `b2-g0-laser.reddot`; the game falls back to the plain look while a render is missing (`gearAttLook`). Parts are the
   Rifleman's models plus Meshy ones made from the item pictures (`keys/m3d/att/`: scope, nscope, light, muzzle);
-  `soldier3d.py` sizes them by gun length, times `ATTK` (2 for the Pistoleer, or they vanish at game size).
+  `soldier3d.py` sizes them by gun length, times `ATTK` (2 for the Pistoleer, 1.5 for rifle-sized guns, or they vanish at
+  game size). `tools/art/gclean.py IN.glb [OUT.glb]` finds and drops stray pieces in a weapon model (Meshy models the
+  faint ghost copies some references have: the Shotgunner held two shotguns).
 - Upgrade buttons for every unit show the item a tier gives (`u/<cls>/item/p{p}t{t}`), made by scratchpad `keys/titems.py`
   (tiers 3/5 reuse the weapon references) and cut by `tools/art/items.py` (drops smudges and specks without dark outlines).
   Support units (Chemist, Farmer, Banker, Comms, Engineer, Zoo Keeper) have buildings, machines or animals as items:
