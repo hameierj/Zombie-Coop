@@ -10,7 +10,7 @@ HOLD = {'pistol': ('pistol', 0.36), 'shotgun': ('rifle', 1.0), 'sniper': ('rifle
 # a weapon that is held differently from the unit's own, or is its own size (the Archer's crossbows are shouldered; the
 # Mortar's ground weapons and the Drone Op's drones each have their own length)
 HOLDG = {'bow': {'g2': ('rifle', 0.95), 'g3': ('rifle', 0.9), 'g4': ('rifle', 1.0)},
-         'mortar': {'g1': ('ground', 0.8), 'g2': ('ground', 1.5), 'g3': ('ground', 1.1), 'g4': ('ground', 2.0), 'g5': ('ground', 0.8), 'g6': ('ground', 0.85)},
+         'mortar': {'g1': ('ground', 0.8), 'g2': ('ground', 1.5), 'g3': ('ground', 1.1), 'g4': ('ground', 1.7), 'g5': ('ground', 0.8), 'g6': ('ground', 0.85)},
          'drone': {'g1': ('drone', 0.65), 'g2': ('drone', 0.75), 'g3': ('drone', 0.7), 'g4': ('drone', 0.85), 'g5': ('drone', 0.6), 'g6': ('drone', 0.9)}}
 AKIMBO = {'pistol': ('g3', 'g4')}
 # Items that are not held (the Machine Gunner's sandbag nest and bunker, the Tesla's coil towers): the soldier keeps his starting gun in those looks.
