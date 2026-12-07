@@ -2,7 +2,7 @@
 # the Rifleman built from Meshy models). Arms reach the gun by inverse kinematics; the gun sits at the right shoulder
 # pointing forward.
 # usage: python3 tools/art/soldier3d.py BODY_RIG.glb GUN.glb OUTDIR [att-name=ATT.glb ...]
-#   attachments: reddot, suppressor, laser, extmag, drum, bipod (placed on the gun by its size)
+#   attachments: reddot, scope, nscope, suppressor, muzzle, laser, light, extmag, drum, bipod (placed on the gun by its size)
 # Writes OUTDIR/d{0-4}.png (0 toward the camera ... 4 away; the game mirrors the left side) and OUTDIR/meta.json with
 # the feet and the muzzle in each picture (0-1 of the picture).
 import bpy, sys, os, math, json, mathutils
@@ -91,13 +91,23 @@ def place(name, f, at, along=0.0, sizex=None, sizez=None, sidey=0.0, rot=None):
 def stand_up(m):   # rotation that stands a part's long axis upright (z)
   return Matrix.Rotation(math.radians(90), 4, 'Y')
 added = {}
-if 'reddot' in atts: added['reddot'] = place('reddot', atts['reddot'], (L * 0.52, top - 0.01 * k, 'bottom'), sizex=0.13 * k)
-if 'suppressor' in atts: added['suppressor'] = place('suppressor', atts['suppressor'], (L - 0.005 * k, (top + bot) / 2 + (top - bot) * 0.22, 'mid'), along='start', sizex=0.2 * k)
-# the laser hangs under the barrel (owner 2026-12-05: so it, and its beam, always show)
-if 'laser' in atts: added['laser'] = place('laser', atts['laser'], (L * 0.7, barrel_bot + 0.004 * k, 'top'), sizex=0.11 * k)
-if 'extmag' in atts: added['extmag'] = place('extmag', atts['extmag'], (L * 0.47, (top + bot) / 2, 'top'), sizez=0.3 * k, rot=stand_up(None) if False else None)
-if 'drum' in atts: added['drum'] = place('drum', atts['drum'], (L * 0.47, (top + bot) / 2 - 0.02 * k, 'top'), sizez=0.2 * k)
-if 'bipod' in atts: added['bipod'] = place('bipod', atts['bipod'], (L * 0.78, (top + bot) / 2, 'top'), sizez=0.22 * k)
+# attachments are sized for a rifle (GUNLEN 1.05) and shrink with smaller guns (ATTK scales them up again so they read
+# at game size); a pistol's magazine sits in its grip
+F = min(1.0, max(0.45, GUNLEN / 1.05)) * float(os.environ.get('ATTK', '1')); MAGX = 0.2 if HOLD == 'pistol' else 0.47
+if 'reddot' in atts: added['reddot'] = place('reddot', atts['reddot'], (L * 0.52, top - 0.01 * k, 'bottom'), sizex=0.13 * k * F)
+for sc_n in ('scope', 'nscope'):   # long scopes ride the top of the gun
+  if sc_n in atts: added[sc_n] = place(sc_n, atts[sc_n], (L * 0.5, top - 0.01 * k, 'bottom'), sizex=0.32 * k * F)
+if 'suppressor' in atts: added['suppressor'] = place('suppressor', atts['suppressor'], (L - 0.005 * k, (top + bot) / 2 + (top - bot) * 0.22, 'mid'), along='start', sizex=0.2 * k * F)
+if 'muzzle' in atts: added['muzzle'] = place('muzzle', atts['muzzle'], (L - 0.005 * k, (top + bot) / 2 + (top - bot) * 0.22, 'mid'), along='start', sizex=0.13 * k * F)
+# the laser hangs under the barrel (owner 2026-12-05: so it, and its beam, always show); with a weapon light there too,
+# the light takes the underside and the laser moves to the side of the barrel
+if 'light' in atts: added['light'] = place('light', atts['light'], (L * 0.68, barrel_bot + 0.004 * k, 'top'), sizex=0.13 * k * F)
+if 'laser' in atts:
+  if 'light' in atts: added['laser'] = place('laser', atts['laser'], (L * 0.7, (top + barrel_bot) / 2, 'mid'), sizex=0.11 * k * F, sidey=-(width / 2 + 0.012 * k * F))
+  else: added['laser'] = place('laser', atts['laser'], (L * 0.7, barrel_bot + 0.004 * k, 'top'), sizex=0.11 * k * F)
+if 'extmag' in atts: added['extmag'] = place('extmag', atts['extmag'], (L * MAGX, (top + bot) / 2 if HOLD != 'pistol' else bot + 0.02 * k * F, 'top'), sizez=0.3 * k * F)
+if 'drum' in atts: added['drum'] = place('drum', atts['drum'], (L * MAGX, (top + bot) / 2 - 0.02 * k, 'top'), sizez=0.2 * k * F)
+if 'bipod' in atts: added['bipod'] = place('bipod', atts['bipod'], (L * 0.78, (top + bot) / 2, 'top'), sizez=0.22 * k * F)
 if 'extmag' in added or 'drum' in added: pass
 gall = [g] + list(added.values())
 amn, amx = mesh_bounds(gall)

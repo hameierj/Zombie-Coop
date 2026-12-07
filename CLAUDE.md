@@ -604,6 +604,14 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   the MG's nest and bunker) into `u/<cls>/3d/`, matching `gearLook` / `LOOK3D` in `artlib.ts`. Menus keep the painted
   pictures (`menuArt` → `paintedArt`). `soldier3d.py` has `HOLD=pistol` (both hands out front) and `AKIMBO=1`.
   Done: Pistoleer. Weapon refs with beams or flames drawn in model as solid sticks: redraw them clean first (`keys/gfix.py`).
+- Attachments (owner 2026-12-07: scopes, sights, lasers must show on the unit after the upgrade): `ATT` in `unit3d.py` /
+  `ATT3D` in `artlib.ts` list the tiers that put a part on the gun (Pistoleer red dot, extended mag, laser, light; Shotgunner
+  drum, breaching muzzle; Sniper suppressor, range finder; MG tripod; Railgunner lens; Grenadier sight). Looks are named
+  `b2-g0-laser.reddot`; the game falls back to the plain look while a render is missing (`gearAttLook`). Parts are the
+  Rifleman's models plus Meshy ones made from the item pictures (`keys/m3d/att/`: scope, nscope, light, muzzle);
+  `soldier3d.py` sizes them by gun length, times `ATTK` (2 for the Pistoleer, or they vanish at game size).
+- Upgrade buttons for every unit show the item a tier gives (`u/<cls>/item/p{p}t{t}`), made by scratchpad `keys/titems.py`
+  (tiers 3/5 reuse the weapon references) and cut by `tools/art/items.py` (drops smudges and specks without dark outlines).
   Support units (Chemist, Farmer, Banker, Comms, Engineer, Zoo Keeper) have buildings, machines or animals as items:
   how to show them in 3D is still to be decided with the owner.
 - Meshy: `keys/m3d.py go CLS NAMES` (models, decimate, rig) and `anim CLS NAME IDS` (library actions). Run decimation

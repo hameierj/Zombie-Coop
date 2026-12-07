@@ -97,8 +97,28 @@ export function gearLook(t: readonly number[], ult?: number): string {
   for (let p = 0; p < 3; p++) if (t[p] >= 3) g = (t[p] >= 5 ? 2 : 1) + 2 * p;
   return `b${body}-g${g}`;
 }
+/** Parts a tier puts on the gun (owner 2026-12-07: like the Rifleman's, they show on the unit): [path, tier, part]. They
+ *  stay on through later guns; an Ultimate keeps its own path's parts. Must match `ATT` in tools/art/unit3d.py. */
+const ATT3D: Partial<Record<ClassId, [number, number, string][]>> = {
+  pistol: [[0, 4, 'reddot'], [1, 2, 'extmag'], [2, 1, 'laser'], [2, 2, 'light']],
+  shotgun: [[1, 4, 'drum'], [2, 2, 'muzzle']], sniper: [[1, 4, 'suppressor'], [2, 4, 'laser']],
+  mg: [[2, 1, 'bipod']], rail: [[0, 1, 'reddot']], grenade: [[1, 2, 'reddot']],
+};
+/** A 3D soldier's look with its attachments (`b2-g0-laser.reddot`), or the plain look while that render is missing. */
+function gearAttLook(cls: ClassId) {
+  return (t: readonly number[], ult?: number) => {
+    const base = gearLook(t, ult), list = ATT3D[cls];
+    if (!list) return base;
+    const a = [...new Set(list.filter(([p, k]) => (ult !== undefined ? p === Math.max(0, Math.min(2, ult)) : (t[p] ?? 0) >= k)).map((x) => x[2]))].sort();
+    const full = a.length ? `${base}-${a.join('.')}` : base;
+    return meta[`u/${cls}/3d/${full}`] ? full : base;
+  };
+}
 /** Soldiers rendered from 3D models (`u/<cls>/3d/<look>`, 32 directions): the look for a build. */
-const LOOK3D: Partial<Record<ClassId, (t: readonly number[], ult?: number) => string>> = { rifle: rifleLook, pistol: gearLook, shotgun: gearLook, sniper: gearLook, flamer: gearLook, mg: gearLook, grenade: gearLook, rail: gearLook };
+const LOOK3D: Partial<Record<ClassId, (t: readonly number[], ult?: number) => string>> = {
+  rifle: rifleLook, pistol: gearAttLook('pistol'), shotgun: gearAttLook('shotgun'), sniper: gearAttLook('sniper'), flamer: gearLook,
+  mg: gearAttLook('mg'), grenade: gearAttLook('grenade'), rail: gearAttLook('rail'),
+};
 /** The painted picture for a build: its furthest path at that tier (the base look with no upgrades), or its Ultimate. */
 function paintedArt(cls: ClassId, tiers: readonly number[], ult?: number): string | null {
   // an Ultimate has its own painted look (owner 2026-12-06: every unit in its approved designs)
