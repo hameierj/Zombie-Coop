@@ -14,7 +14,7 @@ GUNSUB = {'mg': {'g5': 'g0', 'g6': 'g0'}}
 ATT = {'pistol': [(0, 4, 'reddot'), (1, 2, 'extmag'), (2, 1, 'laser'), (2, 2, 'light')],
        'shotgun': [(1, 4, 'drum'), (2, 2, 'muzzle')], 'sniper': [(1, 4, 'suppressor'), (2, 4, 'laser')],
        'mg': [(2, 1, 'bipod')], 'rail': [(0, 1, 'reddot')], 'grenade': [(1, 2, 'reddot')]}
-ATTK = {'pistol': 2.0}   # parts on small guns drawn bigger so they read at game size
+ATTK = {'pistol': 2.0}   # parts drawn bigger so they read at game size (1.5 on rifle-sized guns)
 import itertools, os, sys, subprocess, concurrent.futures as cf
 C = sys.argv[1] if len(sys.argv) > 1 else ''
 def atts(t, ult=None):
@@ -42,7 +42,7 @@ if __name__ == '__main__':
   def go(item):
     n, (body, gun, at) = item
     if os.path.exists(f'{OUT}/{n}/meta-o.json'): return n + ' skip'
-    env = dict(os.environ, HOLD=hold, GUNLEN=str(glen), ALL='1', ATTK=str(ATTK.get(C, 1.0)), AKIMBO='1' if gun in AKIMBO.get(C, ()) else '0')
+    env = dict(os.environ, HOLD=hold, GUNLEN=str(glen), ALL='1', ATTK=str(ATTK.get(C, 1.5)), AKIMBO='1' if gun in AKIMBO.get(C, ()) else '0')
     cmd = ['python3', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soldier3d.py'), f'{M}/{body}-rig.glb', f'{M}/{GUNSUB.get(C, {}).get(gun, gun)}.glb', f'{OUT}/{n}'] + [f'{x}={AD}/{x}.glb' for x in at]
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)
     return n + (' ok' if os.path.exists(f'{OUT}/{n}/meta-o.json') else ' FAIL ' + r.stderr[-300:])
