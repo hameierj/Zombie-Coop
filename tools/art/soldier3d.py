@@ -15,7 +15,8 @@ atts = dict(a.split('=', 1) for a in args[3:])
 # in the left hand. Default: a long gun at the right shoulder.
 # HOLD=bow (the Archer): an upright bow in the front hand, the string drawn to the face. HOLD=ground (the Mortar): he
 # kneels beside a weapon standing on the ground (tube, field gun, rocket rack, truck). HOLD=drone (the Drone Op): a tablet
-# in both hands and the drone hovering by his shoulder. (owner 2026-12-07, from their approved painted designs)
+# in both hands and the drone hovering by his shoulder. HOLD=throw (the Chemist's flasks and potions, owner 2026-12-08): the
+# flask upright in the raised right hand by the shoulder, ready to throw overarm, the left arm pointing at the target. (owner 2026-12-07, from their approved painted designs)
 HOLD = os.environ.get('HOLD', 'rifle'); AKIMBO = os.environ.get('AKIMBO') == '1'
 GUNLEN = float(os.environ.get('GUNLEN', '0.36' if HOLD == 'pistol' else '1.05'))   # metres, muzzle to stock, for a 1.75 m soldier
 os.makedirs(out, exist_ok=True)
@@ -66,7 +67,7 @@ if len(gm) > 1:
   bpy.context.view_layer.objects.active = g; bpy.ops.object.join()
 gmn, gmx = mesh_bounds([g]); ext = gmx - gmn; turned = False
 # a gun modelled standing up (or along y): turn its longest side onto x first
-SPECIAL = HOLD in ('bow', 'ground', 'drone')   # drawn the way they stand: never turned
+SPECIAL = HOLD in ('bow', 'ground', 'drone', 'throw')   # drawn the way they stand: never turned
 if not SPECIAL and ext.z > ext.x * 1.15 and ext.z >= ext.y:
   g.data.transform(g.matrix_world); g.matrix_world = Matrix(); g.data.transform(Matrix.Rotation(math.radians(90), 4, 'Y')); turned = True
 elif not SPECIAL and ext.y > ext.x * 1.15:
@@ -171,7 +172,7 @@ def twist(name, deg):
   pb = bone(name)
   ax = (M @ pb.bone.matrix_local).to_3x3().inverted() @ Vector((0, 0, 1))
   pb.matrix_basis = pb.matrix_basis @ mathutils.Quaternion(ax.normalized(), math.radians(deg)).to_matrix().to_4x4()
-TWIST = float(os.environ.get('TWIST', {'pistol': '15', 'bow': '45', 'ground': '0', 'drone': '0'}.get(HOLD, '40')))
+TWIST = float(os.environ.get('TWIST', {'pistol': '15', 'bow': '45', 'ground': '0', 'drone': '0', 'throw': '20'}.get(HOLD, '40')))
 if TWIST:
   for n in ('Spine02', 'Spine01', 'Spine'): twist(n, -TWIST / 3)
   twist('neck', TWIST * 0.45); twist('Head', TWIST * 0.45)
@@ -249,6 +250,14 @@ elif HOLD == 'drone':
   g.matrix_world = Matrix.Translation(P - (R @ Vector((L / 2, 0, (top + bot) / 2)))) @ R; bpy.context.view_layer.update()
   tip_local = Vector((L, 0, (top + bot) / 2))
   RPOLE = sh + Vector((sgn * 0.3 * k, 0.1 * k, -0.5 * k)); LPOLE = lsh + Vector((-sgn * 0.3 * k, 0.1 * k, -0.5 * k))
+
+elif HOLD == 'throw':
+  # the flask upright in the raised right hand, a little behind the shoulder, ready to throw; the left arm points ahead
+  hp_ = sh + Vector((sgn * 0.1 * k, 0.06 * k, 0.2 * k))
+  g.matrix_world = Matrix.Translation(hp_ - (R @ Vector((L / 2, 0, bot + (top - bot) * 0.3)))) @ R; bpy.context.view_layer.update()
+  grip = hp_; tip_local = Vector((L / 2, 0, top))
+  fore = lsh + Vector((-sgn * 0.04 * k, -0.8 * reach('Left'), -0.12 * k))
+  RPOLE = sh + Vector((sgn * 0.45 * k, 0.1 * k, -0.25 * k)); LPOLE = lsh + Vector((-sgn * 0.3 * k, 0.1 * k, -0.45 * k))
 
 # ---- arms by inverse kinematics ----
 def ik(side, target, pole):
