@@ -386,8 +386,8 @@ if os.environ.get('EXPORT'):
   exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soldier_anim.py')).read()); sys.exit(0)
 
 # ---- PROP=file (the Farmer's tractor, dogs and barn, owner 2026-12-08: like the painted ones, the thing stands on the
-# ground beside him while he holds his tool): PROPH metres tall, on his right and a little behind. It is not on the pivot,
-# so it stays put while he turns to aim.
+# ground while he holds his tool): PROPH metres tall, centred just behind him (owner 2026-12-08: beside him, the game's
+# mirroring for left-facing aims made it jump sides as he turned). It is not on the pivot, so it stays put while he aims.
 PROPS = []
 if os.environ.get('PROP'):
   PROPS = [o for o in imp(os.environ['PROP']) if o.type in ('MESH', 'EMPTY')]
@@ -396,7 +396,7 @@ if os.environ.get('PROP'):
   for o in pm: o.data.transform(o.matrix_world); o.matrix_world = Matrix(); o.data.transform(Matrix.Scale(ps, 4))
   pmn, pmx = mesh_bounds(pm); pw = pmx.x - pmn.x
   sg = 1 if head('RightArm').x > head('Spine').x else -1
-  to = Vector((FEET0.x + sg * (0.3 * k + pw / 2) - (pmn.x + pmx.x) / 2, FEET0.y + 0.2 * k - (pmn.y + pmx.y) / 2, ground - pmn.z))
+  to = Vector((FEET0.x - (pmn.x + pmx.x) / 2, FEET0.y + 0.3 * k - pmn.y, ground - pmn.z))
   for o in pm: o.data.transform(Matrix.Translation(to))
 
 # ---- materials, light, camera (as render3d.py) ----
