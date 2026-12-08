@@ -7,7 +7,7 @@
 HOLD = {'pistol': ('pistol', 0.36), 'shotgun': ('rifle', 1.0), 'sniper': ('rifle', 1.25), 'flamer': ('rifle', 1.0),
         'mg': ('rifle', 1.15), 'grenade': ('rifle', 0.9), 'rail': ('rifle', 1.2), 'tesla': ('rifle', 1.1),
         'bow': ('bow', 0.85), 'mortar': ('ground', 0.75), 'drone': ('drone', 0.55),
-        'chemist': ('rifle', 0.9), 'farmer': ('rifle', 1.5)}
+        'chemist': ('rifle', 0.9), 'farmer': ('rifle', 1.5), 'engineer': ('rifle', 0.6)}
 # a weapon that is held differently from the unit's own, or is its own size (the Archer's crossbows are shouldered; the
 # Mortar's ground weapons and the Drone Op's drones each have their own length)
 HOLDG = {'bow': {'g2': ('rifle', 0.95), 'g3': ('rifle', 0.9), 'g4': ('rifle', 1.0)},
@@ -17,9 +17,12 @@ HOLDG = {'bow': {'g2': ('rifle', 0.95), 'g3': ('rifle', 0.9), 'g4': ('rifle', 1.
          'drone': {'g1': ('drone', 0.65), 'g2': ('drone', 0.75), 'g3': ('drone', 0.7), 'g4': ('drone', 0.85), 'g5': ('drone', 0.6), 'g6': ('drone', 0.9)}}
 AKIMBO = {'pistol': ('g3', 'g4')}
 # Items that are not held (the Machine Gunner's sandbag nest and bunker, the Tesla's coil towers): the soldier keeps his starting gun in those looks.
-GUNSUB = {'mg': {'g5': 'g0', 'g6': 'g0'}, 'farmer': {'g3': 'g0', 'g4': 'g0', 'g5': 'g0', 'g6': 'g0'}, 'tesla': {'g5': 'g0', 'g6': 'g0'}}
-# Things that stand beside the soldier instead (PROP for soldier3d.py, metres tall): the Farmer's tractor, machine, dogs, barn.
-PROP = {'farmer': {'g3': 1.25, 'g4': 1.3, 'g5': 0.55, 'g6': 1.5}}
+GUNSUB = {'mg': {'g5': 'g0', 'g6': 'g0'}, 'farmer': {'g3': 'g0', 'g4': 'g0', 'g5': 'g0', 'g6': 'g0'},
+          'engineer': {f'g{i}': 'g0' for i in range(1, 7)}, 'tesla': {'g5': 'g0', 'g6': 'g0'}}
+# Things that stand beside the soldier instead (PROP for soldier3d.py, metres tall), as in their painted pictures: the
+# Farmer's tractor, machine, dogs, barn; the Engineer's traps and machines (she keeps her nail gun).
+PROP = {'farmer': {'g3': 1.25, 'g4': 1.3, 'g5': 0.55, 'g6': 1.5},
+        'engineer': {'g1': 0.55, 'g2': 0.9, 'g3': 1.0, 'g4': 1.0, 'g5': 1.1, 'g6': 0.8}}   # traps, shredders, sentry, turret nest
 # guns whose muzzle is the thicker end (a big flash hider and a slim wooden stock fool the thickness test)
 FLIPGUN = {'mortar': {'g4'}, 'farmer': {'g1', 'g2'}}   # the rocket truck: rockets drawn pointing left; the Farmer's scythes: drawn upright, blade at the top
 # Attachments a tier puts on the gun (owner 2026-12-07: like the Rifleman's, they show on the unit): (path, tier, part).
