@@ -372,6 +372,10 @@ if os.environ.get('NVG') == '1':
     bpy.ops.object.shade_smooth()
   meshes += goggles
 
+# ---- live 3D export (EXPORT=out.glb, with ANIM=1): the animated model instead of pictures; see soldier_anim.py ----
+if os.environ.get('EXPORT'):
+  exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soldier_anim.py')).read()); sys.exit(0)
+
 # ---- materials, light, camera (as render3d.py) ----
 for o in [o for o in bpy.data.objects if o.type == 'MESH']:
   for slot in o.material_slots:
