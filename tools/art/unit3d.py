@@ -7,7 +7,7 @@
 HOLD = {'pistol': ('pistol', 0.36), 'shotgun': ('rifle', 1.0), 'sniper': ('rifle', 1.25), 'flamer': ('rifle', 1.0),
         'mg': ('rifle', 1.15), 'grenade': ('rifle', 0.9), 'rail': ('rifle', 1.2), 'tesla': ('rifle', 1.1),
         'bow': ('bow', 0.85), 'mortar': ('ground', 0.75), 'drone': ('drone', 0.55),
-        'chemist': ('rifle', 0.9), 'farmer': ('rifle', 1.5), 'engineer': ('rifle', 0.6)}
+        'chemist': ('rifle', 0.9), 'farmer': ('rifle', 1.5), 'engineer': ('pistol', 0.45)}
 # a weapon that is held differently from the unit's own, or is its own size (the Archer's crossbows are shouldered; the
 # Mortar's ground weapons and the Drone Op's drones each have their own length)
 HOLDG = {'bow': {'g2': ('rifle', 0.95), 'g3': ('rifle', 0.9), 'g4': ('rifle', 1.0)},
