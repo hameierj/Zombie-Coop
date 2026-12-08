@@ -253,7 +253,7 @@ elif HOLD == 'drone':
 
 elif HOLD == 'throw':
   # the flask upright in the raised right hand, a little behind the shoulder, ready to throw; the left arm points ahead
-  hp_ = sh + Vector((sgn * 0.1 * k, 0.06 * k, 0.2 * k))
+  hp_ = sh + Vector((sgn * 0.26 * k, 0.12 * k, 0.12 * k))
   g.matrix_world = Matrix.Translation(hp_ - (R @ Vector((L / 2, 0, bot + (top - bot) * 0.3)))) @ R; bpy.context.view_layer.update()
   grip = hp_; tip_local = Vector((L / 2, 0, top))
   fore = lsh + Vector((-sgn * 0.04 * k, -0.8 * reach('Left'), -0.12 * k))
@@ -385,6 +385,20 @@ if os.environ.get('NVG') == '1':
 if os.environ.get('EXPORT'):
   exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soldier_anim.py')).read()); sys.exit(0)
 
+# ---- PROP=file (the Farmer's tractor, dogs and barn, owner 2026-12-08: like the painted ones, the thing stands on the
+# ground beside him while he holds his tool): PROPH metres tall, on his right and a little behind. It is not on the pivot,
+# so it stays put while he turns to aim.
+PROPS = []
+if os.environ.get('PROP'):
+  PROPS = [o for o in imp(os.environ['PROP']) if o.type in ('MESH', 'EMPTY')]
+  pm = [o for o in PROPS if o.type == 'MESH']; pmn, pmx = mesh_bounds(pm)
+  ps = float(os.environ.get('PROPH', '1.0')) * k / (pmx.z - pmn.z)
+  for o in pm: o.data.transform(o.matrix_world); o.matrix_world = Matrix(); o.data.transform(Matrix.Scale(ps, 4))
+  pmn, pmx = mesh_bounds(pm); pw = pmx.x - pmn.x
+  sg = 1 if head('RightArm').x > head('Spine').x else -1
+  to = Vector((FEET0.x + sg * (0.3 * k + pw / 2) - (pmn.x + pmx.x) / 2, FEET0.y + 0.2 * k - (pmn.y + pmx.y) / 2, ground - pmn.z))
+  for o in pm: o.data.transform(Matrix.Translation(to))
+
 # ---- materials, light, camera (as render3d.py) ----
 for o in [o for o in bpy.data.objects if o.type == 'MESH']:
   for slot in o.material_slots:
@@ -396,7 +410,7 @@ for o in [o for o in bpy.data.objects if o.type == 'MESH']:
     if bsdf.inputs['Metallic'].is_linked: m.node_tree.links.remove(bsdf.inputs['Metallic'].links[0])
     bsdf.inputs['Metallic'].default_value = 0
 piv = bpy.data.objects.new('pivot', None); sc.collection.objects.link(piv)
-for o in [o for o in bpy.data.objects if o.parent is None and o is not piv and o.type in ('ARMATURE', 'MESH', 'EMPTY')]:
+for o in [o for o in bpy.data.objects if o.parent is None and o is not piv and o not in PROPS and o.type in ('ARMATURE', 'MESH', 'EMPTY')]:
   mw = o.matrix_world.copy(); o.parent = piv; o.matrix_world = mw
 sc.render.engine = 'CYCLES'; sc.cycles.samples = int(os.environ.get('SAMPLES', '96')); sc.cycles.device = 'CPU'; sc.cycles.use_denoising = True
 sc.render.resolution_x = sc.render.resolution_y = int(os.environ.get('RES', '1024')); sc.render.film_transparent = True
