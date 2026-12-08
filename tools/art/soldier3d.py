@@ -15,7 +15,8 @@ atts = dict(a.split('=', 1) for a in args[3:])
 # in the left hand. Default: a long gun at the right shoulder.
 # HOLD=bow (the Archer): an upright bow in the front hand, the string drawn to the face. HOLD=ground (the Mortar): he
 # kneels beside a weapon standing on the ground (tube, field gun, rocket rack, truck). HOLD=drone (the Drone Op): a tablet
-# in both hands and the drone hovering by his shoulder. (owner 2026-12-07, from their approved painted designs)
+# in both hands and the drone hovering by his shoulder. HOLD=throw (the Chemist's flasks and potions, owner 2026-12-08): the
+# flask upright in the raised right hand by the shoulder, ready to throw overarm, the left arm pointing at the target. (owner 2026-12-07, from their approved painted designs)
 HOLD = os.environ.get('HOLD', 'rifle'); AKIMBO = os.environ.get('AKIMBO') == '1'
 GUNLEN = float(os.environ.get('GUNLEN', '0.36' if HOLD == 'pistol' else '1.05'))   # metres, muzzle to stock, for a 1.75 m soldier
 os.makedirs(out, exist_ok=True)
@@ -66,7 +67,7 @@ if len(gm) > 1:
   bpy.context.view_layer.objects.active = g; bpy.ops.object.join()
 gmn, gmx = mesh_bounds([g]); ext = gmx - gmn; turned = False
 # a gun modelled standing up (or along y): turn its longest side onto x first
-SPECIAL = HOLD in ('bow', 'ground', 'drone')   # drawn the way they stand: never turned
+SPECIAL = HOLD in ('bow', 'ground', 'drone', 'throw')   # drawn the way they stand: never turned
 if not SPECIAL and ext.z > ext.x * 1.15 and ext.z >= ext.y:
   g.data.transform(g.matrix_world); g.matrix_world = Matrix(); g.data.transform(Matrix.Rotation(math.radians(90), 4, 'Y')); turned = True
 elif not SPECIAL and ext.y > ext.x * 1.15:
@@ -171,7 +172,7 @@ def twist(name, deg):
   pb = bone(name)
   ax = (M @ pb.bone.matrix_local).to_3x3().inverted() @ Vector((0, 0, 1))
   pb.matrix_basis = pb.matrix_basis @ mathutils.Quaternion(ax.normalized(), math.radians(deg)).to_matrix().to_4x4()
-TWIST = float(os.environ.get('TWIST', {'pistol': '15', 'bow': '45', 'ground': '0', 'drone': '0'}.get(HOLD, '40')))
+TWIST = float(os.environ.get('TWIST', {'pistol': '15', 'bow': '45', 'ground': '0', 'drone': '0', 'throw': '20'}.get(HOLD, '40')))
 if TWIST:
   for n in ('Spine02', 'Spine01', 'Spine'): twist(n, -TWIST / 3)
   twist('neck', TWIST * 0.45); twist('Head', TWIST * 0.45)
@@ -249,6 +250,14 @@ elif HOLD == 'drone':
   g.matrix_world = Matrix.Translation(P - (R @ Vector((L / 2, 0, (top + bot) / 2)))) @ R; bpy.context.view_layer.update()
   tip_local = Vector((L, 0, (top + bot) / 2))
   RPOLE = sh + Vector((sgn * 0.3 * k, 0.1 * k, -0.5 * k)); LPOLE = lsh + Vector((-sgn * 0.3 * k, 0.1 * k, -0.5 * k))
+
+elif HOLD == 'throw':
+  # the flask upright in the raised right hand, a little behind the shoulder, ready to throw; the left arm points ahead
+  hp_ = sh + Vector((sgn * 0.26 * k, 0.12 * k, 0.12 * k))
+  g.matrix_world = Matrix.Translation(hp_ - (R @ Vector((L / 2, 0, bot + (top - bot) * 0.3)))) @ R; bpy.context.view_layer.update()
+  grip = hp_; tip_local = Vector((L / 2, 0, top))
+  fore = lsh + Vector((-sgn * 0.04 * k, -0.8 * reach('Left'), -0.12 * k))
+  RPOLE = sh + Vector((sgn * 0.45 * k, 0.1 * k, -0.25 * k)); LPOLE = lsh + Vector((-sgn * 0.3 * k, 0.1 * k, -0.45 * k))
 
 # ---- arms by inverse kinematics ----
 def ik(side, target, pole):
@@ -376,6 +385,20 @@ if os.environ.get('NVG') == '1':
 if os.environ.get('EXPORT'):
   exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soldier_anim.py')).read()); sys.exit(0)
 
+# ---- PROP=file (the Farmer's tractor, dogs and barn, owner 2026-12-08: like the painted ones, the thing stands on the
+# ground beside him while he holds his tool): PROPH metres tall, on his right and a little behind. It is not on the pivot,
+# so it stays put while he turns to aim.
+PROPS = []
+if os.environ.get('PROP'):
+  PROPS = [o for o in imp(os.environ['PROP']) if o.type in ('MESH', 'EMPTY')]
+  pm = [o for o in PROPS if o.type == 'MESH']; pmn, pmx = mesh_bounds(pm)
+  ps = float(os.environ.get('PROPH', '1.0')) * k / (pmx.z - pmn.z)
+  for o in pm: o.data.transform(o.matrix_world); o.matrix_world = Matrix(); o.data.transform(Matrix.Scale(ps, 4))
+  pmn, pmx = mesh_bounds(pm); pw = pmx.x - pmn.x
+  sg = 1 if head('RightArm').x > head('Spine').x else -1
+  to = Vector((FEET0.x + sg * (0.3 * k + pw / 2) - (pmn.x + pmx.x) / 2, FEET0.y + 0.2 * k - (pmn.y + pmx.y) / 2, ground - pmn.z))
+  for o in pm: o.data.transform(Matrix.Translation(to))
+
 # ---- materials, light, camera (as render3d.py) ----
 for o in [o for o in bpy.data.objects if o.type == 'MESH']:
   for slot in o.material_slots:
@@ -387,7 +410,7 @@ for o in [o for o in bpy.data.objects if o.type == 'MESH']:
     if bsdf.inputs['Metallic'].is_linked: m.node_tree.links.remove(bsdf.inputs['Metallic'].links[0])
     bsdf.inputs['Metallic'].default_value = 0
 piv = bpy.data.objects.new('pivot', None); sc.collection.objects.link(piv)
-for o in [o for o in bpy.data.objects if o.parent is None and o is not piv and o.type in ('ARMATURE', 'MESH', 'EMPTY')]:
+for o in [o for o in bpy.data.objects if o.parent is None and o is not piv and o not in PROPS and o.type in ('ARMATURE', 'MESH', 'EMPTY')]:
   mw = o.matrix_world.copy(); o.parent = piv; o.matrix_world = mw
 sc.render.engine = 'CYCLES'; sc.cycles.samples = int(os.environ.get('SAMPLES', '96')); sc.cycles.device = 'CPU'; sc.cycles.use_denoising = True
 sc.render.resolution_x = sc.render.resolution_y = int(os.environ.get('RES', '1024')); sc.render.film_transparent = True
@@ -399,6 +422,8 @@ def light(n, e, rx, rz, ang=4):   # a key from the front left, a fill from the r
 light('key', 2.0, 42, -35); light('fill', 0.7, 60, 70, 20); light('rim', 2.2, -60, 160, 6)
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'
 cam.data.ortho_scale = H * 1.75
+if PROPS:   # twice as wide, same pixels per metre, so the thing beside him fits
+  sc.render.resolution_x *= 2; cam.data.ortho_scale *= 2
 TILT = math.radians(35)
 feet = FEET0
 meta = {}

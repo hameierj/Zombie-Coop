@@ -5,7 +5,7 @@ import META from './artmeta.json';
 import type { ClassId } from '../core/model.ts';
 
 /** Bump when the art files change, so the offline cache fetches the new ones. */
-export const ART_V = 46;
+export const ART_V = 47;
 /** [w, h, feet x, feet y, gun tip x, gun tip y], and for 3D renders with a laser sight its lens x, y. */
 export type ArtMeta = [number, number, number, number, number, number, ...number[]];
 const meta = META as unknown as Record<string, ArtMeta>;
@@ -118,6 +118,7 @@ function gearAttLook(cls: ClassId) {
 const LOOK3D: Partial<Record<ClassId, (t: readonly number[], ult?: number) => string>> = {
   rifle: rifleLook, pistol: gearAttLook('pistol'), shotgun: gearAttLook('shotgun'), sniper: gearAttLook('sniper'), flamer: gearLook,
   mg: gearAttLook('mg'), grenade: gearAttLook('grenade'), rail: gearAttLook('rail'), tesla: gearLook, bow: gearLook, mortar: gearLook, drone: gearLook,
+  chemist: gearLook, farmer: gearLook, engineer: gearLook,
 };
 /** The painted picture for a build: its furthest path at that tier (the base look with no upgrades), or its Ultimate. */
 function paintedArt(cls: ClassId, tiers: readonly number[], ult?: number): string | null {
