@@ -422,6 +422,8 @@ def light(n, e, rx, rz, ang=4):   # a key from the front left, a fill from the r
 light('key', 2.0, 42, -35); light('fill', 0.7, 60, 70, 20); light('rim', 2.2, -60, 160, 6)
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'
 cam.data.ortho_scale = H * 1.75
+if PROPS:   # twice as wide, same pixels per metre, so the thing beside him fits
+  sc.render.resolution_x *= 2; cam.data.ortho_scale *= 2
 TILT = math.radians(35)
 feet = FEET0
 meta = {}
