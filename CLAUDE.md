@@ -651,6 +651,12 @@ high ground.
   ("keep every element exactly where it is"). Check with `overlay.py` (game road edges drawn on the painting) and move the
   road points to match. The wide one: aspect 3:2, the transposed guide, plus the portrait painting as a third reference.
   It drifted only a little; it turned my over-the-hill road into a second tunnel, which became the design (a hollow hill).
+  Wide screens (desktop, and a phone whose battlefield is wider than tall even upright) always show the wide painting.
+  Check that its buildings stand upright: with the portrait painting as a reference Gemini copied it turned on its side
+  (owner 2026-12-09). Without that reference and with a "camera" paragraph (scratchpad `map1/promptw.txt`) they came out
+  upright; the grass was then pushed greener in code to sit closer to the portrait painting. The paintings put the
+  bridges in slightly different places, so a gate can have `atWide`. The scene redraws the battlefield when a `maps/`
+  picture loads (`onArt`); before that fix a slow load left the plain code-drawn map on screen.
 - Rules (`maze.ts`): `tunnels` (stretches of a road between two points; `m.hid`, `inTunnel`): zombies there are not
   drawn, can't be targeted (`hittable`) or hurt (`tdHit` returns), and the ground above can be built on (`nearest(…, open)`).
   `routes` (open roads per wave, cycling; `openRoads`) with `gates` (where a closed road is shut: water over the drawbridge
