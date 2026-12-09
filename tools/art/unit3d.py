@@ -23,7 +23,7 @@ AKIMBO = {'pistol': ('g3', 'g4')}
 GUNSUB = {'mg': {'g5': 'g0', 'g6': 'g0'}, 'farmer': {'g3': 'g0', 'g4': 'g0', 'g5': 'g0', 'g6': 'g0'},
           'engineer': {f'g{i}': 'g0' for i in range(1, 7)}, 'banker': {f'g{i}': 'g0' for i in range(1, 7)},
           'comms': {f'g{i}': 'g0' for i in range(1, 7)}, 'zoo': {f'g{i}': 'g0' for i in range(1, 7)}, 'cryo': {'g4': 'g0', 'g6': 'g0'}, 'tesla': {'g5': 'g0', 'g6': 'g0'}}
-# Things that stand beside the soldier instead (PROP for soldier3d.py, metres tall), as in their painted pictures: the
+# Things that stand behind the soldier instead (PROP for soldier3d.py, metres tall; under 0.6 m in front, at his feet), as in their painted pictures: the
 # Farmer's tractor, machine, dogs, barn; the Engineer's traps and machines (she keeps her nail gun).
 PROP = {'farmer': {'g3': 1.25, 'g4': 1.3, 'g5': 0.55, 'g6': 1.5},
         'engineer': {'g1': 0.55, 'g2': 0.9, 'g3': 1.0, 'g4': 1.0, 'g5': 1.1, 'g6': 0.8},   # traps, shredders, sentry, turret nest
@@ -68,7 +68,7 @@ if __name__ == '__main__':
     if os.path.exists(f'{OUT}/{n}/meta-o.json'): return n + ' skip'
     hold, glen = HOLDG.get(C, {}).get(GUNSUB.get(C, {}).get(gun, gun), HOLD[C])
     env = dict(os.environ, HOLD=hold, GUNLEN=str(glen), ALL='1', ATTK=str(ATTK.get(C, 1.5)), AKIMBO='1' if gun in AKIMBO.get(C, ()) else '0',
-               **({'PROP': f'{M}/{gun}.glb', 'PROPH': str(PROP[C][gun])} if gun in PROP.get(C, {}) else {}),
+               **({'PROP': f'{M}/{gun}.glb', 'PROPH': str(PROP[C][gun]), 'PROPAT': 'front' if PROP[C][gun] < 0.6 else 'back'} if gun in PROP.get(C, {}) else {}),
                FLIPGUN='1' if GUNSUB.get(C, {}).get(gun, gun) in FLIPGUN.get(C, ()) else '0')
     cmd = ['python3', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'soldier3d.py'), f'{M}/{body}-rig.glb', f'{M}/{GUNSUB.get(C, {}).get(gun, gun)}.glb', f'{OUT}/{n}'] + [f'{x}={AD}/{x}.glb' for x in at]
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)

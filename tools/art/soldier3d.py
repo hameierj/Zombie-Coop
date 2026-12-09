@@ -396,7 +396,9 @@ if os.environ.get('PROP'):
   for o in pm: o.data.transform(o.matrix_world); o.matrix_world = Matrix(); o.data.transform(Matrix.Scale(ps, 4))
   pmn, pmx = mesh_bounds(pm); pw = pmx.x - pmn.x
   sg = 1 if head('RightArm').x > head('Spine').x else -1
-  to = Vector((FEET0.x - (pmn.x + pmx.x) / 2, FEET0.y + 0.3 * k - pmn.y, ground - pmn.z))
+  if os.environ.get('PROPAT') == 'front':   # something low (the Farmer's dogs, a trap) at his feet, in front, or he hides it
+    to = Vector((FEET0.x - (pmn.x + pmx.x) / 2, FEET0.y - 0.25 * k - pmx.y, ground - pmn.z))
+  else: to = Vector((FEET0.x - (pmn.x + pmx.x) / 2, FEET0.y + 0.3 * k - pmn.y, ground - pmn.z))
   for o in pm: o.data.transform(Matrix.Translation(to))
 
 # ---- materials, light, camera (as render3d.py) ----
