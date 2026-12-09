@@ -312,7 +312,7 @@ export class BattleScene extends Phaser.Scene {
     for (const [key, canvas] of Object.entries(buildArt().canvases)) if (!this.textures.exists(key)) this.textures.addCanvas(key, canvas);
     for (const [key, canvas] of Object.entries(fxTextures())) if (!this.textures.exists(key)) this.textures.addCanvas(key, canvas);
     this.skinTextures();
-    onArt((p) => { this.skinTextures(); if (this.ready && (p.startsWith('map/') || p.startsWith('prop/') || p.startsWith('b/'))) this.relayout(); });
+    onArt((p) => { this.skinTextures(); if (this.ready && (p.startsWith('map/') || p.startsWith('maps/') || p.startsWith('prop/') || p.startsWith('b/'))) this.relayout(); });
     preloadArt(ZOMBIE_ART);
     this.stamp = this.make.image({ key: 'fx-blood0', add: false });
     this.shadows = this.add.graphics().setDepth(1.5);
@@ -2755,7 +2755,8 @@ export class BattleScene extends Phaser.Scene {
       for (const gt of d.gates) {
         if (open.includes(gt.path)) continue;
         const r = mz.m.roads[gt.path]; if (!r) continue;
-        let bi = 0, bd = Infinity; r.pts.forEach(([x, y], i) => { const dd = Math.hypot(x - gt.at[0], y - gt.at[1]); if (dd < bd) { bd = dd; bi = i; } });
+        const at = mz.rot && d.artWide && gt.atWide ? gt.atWide : gt.at;
+        let bi = 0, bd = Infinity; r.pts.forEach(([x, y], i) => { const dd = Math.hypot(x - at[0], y - at[1]); if (dd < bd) { bd = dd; bi = i; } });
         const a = along(r, r.cum[bi] / r.len), [cx, cy] = this.mzScreen(a.x, a.y);
         const [ux, uy] = this.mzScreen(a.x + a.dx, a.y + a.dy), dxs = ux - cx, dys = uy - cy, ln = Math.hypot(dxs, dys) || 1, fx = dxs / ln, fy = dys / ln, nx = -fy, ny = fx;
         const half = 52 * k, wide = ROAD_HW * 1.5 * k;

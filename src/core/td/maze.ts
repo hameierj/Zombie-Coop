@@ -45,7 +45,7 @@ export interface MazeDef {
   /** Which roads are open, wave by wave (wave 1 uses the first set, then round again). Every road when not set. */
   routes?: number[][];
   /** Where a closed road is shut (a drawbridge, a gate): one point per road. */
-  gates?: { path: number; at: Pt }[];
+  gates?: { path: number; at: Pt; /** where it is in the wide painting, if the bridge sits elsewhere there */ atWide?: Pt }[];
   /** A railway: a train crosses along `line` every `every` seconds of a wave, flattening what's on the crossings. */
   train?: { line: [Pt, Pt]; every: number };
   /** High ground (hills, rooftops): soldiers standing there get HIGH_RANGE times their range. */
@@ -69,7 +69,7 @@ export const MAZES: MazeDef[] = [
       [[500, -80], [500, 170], [770, 250], [800, 560], [700, 700], [500, 760], [500, 1515], [830, 1515], [850, 1300], [830, 1150], [170, 1150], [150, 1350], [170, 1560]]],
     tunnels: [0, 1].flatMap((path) => [{ path, from: [500, 985] as Pt, to: [500, 1275] as Pt }, { path, from: [705, 1150] as Pt, to: [300, 1150] as Pt }]),
     routes: [[0, 1], [0], [0, 1], [1]],
-    gates: [{ path: 0, at: [212, 410] }, { path: 1, at: [792, 450] }],
+    gates: [{ path: 0, at: [212, 410], atWide: [200, 403] }, { path: 1, at: [792, 450], atWide: [784, 411] }],
     train: { line: [[-160, 1440], [1160, 1440]], every: 22 },
     blocks: [{ kind: 'water', poly: [[-10, 345], [1010, 350], [1010, 440], [-10, 440]] }],
     high: [{ kind: 'rock', c: [500, 1135, 215] }, { kind: 'rock', c: [500, 531, 110] }] },
