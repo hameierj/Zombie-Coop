@@ -609,7 +609,18 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   tier, weapon g1-g6 by the path at tier 3/5, `u0-u2` Ultimates; `HOLD` per class, `GUNSUB` for items not held such as
   the MG's nest and bunker) into `u/<cls>/3d/`, matching `gearLook` / `LOOK3D` in `artlib.ts`. Menus keep the painted
   pictures (`menuArt` → `paintedArt`). `soldier3d.py` has `HOLD=pistol` (both hands out front) and `AKIMBO=1`.
-  Done: Pistoleer. Weapon refs with beams or flames drawn in model as solid sticks: redraw them clean first (`keys/gfix.py`).
+  Done: every gun unit (the Rifleman keeps its older hold, owner 2026-12-08: skip its re-render), the Chemist; the Farmer
+  and Engineer are being rendered. Weapon refs with beams or flames drawn in model as solid sticks: redraw them clean first
+  (`keys/gfix.py`).
+- Natural hold (owner 2026-12-07: arms held straight out looked unnatural): the upper body turns (`TWIST`) and the gun sits
+  where both hands reach it with bent elbows. Every weapon picture has its muzzle on the right, which Meshy keeps as the
+  model's -x; `FLIPGUN` per class for exceptions (the rocket truck, the Farmer's upright scythes).
+- More holds (owner 2026-12-08): `HOLD=throw` (Chemist flask and potions: raised by the right shoulder, ready to throw
+  overarm, left arm pointing ahead); `PROP=file PROPH=metres` stands a thing on the ground centred behind the soldier
+  (`PROPAT=front`, used for low ones under 0.6 m such as dogs and traps, puts it in front; beside him it jumped sides when
+  the game mirrors a left-facing aim), off the turning pivot so it stays put while he aims, in a frame twice as wide (`PROP` per class in `unit3d.py`: the Farmer's
+  tractor, machine, dogs and barn; the Engineer's traps, shredders and turrets; he keeps his starting tool, `GUNSUB`). Shipped
+  in 3D: the Farmer and the Engineer (2026-12-09). The Engineer holds her nail gun with `HOLD=pistol`.
 - Attachments (owner 2026-12-07: scopes, sights, lasers must show on the unit after the upgrade): `ATT` in `unit3d.py` /
   `ATT3D` in `artlib.ts` list the tiers that put a part on the gun (Pistoleer red dot, extended mag, laser, light; Shotgunner
   drum, breaching muzzle; Sniper suppressor, range finder; MG tripod; Railgunner lens; Grenadier sight). Looks are named
@@ -620,8 +631,8 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   faint ghost copies some references have: the Shotgunner held two shotguns).
 - Upgrade buttons for every unit show the item a tier gives (`u/<cls>/item/p{p}t{t}`), made by scratchpad `keys/titems.py`
   (tiers 3/5 reuse the weapon references) and cut by `tools/art/items.py` (drops smudges and specks without dark outlines).
-  Support units (Chemist, Farmer, Banker, Comms, Engineer, Zoo Keeper) have buildings, machines or animals as items:
-  how to show them in 3D is still to be decided with the owner.
+  Support units' buildings, machines and animals stand beside them in 3D (`PROP`). Banker, Comms and Zoo Keeper wait for
+  Meshy credits (a unit costs ~455: 7 bodies at 35 with the rig, 7 items at 30); their references are in `keys/out/meshy/`.
 - Meshy: `keys/m3d.py go CLS NAMES` (models, decimate, rig) and `anim CLS NAME IDS` (library actions). Run decimation
   jobs a few at a time: many at once ran out of memory.
 
