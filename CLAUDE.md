@@ -616,10 +616,11 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   where both hands reach it with bent elbows. Every weapon picture has its muzzle on the right, which Meshy keeps as the
   model's -x; `FLIPGUN` per class for exceptions (the rocket truck, the Farmer's upright scythes).
 - More holds (owner 2026-12-08): `HOLD=throw` (Chemist flask and potions: raised by the right shoulder, ready to throw
-  overarm, left arm pointing ahead); `PROP=file PROPH=metres` stands a thing on the ground beside the soldier, off the
-  turning pivot so it stays put while he aims, in a frame twice as wide (`PROP` per class in `unit3d.py`: the Farmer's
-  tractor, machine, dogs and barn; the Engineer's traps, shredders and turrets; he keeps his starting tool, `GUNSUB`), as
-  in their painted pictures. The Engineer holds her nail gun with `HOLD=pistol`.
+  overarm, left arm pointing ahead); `PROP=file PROPH=metres` stands a thing on the ground centred behind the soldier
+  (`PROPAT=front`, used for low ones under 0.6 m such as dogs and traps, puts it in front; beside him it jumped sides when
+  the game mirrors a left-facing aim), off the turning pivot so it stays put while he aims, in a frame twice as wide (`PROP` per class in `unit3d.py`: the Farmer's
+  tractor, machine, dogs and barn; the Engineer's traps, shredders and turrets; he keeps his starting tool, `GUNSUB`). Shipped
+  in 3D: the Farmer and the Engineer (2026-12-09). The Engineer holds her nail gun with `HOLD=pistol`.
 - Attachments (owner 2026-12-07: scopes, sights, lasers must show on the unit after the upgrade): `ATT` in `unit3d.py` /
   `ATT3D` in `artlib.ts` list the tiers that put a part on the gun (Pistoleer red dot, extended mag, laser, light; Shotgunner
   drum, breaching muzzle; Sniper suppressor, range finder; MG tripod; Railgunner lens; Grenadier sight). Looks are named
