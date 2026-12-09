@@ -21,7 +21,7 @@ const TRAP_MAX = 28;
 import { BOSS_STUN_REST, ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, soldierDef, type ZoneDef } from '../core/td/data.ts';
 import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
 import { NVG_PERK } from '../core/td/knowledge.ts';
-import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, zoneRects, mazeDef, type Maze } from '../core/td/maze.ts';
+import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, along, zoneRects, mazeDef, inTunnel, openRoads, HIGH_RANGE, type Maze, type Pt } from '../core/td/maze.ts';
 import { drawMaze, mazeArtReady } from './mazeart.ts';
 import { gearBody, gearGun, gearVehicle } from './gear.ts';
 import { artCanvas, artImg, artMeta, onArt, preloadArt, unitArt, heroArt, zombieArt, refHeight, type ArtMeta } from './artlib.ts';
@@ -35,6 +35,9 @@ const BOSS_KINDS = Object.keys(M.BOSSES) as M.BossKind[];
 export type SnapZ = [number, string, number, number, number, number, number, number];
 /** Tower defense Iron Juggernaut: its health as a share of a normal boss's, and its armour pool as a share of that health
  * (armour takes half damage, so the fight is TD_JUG_HP × (1 + 2 × TD_JUG_ARMOUR) = 1.05 normal bosses long). */
+/** The train (map features): warning seconds before it comes, seconds to run the line, its length and height in map
+ * units, levels it knocks off an ordinary zombie, and the share of a big one's health. Bosses shrug it off. */
+const TRAIN_WARN = 3, TRAIN_SECS = 2.6, TRAIN_LEN = 600, TRAIN_H = 92, TRAIN_DMG = 40, TRAIN_BIG = 0.2;
 const TD_JUG_HP = 0.7, TD_JUG_ARMOUR = 0.25;
 /** The least time a boss with speed factor 1 spends walking a maze road (see `tdBossPace`). */
 const TD_BOSS_SECONDS = 90;
@@ -110,7 +113,7 @@ interface Zombie {
   shredded?: boolean;  // killed by the shredder: no DNA (only the squad's kills pay)
   flash: number; phase: number; alive: boolean; sprite?: Phaser.GameObjects.Sprite;
   /** Burrowers: underground right now (can't be hit), and seconds until it dives or surfaces. Chemist: extra cash share. */
-  under?: boolean; digT?: number; bounty?: number; bountyBy?: number;
+  under?: boolean; /** in a tunnel (out of sight, can't be hit) */ tun?: boolean; /** the train pass that last hit it */ trainHit?: number; digT?: number; bounty?: number; bountyBy?: number;
   back?: number;       // drawing only: art px pushed back up the road so a pile at the shredder forms a visible queue
   bossKind?: M.BossKind; look?: ZombieId; scale?: number; tint?: number;
   armour?: number;     // Iron Juggernaut: armour left (in HP units); it takes half damage until it breaks
@@ -400,7 +403,8 @@ export class BattleScene extends Phaser.Scene {
       if (old && old !== key && this.textures.exists(old)) this.textures.remove(old);
       this.newDecals();   // a new battleground starts clean
     }
-    this.dusk.setSize(this.W, this.H).setFillStyle(GRADE[theme] ?? GRADE.street);
+    const grade = GRADE[theme] ?? GRADE.street, soft = (c: number) => [16, 8, 0].reduce((o, s) => o | (Math.round(((c >> s) & 255) * 0.35 + 255 * 0.65) << s), 0);
+    this.dusk.setSize(this.W, this.H).setFillStyle(maze?.def.art ? soft(grade) : grade);   // a painted map has its own light: a much lighter grade
     if (!this.decals || this.decals.width !== this.W || this.decals.height !== this.H) this.newDecals();
     if (!this.lo || this.lo.width !== Math.ceil(this.W / LO_DIV) || this.lo.height !== Math.ceil(this.H / LO_DIV)) this.newLo();
     this.ground!.setScale(1);
@@ -676,7 +680,14 @@ export class BattleScene extends Phaser.Scene {
     if (gh.slot < 0) fy += 0;
     if (this.mz) {
       const [cx, cy] = gh.slot >= 0 ? this.mzScreen(...slotSpot(gh.slot)) : [gh.x, gh.y];
-      if (pend.range < 0.999 && !FLYERS[pend.cls]) { const r = pend.range * RANGE_UNITS * this.mz.k; g.fillStyle(col, 0.1).fillCircle(cx, cy, r); g.lineStyle(px, col, 0.7).strokeCircle(cx, cy, r); }
+      const hi = gh.slot >= 0 && run.high(gh.slot);
+      for (const h of this.mz.m.def.high ?? []) {   // high ground glows while a soldier is being placed (more range up there)
+        if (!h.c) continue;
+        const [hx, hy] = this.mzScreen(h.c[0], h.c[1]), hr = h.c[2] * this.mz.k;
+        g.fillStyle(0xffd34d, hi ? 0.14 : 0.07).fillCircle(hx, hy, hr); g.lineStyle(1.6 * px, 0xffd34d, hi ? 0.95 : 0.55).strokeCircle(hx, hy, hr);
+      }
+      if (hi) { const s2 = 4.5 * px, ay = cy - 74 * this.mz.k; g.fillStyle(0xffd34d, 1).fillTriangle(cx - s2, ay + s2 * 0.6, cx + s2, ay + s2 * 0.6, cx, ay - s2 * 0.9); }
+      if (pend.range < 0.999 && !FLYERS[pend.cls]) { const r = pend.range * (hi ? HIGH_RANGE : 1) * RANGE_UNITS * this.mz.k; g.fillStyle(col, 0.1).fillCircle(cx, cy, r); g.lineStyle(px, col, 0.7).strokeCircle(cx, cy, r); }
       g.fillStyle(col, 0.3).fillCircle(cx, cy, SPOT_R * this.mz.k);
       // boosts, before it's placed: a line from every soldier whose boost would reach it, and a mark on every soldier its own boost would reach
       const [gmx, gmy] = gh.slot >= 0 ? slotSpot(gh.slot) : this.mzMap(gh.x, gh.y);
@@ -752,7 +763,7 @@ export class BattleScene extends Phaser.Scene {
       if (hit >= 0 && run.soldierAt(hit)) { this.tdGhostClear(); game.emit('td-slot', hit); return; }
       if (this.mz) {
         const [x, y] = this.mzMap(p.x, p.y);
-        const n = nearest(this.mz.m, x, y);
+        const n = nearest(this.mz.m, x, y, true);
         if (n.d <= ROAD_HW + 6) { game.emit('td-road', { p: n.p, l: n.l, path: n.path }); return; }
         game.emit('td-slot', x < 0 || y < 0 || x > MW || y > MH ? -1 : spotSlot(x, y));
         return;
@@ -1244,7 +1255,7 @@ export class BattleScene extends Phaser.Scene {
     w.t += dt;
     while (w.i < def.spawns.length && def.spawns[w.i].at <= w.t) {
       const sp = def.spawns[w.i++];
-      const path = this.mz ? (w.i - 1) % this.mz.m.roads.length : 0;
+      const open = this.mz ? openRoads(this.mz.m, def.n) : [0], path = open[(w.i - 1) % open.length];
       this.tdSpawn(sp.type, sp.lvl ?? 1, { p: -0.02 - Math.random() * 0.04, l: Math.random() * 2 - 1, path }, !!sp.camo, !!sp.regrow, def.hpMult);
     }
     if (!w.bossOut && w.i >= def.spawns.length && w.t >= def.duration + 1) {
@@ -1253,7 +1264,7 @@ export class BattleScene extends Phaser.Scene {
       def.boss!.pack.forEach((slot, i) => {
         const h = M.hordeDef(slot.kind), bd = M.BOSSES[h.boss];
         const boss = this.makeZombie(bd.look, 1, 0, true, true);
-        if (this.mz) boss.path = Math.floor(Math.random() * this.mz.m.roads.length);
+        if (this.mz) { const open = openRoads(this.mz.m, def.n); boss.path = open[Math.floor(Math.random() * open.length)]; }
         // the Iron Juggernaut's armour is part of its toughness, not extra on top: less health, and plating worth a
         // quarter of it that takes half damage, so the whole fight is about as long as any other boss of that wave
         const jug = h.boss === 'juggernaut', hp = def.boss!.hp * slot.share;
@@ -1287,7 +1298,7 @@ export class BattleScene extends Phaser.Scene {
    * or burns), Black and Grey shrug off explosions, Purple doesn't burn; 'pct' (abilities) gets through everything.
    * Every level knocked off pays $1. */
   private tdHit(z: Zombie, dmg: number, st: Stats | null, crit: boolean, by?: number, label = false, type: 'hit' | 'blast' | 'fire' | 'pct' = 'hit') {
-    if (!z.alive || !z.hpMax || run.mirror) return;   // guests: health comes from the host
+    if (!z.alive || !z.hpMax || run.mirror || z.tun) return;   // guests: health comes from the host; nothing reaches into a tunnel
     const zt = z.kind ? ztype(z.kind) : null;
     if (type === 'hit' && z.armoured && !st?.ap) { this.clank(z, label); return; }
     if (type === 'blast' && zt?.blastProof) { this.clank(z, label); return; }
@@ -1931,7 +1942,7 @@ export class BattleScene extends Phaser.Scene {
     // War Drums: start the next horde automatically when the squad should win (never spends DNA)
     if (this.autoT >= 3) { this.autoT = 0; if (!WAVES && this.phase === 'stream' && game.autoHorde && game.hordeOdds() >= game.autoHordeNeeds) game.startHorde(); }
 
-    if (TD) { this.tdTick(dt); this.tdGadgets(dt); this.tdZones(dt); }
+    if (TD) { this.tdTick(dt); this.tdGadgets(dt); this.tdZones(dt); this.tdMapFx(); }
     else if (WAVES) this.tickWaves(dt);
     else if (this.phase === 'stream' || this.phase === 'end') {
       // the endless stream: every released zombie type spawns at its own rate, tier and spawn level
@@ -2238,7 +2249,7 @@ export class BattleScene extends Phaser.Scene {
   /** Can the squad shoot this zombie right now? (not while a Leaper is in the air, or a Fog March zombie is hidden) */
   /** Can it be shot right now? Not while it's in the air (the Leaper mid-jump), in the fog or underground. Aircraft
    * (`by` a Helicopter or Plane) are up there with it, so they can hit a zombie in mid-air. */
-  private hittable(z: Zombie, by?: Placed) { return !(z.air && z.air > 0 && !(by && FLYERS[by.cls])) && !(z.fog && z.p < 0.5) && !z.under; }
+  private hittable(z: Zombie, by?: Placed) { return !(z.air && z.air > 0 && !(by && FLYERS[by.cls])) && !(z.fog && z.p < 0.5) && !z.under && !z.tun; }
   /** Leaper: crouch (can be shot), then a long leap (can't), averaging its walking speed. */
   private leap(z: Zombie, sp: number, dt: number) {
     const CROUCH = 1.6, AIR = 0.8;
@@ -2698,6 +2709,95 @@ export class BattleScene extends Phaser.Scene {
   // ---------- things soldiers leave on the road: napalm, frost, traps, mines, gas, shock fields, bombs ----------
   private zones: Zone[] = [];
   private zoneG?: Phaser.GameObjects.Graphics;
+  // ---------- map features (owner 2026-12-09): drawbridges that take turns, and a train across the level crossings ----------
+  private mapG?: Phaser.GameObjects.Graphics;
+  private trainS?: Phaser.GameObjects.Image;
+  private trainPass = -1;
+  private trainBellAt = -1;
+  private crossCache = new Map<string, Pt[]>();
+  /** Where the railway crosses the roads (map points), once per map. */
+  private crossings(m: Maze): Pt[] {
+    let c = this.crossCache.get(m.def.id);
+    if (c) return c;
+    c = [];
+    const T = m.def.train;
+    if (T) {
+      const [[ax, ay], [bx, by]] = T.line;
+      for (const r of m.roads) for (let i = 0; i < r.pts.length - 1; i++) {
+        const [cx, cy] = r.pts[i], [dx, dy] = r.pts[i + 1], den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+        if (!den) continue;
+        const s = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den, u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den;
+        if (s >= 0 && s <= 1 && u >= 0 && u < 1) { const pt: Pt = [ax + (bx - ax) * s, ay + (by - ay) * s]; if (!c.some(([x, y]) => Math.hypot(x - pt[0], y - pt[1]) < 40)) c.push(pt); }
+      }
+    }
+    this.crossCache.set(m.def.id, c);
+    return c;
+  }
+  /** Where the train is: which pass, how far its front has come (map units along the line), or null while none is out. */
+  private trainAt(): { pass: number; head: number; len: number; warn: boolean } | null {
+    const T = this.mz?.m.def.train;
+    if (!T || this.phase !== 'wave' || !run.s) return null;
+    const c = run.s.clock ?? 0, ph = c % T.every, pass = Math.floor(c / T.every);
+    const [[ax, ay], [bx, by]] = T.line, L = Math.hypot(bx - ax, by - ay);
+    if (ph >= T.every - TRAIN_WARN) return { pass: pass + 1, head: -1, len: TRAIN_LEN, warn: true };
+    if (pass < 1 || ph >= TRAIN_SECS) return null;
+    return { pass, head: (ph / TRAIN_SECS) * (L + TRAIN_LEN), len: TRAIN_LEN, warn: false };
+  }
+  private tdMapFx() {
+    const mz = this.mz, d = mz?.m.def;
+    if (!this.mapG) this.mapG = this.add.graphics().setDepth(4);
+    const g = this.mapG; g.clear();
+    if (!mz || !d || !run.s) { this.trainS?.setVisible(false); return; }
+    const px = this.px, k = mz.k, now = this.time.now;
+    // a drawbridge that is up: open water where its deck was, and a striped barrier on each bank
+    if (d.gates && d.routes) {
+      const open = openRoads(mz.m, run.s.wave);
+      for (const gt of d.gates) {
+        if (open.includes(gt.path)) continue;
+        const r = mz.m.roads[gt.path]; if (!r) continue;
+        let bi = 0, bd = Infinity; r.pts.forEach(([x, y], i) => { const dd = Math.hypot(x - gt.at[0], y - gt.at[1]); if (dd < bd) { bd = dd; bi = i; } });
+        const a = along(r, r.cum[bi] / r.len), [cx, cy] = this.mzScreen(a.x, a.y);
+        const [ux, uy] = this.mzScreen(a.x + a.dx, a.y + a.dy), dxs = ux - cx, dys = uy - cy, ln = Math.hypot(dxs, dys) || 1, fx = dxs / ln, fy = dys / ln, nx = -fy, ny = fx;
+        const half = 52 * k, wide = ROAD_HW * 1.5 * k;
+        g.fillStyle(0x2f6fb4, 0.92).fillPoints([{ x: cx - fx * half - nx * wide, y: cy - fy * half - ny * wide }, { x: cx + fx * half - nx * wide, y: cy + fy * half - ny * wide }, { x: cx + fx * half + nx * wide, y: cy + fy * half + ny * wide }, { x: cx - fx * half + nx * wide, y: cy - fy * half + ny * wide }], true);
+        g.lineStyle(2 * px, 0x9ad0ff, 0.5).lineBetween(cx - fx * half * 0.6 - nx * wide * 0.3, cy - fy * half * 0.6 - ny * wide * 0.3, cx - fx * half * 0.2 - nx * wide * 0.3, cy - fy * half * 0.2 - ny * wide * 0.3);
+        for (const s of [-1, 1]) {   // barriers on both banks, red and white, a lamp blinking on each
+          const bx = cx + fx * (half + 14 * k) * s, by = cy + fy * (half + 14 * k) * s;
+          for (let j = -4; j < 4; j++) { const x0 = bx + nx * wide * j / 4, y0 = by + ny * wide * j / 4; g.lineStyle(5 * k, j % 2 ? 0xffffff : 0xe23a2a, 1).lineBetween(x0, y0, x0 + nx * wide / 4, y0 + ny * wide / 4); }
+          const on = Math.floor(now / 400) % 2 === (s > 0 ? 0 : 1), lx = bx + nx * wide * 1.1, ly = by + ny * wide * 1.1;
+          g.fillStyle(0x000000, 0.5).fillCircle(lx, ly, 6 * k);
+          g.fillStyle(on ? 0xff3020 : 0x5a1010, 1).fillCircle(lx, ly, 4.5 * k);
+          if (on) g.fillStyle(0xff4020, 0.25).fillCircle(lx, ly, 12 * k);
+        }
+      }
+    }
+    // the train: lights flash and the bell rings for a few seconds, then it runs the line and flattens what's on the crossings
+    const T = d.train, tr = this.trainAt();
+    if (!T) { this.trainS?.setVisible(false); return; }
+    const [[ax, ay], [bx, by]] = T.line, L = Math.hypot(bx - ax, by - ay), lx = (bx - ax) / L, ly = (by - ay) / L;
+    const flash = Math.floor(now / 330) % 2;
+    for (const [cx0, cy0] of this.crossings(mz.m)) for (const s of [-1, 1]) {
+      const [sx, sy] = this.mzScreen(cx0 + lx * 58 * s - ly * 40 * s, cy0 + ly * 58 * s + lx * 40 * s), on = !!tr && (flash ? s > 0 : s < 0);
+      g.fillStyle(0x1a1a1a, 1).fillCircle(sx, sy, 6.5 * k); g.fillStyle(on ? 0xff2a1a : 0x4a1410, 1).fillCircle(sx, sy, 4.6 * k);
+      if (on) g.fillStyle(0xff3a20, 0.3).fillCircle(sx, sy, 16 * k);
+    }
+    if (tr?.warn && Math.floor(now / 600) !== this.trainBellAt) { this.trainBellAt = Math.floor(now / 600); sfx.trainBell(); }
+    const ta = tr && !tr.warn ? this.artTex('maps/train', TRAIN_H * k * 1.4) : null;
+    if (!tr || tr.warn || !ta) { this.trainS?.setVisible(false); return; }
+    if (this.trainPass !== tr.pass) { this.trainPass = tr.pass; sfx.trainHorn(); }
+    const [hx, hy] = this.mzScreen(ax + lx * tr.head, ay + ly * tr.head), [tx, ty] = this.mzScreen(ax + lx * (tr.head - tr.len), ay + ly * (tr.head - tr.len));
+    if (!this.trainS) this.trainS = this.add.image(0, 0, ta.key).setDepth(8400);
+    this.trainS.setTexture(ta.key).setVisible(true).setOrigin(ta.m[4], ta.m[3]).setPosition(hx, hy + 10 * k).setRotation(Math.atan2(hy - ty, hx - tx)).setScale(Math.hypot(hx - tx, hy - ty) / ta.w);
+    if (run.mirror) return;   // guests see it; the host does the flattening
+    for (const z of this.zombies) {
+      if (!z.alive || z.p <= 0 || z.p >= 1 || z.tun || z.under || z.boss || z.trainHit === tr.pass) continue;
+      const [zx, zy] = roadPoint(mz.m, z.path ?? 0, z.p, z.l), u = (zx - ax) * lx + (zy - ay) * ly, off = Math.abs(-(zx - ax) * ly + (zy - ay) * lx);
+      if (off > 52 || u > tr.head || u < tr.head - tr.len) continue;
+      z.trainHit = tr.pass;
+      const [sx, sy] = this.zScreen(z); this.burst(sx, sy, 0x8a1010, 10);
+      this.tdHit(z, z.big ? (z.hpMax ?? 1) * TRAIN_BIG : TRAIN_DMG, null, false, undefined, true, 'pct');
+    }
+  }
   private zoneId = 1;
   /** UI: the soldier whose aim is being picked (its reach is drawn), or -1. */
   tdAiming = -1;
@@ -3285,7 +3385,8 @@ export class BattleScene extends Phaser.Scene {
     this.layoutQueue();
     // soft contact shadows under every zombie and soldier
     const sh = this.shadows; sh.clear(); sh.fillStyle(0x000000, 0.34);
-    for (const z of this.zombies) { if (!z.alive || (z.fog && z.p < 0.5)) continue; const [x, y] = this.zScreen(z); const sc = (z.scale ?? (z.boss ? 2 : 1 + 0.12 * z.variety)) * this.zK(), st = TD && z.p < 1 ? 0.9 + 0.1 * Math.abs(Math.sin(z.phase * Math.PI)) : 1; sh.fillEllipse(x + px, y - px * 0.5, 13 * sc * px * st, 3.6 * sc * px * st, 10); }
+    if (this.mz) for (const z of this.zombies) z.tun = inTunnel(this.mz.m, z.path ?? 0, z.p);   // in a tunnel: out of sight
+    for (const z of this.zombies) { if (!z.alive || (z.fog && z.p < 0.5) || z.tun) continue; const [x, y] = this.zScreen(z); const sc = (z.scale ?? (z.boss ? 2 : 1 + 0.12 * z.variety)) * this.zK(), st = TD && z.p < 1 ? 0.9 + 0.1 * Math.abs(Math.sin(z.phase * Math.PI)) : 1; sh.fillEllipse(x + px, y - px * 0.5, 13 * sc * px * st, 3.6 * sc * px * st, 10); }
     for (const s of this.shooters.values()) if (!s.shade) sh.fillEllipse(s.body.x + px, s.body.y - px * 0.5, 12 * px * this.crowd, 3.4 * px * this.crowd, 10);
     // ultimate-form zombies: a toxic glow in their colour at their feet
     for (const z of this.zombies) {
@@ -3338,6 +3439,7 @@ export class BattleScene extends Phaser.Scene {
         else this.zUnmesh(z);
       } else z.sprite.setTexture(tex).setFlipX(!!z.goRight).setOrigin(0.5, 1).setPosition(x, y).setScale(sc * this.S, sc * this.S * (crouch && (z.hopT ?? 1) < 0.5 ? 0.85 : 1)).setDepth(y0);
       z.meshA = z.fog && z.p < 0.5 ? 0.22 : z.camo ? 0.45 + 0.1 * Math.sin(this.time.now / 260 + z.phase) : 1;
+      if (z.tun) z.meshA = 0;
       z.sprite.setAlpha(z.mesh ? 0 : z.meshA);
       if (z.mesh) z.mesh.setAlpha(z.meshA);
       if (z.under) {   // underground: just a mound of earth ploughing along the road
@@ -3349,7 +3451,7 @@ export class BattleScene extends Phaser.Scene {
       if (z.flash > 0) z.sprite.setTintFill(0xffffff);
       else if (z.boss) z.sprite.setTint(za ? 0xffffff : z.tint ?? 0xff9a9a);   // painted bosses keep their own colours
       else if (z.kind) z.sprite.setTint(z.regrow && Math.floor(this.time.now / 500 + z.phase) % 3 === 0 ? 0xff8ad0 : (z.stun ?? 0) > 0 ? 0xc8d8ff : z.slow > 0.05 ? 0x7fbcff : z.burn > 0 ? 0xffb07a : z.big && !za ? z.tint ?? 0xffffff : 0xffffff);
-      if (TD && z.alive && !z.under) {
+      if (TD && z.alive && !z.under && !z.tun) {
         if (z.slow > 0.05 && Math.random() < 0.04) this.part('glow', x + (Math.random() - 0.5) * 8 * px, y - 10 * px * this.zK(), { vy: -10 * px, life: 0.5, s0: (3 * px) / 64, s1: (7 * px) / 64, a: 0.45, tint: 0xcfefff });
         if ((z.mark ?? 0) > 0) { sh.lineStyle(1.2 * px, 0xff4a3a, 0.85).strokeEllipse(x, y0 - px, 13 * px * this.zK(), 4.4 * px * this.zK()); sh.lineBetween(x - 9 * px * this.zK(), y0 - px, x - 5 * px * this.zK(), y0 - px).lineBetween(x + 5 * px * this.zK(), y0 - px, x + 9 * px * this.zK(), y0 - px); }
         if ((z.bounty ?? 0) > 0) sh.lineStyle(px, 0xffd23f, 0.8).strokeEllipse(x, y0 - px, 16 * px * this.zK(), 5.4 * px * this.zK());

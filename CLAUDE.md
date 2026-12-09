@@ -80,7 +80,8 @@ merging pull requests.
 
 ## Open items the owner parked (2026-12-05): remind them when a session wraps up or asks what's next
 - **Unit-by-unit rethink:** go through every unit one at a time and rethink its art, upgrades and knowledge perks.
-- **Beautiful maps:** make the maps much more visually beautiful.
+- **Beautiful maps:** make the maps much more visually beautiful (pilot built 2026-12-09: Hollow Hill Junction, see
+  "New painted maps"; waiting on the owner's verdict before redoing the rest).
 
 ## Tower defense (current game; design in `docs/td-design.md`)
 `TD = true` in `src/core/td/run.ts` turns the game into a path-upgrade tower defense. It replaces the wave-survival
@@ -635,6 +636,30 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
   Meshy credits (a unit costs ~455: 7 bodies at 35 with the rig, 7 items at 30); their references are in `keys/out/meshy/`.
 - Meshy: `keys/m3d.py go CLS NAMES` (models, decimate, rig) and `anim CLS NAME IDS` (library actions). Run decimation
   jobs a few at a time: many at once ran out of memory.
+
+## New painted maps (owner 2026-12-09: "maps are super ugly and messy and the pathing isn't very exciting")
+Pilot: **Hollow Hill Junction** (`junction`, first in the Beginner tab, tagged ✨ New); the owner decides from it how the
+other maps are redone. Owner's picks: path features = bridges & tunnels, split & merge, switching routes, map hazards; and
+high ground.
+- One painting per map, not tiles and scattered props: `MazeDef.art` (portrait) and `artWide` (painted again for wide
+  screens from the transposed layout, so buildings stay upright), `public/art/maps/`. `drawMaze` draws it instead of the
+  ground/road/props/blocks; painted maps get a much lighter colour grade (`soft` in the scene). The map picker's preview
+  is cached only once the painting has loaded.
+- How to paint one (scratchpad `map1/`): write the map's roads in `maze.ts`, dump them (`dump.ts`), draw a flat colour
+  guide (`guide.py`: roads at their real width, water, hill, tunnel mouths, bridges, rails, barricade), then the Gemini 3 Pro
+  image model at 2K, aspect 2:3 (guide padded to 1066 wide), with the guide, a painted unit as style, and `prompt.txt`
+  ("keep every element exactly where it is"). Check with `overlay.py` (game road edges drawn on the painting) and move the
+  road points to match. The wide one: aspect 3:2, the transposed guide, plus the portrait painting as a third reference.
+  It drifted only a little; it turned my over-the-hill road into a second tunnel, which became the design (a hollow hill).
+- Rules (`maze.ts`): `tunnels` (stretches of a road between two points; `m.hid`, `inTunnel`): zombies there are not
+  drawn, can't be targeted (`hittable`) or hurt (`tdHit` returns), and the ground above can be built on (`nearest(…, open)`).
+  `routes` (open roads per wave, cycling; `openRoads`) with `gates` (where a closed road is shut: water over the drawbridge
+  and striped barriers, `tdMapFx`); spawns and bosses use only open roads; `waveTip` says which bridge is down (left/right,
+  top/bottom when wide). `train` (a line and a period): on the run clock, `TRAIN_WARN` s of flashing crossing lights and a
+  bell, then the train (`maps/train`, painted side view) runs the line in `TRAIN_SECS`; what it touches on a crossing takes
+  `TRAIN_DMG` levels (big ones `TRAIN_BIG` of their health, bosses nothing); the rails can't be built on (`blocked`).
+  `high` (shapes): soldiers there get `HIGH_RANGE` (×1.2) range (`run.high`, in `run.stats`), a ⛰️ chip in the panel, and
+  high ground glows while placing.
 
 ## Wave survival (step 1, single player, built)
 `WAVES = true` in `src/core/state.ts` switches the idle game into wave survival; the idle stream, hordes, zombie dials
