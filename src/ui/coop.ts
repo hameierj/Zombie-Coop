@@ -177,6 +177,7 @@ class Coop {
       case 'aim': run.setAim(d.id as number, d.aim as { path: number; p: number; l: number }, from); break;
       case 'gadget': run.placeGadget(d.kind as never, d.p as number, d.l as number, from, (d.path as number) ?? 0); break;
       case 'gsell': run.sellGadget(d.id as number, from); break;
+      case 'clear': run.clearObstacle(d.i as number, from); break;
       case 'hero': run.placeHero(d.id as never, d.slot as number, from); break;
       case 'hpath': run.heroPath(d.id as number, d.path as never, from); break;
       case 'ability': run.useAbility(d.id as number, d.k as 0 | 1, from); break;

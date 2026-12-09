@@ -11,7 +11,7 @@ import { armedIcon, iconUrl, zombieIcon, tdZombieIcon } from '../game/art.ts';
 import { artSrc, unitArt, menuArt, heroArt, zombieArt } from '../game/artlib.ts';
 import { gearIcon } from '../game/gear.ts';
 import { mapPreview, zonePreview } from '../game/mapart.ts';
-import { mazeDef, isSpot, TIERS, HIGH_RANGE, openRoads, offeredMap } from '../core/td/maze.ts';
+import { mazeDef, isSpot, TIERS, HIGH_RANGE, DARK_RANGE, openRoads, offeredMap } from '../core/td/maze.ts';
 import type { Mods, GadgetId } from '../core/td/data.ts';
 import { GADGETS as GADGET_DEFS, gadgetDef } from '../core/td/data.ts';
 import { titleUp } from './title.ts';
@@ -52,7 +52,9 @@ function boostsHtml(u: Placed) {
   const rally = !u.hero ? scene()?.tdRallied(u.owner) ?? 0 : 0;
   if (rally > 0) out.push(`<i class="bz-rally">🎖️ Rally: +50% fire rate (${Math.ceil(rally)}s)</i>`);
   if (bz.front) out.push(`<i>🧱 Front row: +${Math.round(FRONT_RANGE * 100)} range</i>`);
-  if (run.high(u.slot)) out.push(`<i>⛰️ High ground: +${Math.round((HIGH_RANGE - 1) * 100)}% range</i>`);
+  if (run.high(u.slot)) out.push(`<i>⛰️ High ground: +${Math.round((HIGH_RANGE - 1) * 100)}% range, shoots over buildings</i>`);
+  else if (run.inDark(u.slot)) out.push(`<i>🌙 Out of the lamplight: −${Math.round((1 - DARK_RANGE) * 100)}% range</i>`);
+  if (run.soaked(u)) out.push(`<i>💧 Flooded this wave: can't fire</i>`);
   if (bz.tower) out.push(`<i>🗼 Watch Tower: covers the road around the tower, +${Math.round(TOWER_RANGE * 100)} range</i>`);
   if (bz.know && !run.coop && run.knowOn) out.push(`<i>📘 Knowledge perks</i>`);
   if (!out.length) return '';
@@ -237,7 +239,12 @@ export function initTD() {
   document.addEventListener('pointercancel', release, { passive: true, capture: true });
   // a list that is still scrolling (a flick keeps going after the finger lifts) isn't redrawn until it settles
   document.addEventListener('scroll', (e) => { if ((e.target as Element).closest?.('#tddock')) pressUntil = Math.max(pressUntil, performance.now() + 300); }, { passive: true, capture: true });
-  game.on((evt, data) => { if (evt === 'td-slot') { gPending = null; gsel = -1; tapSlot(data as number); } else if (evt === 'td-road') tapRoad(data as { p: number; l: number; path?: number }); });
+  game.on((evt, data) => { if (evt === 'td-slot') { gPending = null; gsel = -1; tapSlot(data as number); } else if (evt === 'td-road') tapRoad(data as { p: number; l: number; path?: number });
+    else if (evt === 'td-clear') {   // a wreck or rubble pile on the map: pay to clear it, so soldiers can stand there
+      const i = data as number, c = run.clearCost(i); if (!c) return;
+      if (run.myCash < c) { flashNote(`Clearing this costs $${c.toLocaleString()}`); sfx.denied(); return; }
+      if (confirm(`Clear this out of the way for $${c.toLocaleString()}? Soldiers can then stand there.`) && run.clearObstacle(i)) sfx.buy();
+    } });
   coop.init();
   friends.onChange(() => { hubSig = ''; if (menuUp && menuKind === 'friends') showFriends(); });
   window.setTimeout(() => { void friends.sync(myName(), run.level); }, 1500);
@@ -1277,6 +1284,19 @@ function waveTip(n: number): string | null {
       const side = (path: number) => { const g = m.def.gates!.find((x) => x.path === path), w = !!g && g.at[0] < 500; return !g ? 'one' : wide ? (w ? 'top' : 'bottom') : w ? 'left' : 'right'; };
       return `Only the ${open.map(side).join(' and ')} drawbridge is down this wave: every zombie comes that way.`;
     }
+  }
+  if (m?.def.flood && n % m.def.flood.every === 0) return 'The meadows flood this wave: soldiers standing in them can\'t fire, and nobody can be placed there.';
+  if (m && n === 1) {   // what this map's features do, once at the start
+    const d = m.def;
+    if (d.storm) return 'Lightning strikes the glowing spots: it hurts zombies there, but stuns soldiers close by unless a lightning rod is near.';
+    if (d.search) return 'Searchlights sweep the yard: zombies caught in a beam are seen (stealth too) and take extra damage. Guard towers are high ground.';
+    if (d.fog) return 'Zombies in the fog banks can only be shot by soldiers that see stealth.';
+    if (d.dark) return 'It\'s dark: soldiers outside the lamplight have less range.';
+    if (d.flood) return `The meadows flood every ${d.flood.every} waves: soldiers standing in them can't fire then.`;
+    if (d.graves) return 'Open graves: some zombies climb out partway down the road.';
+    if (d.pace) return d.pace.some((x) => x.k > 1) ? 'Zombies slide faster along the striped stretches.' : 'Zombies wade slower through the mud.';
+    if (d.clear) return 'Tap a 🧹 wreck to pay to clear it, so soldiers can stand there.';
+    if (d.tall) return 'Tall buildings block shots: soldiers can\'t shoot through them (high ground and aircraft can).';
   }
   const now = ZTYPES.find((z) => z.id !== 'green' && z.from === n);
   if (now) return `New this wave: ${now.name} zombies${how(now) ? ` (${how(now)})` : ''}.`;

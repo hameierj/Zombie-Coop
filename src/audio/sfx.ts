@@ -454,3 +454,10 @@ export function trainHorn() {
   for (const f of [311, 370, 466]) tone(f, 0.9, { type: 'sawtooth', gain: 0.035 });
   hiss(2.2, { freq: 260, gain: 0.22 });
 }
+/** A lightning strike: a sharp crack, then rolling thunder. */
+export function thunder() {
+  if (!gate('thunder', 0.8)) return;
+  hiss(0.12, { freq: 3200, gain: 0.35 });
+  hiss(1.6, { freq: 140, gain: 0.3, at: 0.05 });
+  tone(55, 1.2, { type: 'sawtooth', gain: 0.05, at: 0.05 });
+}

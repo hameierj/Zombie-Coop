@@ -4,7 +4,7 @@
 import { noise, rng } from './city.ts';
 import { artImg, hasArt } from './artlib.ts';
 import type { GroundTheme } from './art.ts';
-import { MW, MH, ROAD_HW, along, nearest, blocked, type Maze, type LookId, type Block } from '../core/td/maze.ts';
+import { MW, MH, ROAD_HW, along, nearest, blocked, inShapes, clearAt, clearList, shapeMid, type Maze, type LookId, type Block } from '../core/td/maze.ts';
 
 export interface MazeView { k: number; rot: boolean; ox: number; oy: number }
 interface Look {
@@ -55,7 +55,45 @@ function tile(g: CanvasRenderingContext2D, p: string, size: number) {
 }
 
 /** Draw a maze map at W × H screen pixels through view v. `asTheme` re-skins it in a battleground's look (City Tour). */
-export function drawMaze(m: Maze, W: number, H: number, v: MazeView, asTheme?: GroundTheme): HTMLCanvasElement {
+/** Paint over a cleared obstacle: a patch of plain ground copied from nearby, with soft edges. */
+function patchOver(c: HTMLCanvasElement, m: Maze, v: MazeView, b: Block) {
+  if (b.r && (b.r[2] > 170 || b.r[3] > 170)) {   // a big pile: patch it in pieces, each from its own plain ground
+    const [x0, y0, w, h] = b.r, nx = Math.ceil(w / 140), ny = Math.ceil(h / 140);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) patchOver(c, m, v, { ...b, r: [x0 + (i * w) / nx, y0 + (j * h) / ny, w / nx, h / ny] });
+    return;
+  }
+  const [mx, my] = shapeMid(b), hw = (b.r ? b.r[2] / 2 : b.c ? b.c[2] : 60) * 1.15 + 8, hh = (b.r ? b.r[3] / 2 : b.c ? b.c[2] : 60) * 1.15 + 8;
+  const scr = (x: number, y: number): [number, number] => (v.rot ? [v.ox + v.k * y, v.oy + v.k * x] : [v.ox + v.k * x, v.oy + v.k * y]);
+  const free = (x: number, y: number) => x > 10 && y > 10 && x < MW - 10 && y < MH - 10 && nearest(m, x, y).d > ROAD_HW + 10 && !blocked(m, x, y, 4) && !inShapes(m.def.tall, x, y, 4) && clearAt(m, x, y, 4) < 0;
+  const fits = (sx: number, sy: number) => [[0, 0], [-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9], [0, -0.9], [0, 0.9], [-0.9, 0], [0.9, 0]].every(([u, w]) => free(sx + u * hw, sy + w * hh));
+  let src: [number, number] | null = null;
+  // plain ground close by first (it matches the light and colour best), then anywhere on the map
+  for (const dist of [1.1, 1.4, 1.8, 2.4, 3.2, 4.2]) {
+    let best = Infinity;
+    for (let a = 0; a < 24; a++) {
+      const ang = (a / 24) * Math.PI * 2, sx = mx + Math.cos(ang) * hw * 2 * dist, sy = my + Math.sin(ang) * hh * 2 * dist;
+      if (fits(sx, sy)) { const d = Math.hypot(sx - mx, sy - my); if (d < best) { best = d; src = [sx, sy]; } }
+    }
+    if (src) break;
+  }
+  if (!src) {
+    let best = Infinity;
+    for (let y = hh + 10; y < MH - hh - 10; y += 20) for (let x = hw + 10; x < MW - hw - 10; x += 20) {
+      const d = Math.hypot(x - mx, y - my); if (d < best && fits(x, y)) { best = d; src = [x, y]; }
+    }
+  }
+  if (!src) return;
+  const [dx, dy] = scr(mx, my), [sx, sy] = scr(src[0], src[1]), pw = Math.ceil((v.rot ? hh : hw) * v.k * 2), ph = Math.ceil((v.rot ? hw : hh) * v.k * 2);
+  const t = document.createElement('canvas'); t.width = pw; t.height = ph;
+  const tg = t.getContext('2d')!;
+  tg.drawImage(c, sx - pw / 2, sy - ph / 2, pw, ph, 0, 0, pw, ph);
+  tg.globalCompositeOperation = 'destination-in';
+  tg.setTransform(1, 0, 0, ph / pw, 0, 0);
+  const gr = tg.createRadialGradient(pw / 2, pw / 2, pw * 0.3, pw / 2, pw / 2, pw / 2);
+  gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); tg.fillStyle = gr; tg.fillRect(0, 0, pw, pw);
+  c.getContext('2d')!.drawImage(t, dx - pw / 2, dy - ph / 2);
+}
+export function drawMaze(m: Maze, W: number, H: number, v: MazeView, asTheme?: GroundTheme, cleared: number[] = []): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const look = LOOKS[(asTheme as LookId) ?? m.def.look] ?? LOOKS[m.def.look] ?? LOOKS.street, R = rng(4242 + Math.round(m.roads[0].len));
   const g = c.getContext('2d')!;
@@ -67,6 +105,7 @@ export function drawMaze(m: Maze, W: number, H: number, v: MazeView, asTheme?: G
     if (wide) { g.setTransform(v.k, 0, 0, v.k, v.ox, v.oy); g.drawImage(wide, 0, 0, MH, MW); }   // painted on its side, upright
     else g.drawImage(whole, 0, 0, MW, MH);   // (without a wide painting, turned sideways it goes through the roads' transpose)
     g.setTransform(1, 0, 0, 1, 0, 0);
+    for (const i of cleared) { const b = clearList(m)[i]; if (b) patchOver(c, m, v, b); }
     const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.8);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.25)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
     return c;
