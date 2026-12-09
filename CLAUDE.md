@@ -637,6 +637,15 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
 - Meshy: `keys/m3d.py go CLS NAMES` (models, decimate, rig) and `anim CLS NAME IDS` (library actions). Run decimation
   jobs a few at a time: many at once ran out of memory.
 
+## 50-map plan (owner 2026-12-09; Claude doc "Map Plan: 50 Maps")
+- Five tiers of ten (Beginner, Intermediate, Advanced, Expert, Nightmare). Owner's measure is walk time: a level-1 green
+  walks ~150 map units a second at 1x (`walkSec` 16 x len / `MAZE_WALK` 2400). Reference: Bloons TD 6's first two
+  Beginner maps take 35 s and 48 s; Beginner maps stay long and get harder through less overlap (crossings, rings),
+  then tall things that block shots, clear-for-a-fee obstacles, less open ground, and length last.
+- Map 1 **Sunny Acres** (`acres`, built 2026-12-09): one road, two big loops that each cross themselves, no obstacles,
+  ~5,700 units (~38 s). Drawn as a Catmull-Rom curve in the scratchpad (`maps50/m01b/b.py`, `g.py`), painted upright and
+  wide (the wide one from the transposed guide), road points sampled every 40 units. Hollow Hill Junction moved to Advanced.
+
 ## New painted maps (owner 2026-12-09: "maps are super ugly and messy and the pathing isn't very exciting")
 Pilot: **Hollow Hill Junction** (`junction`, first in the Beginner tab, tagged ✨ New); the owner decides from it how the
 other maps are redone. Owner's picks: path features = bridges & tunnels, split & merge, switching routes, map hazards; and
