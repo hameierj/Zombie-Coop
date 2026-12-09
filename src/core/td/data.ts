@@ -2,6 +2,7 @@
 // Everything here is plain data (no rendering), so the co-op host can run the same rules later. See docs/td-design.md.
 import type { ClassId, ZombieId } from '../model.ts';
 import { UNITS as U } from './units/index.ts';
+import { MAPS50 } from './maps50.ts';
 
 // ---------- zombies ----------
 // Zombies peel down: every point of damage knocks one level off. Greens are the basic levels (1–5 hits, the higher
@@ -64,56 +65,16 @@ export const CAMO = { from: 18, chance: 0.08 }, REGROW = { from: 15, chance: 0.1
 /** A map is one of the battlegrounds; Tour moves to the next boss's battleground after every boss (the default). */
 export type MapId = string;
 export const MAPS: { id: MapId; name: string; desc: string; color: string; blurb: string; tags: string[]; mazeTags?: string[] }[] = [
-  { id: "acres", name: "Sunny Acres", desc: "One long road with two big loops: the first map", blurb: "Wide open farmland with no obstacles. The road crosses itself twice, so a soldier by a crossing covers a lot of road.", color: "#6fbf4a", tags: ["✨ New", "Start here", "Two big loops", "No obstacles"], mazeTags: ["✨ New", "Start here", "Two big loops", "No obstacles"] },
-  { id: "junction", name: "Hollow Hill Junction", desc: "Twin drawbridges, a tunnel under the hill and a train line", blurb: "The drawbridges take turns: watch which one is down. Zombies vanish into the hill, and the 22-second train flattens whatever is on the tracks.", color: "#7a9a4a", tags: ["✨ New", "Drawbridges switch", "Tunnel", "Train", "High ground"], mazeTags: ["✨ New", "Drawbridges switch", "Tunnel", "Train", "High ground"] },
+  ...MAPS50,
+  // replaced by the 50 maps (owner 2026-12-09); kept so old saves and medals still have a name
   { id: 'tour', mazeTags: ['A different look every 10 waves', 'Loops back on itself'], name: 'City Tour', desc: 'A new battleground after every boss', color: '#ffd34d', tags: ['Changes every 10 waves', 'All 7 battlegrounds'],
     blurb: 'Hold one rooftop while the fight drags you across the whole city. Every boss you beat moves the battle to a new part of town, so you see every battleground in one game.' },
-  { id: 'street', mazeTags: ['Long zig-zag', 'Beginner'], name: 'Main Street', desc: 'Dusk on the high street', color: '#8f96b4', tags: ['Classic', 'Dusk'],
-    blurb: 'Shop fronts, a bus stop and abandoned cars under a purple dusk sky. The place it all started: a long straight road and nowhere to hide.' },
-  { id: 'chem', mazeTags: ['Spiral into the plant', 'Intermediate'], name: 'Chem Works', desc: 'Toxic puddles everywhere', color: '#7ddc5a', tags: ['Industrial', 'Toxic green'],
-    blurb: 'A chemical plant leaking glowing green sludge across the road. Spitters and Bloaters feel right at home here.' },
-  { id: 'swamp', mazeTags: ['Winding bayou road', 'Beginner'], name: 'The Swamp', desc: 'Mud and murk', color: '#8fa088', tags: ['Bayou', 'Foggy'],
-    blurb: 'A flooded backroad through the bayou: mud, reeds and murky water. The dead come up out of the muck one slow step at a time.' },
-  { id: 'badlands', mazeTags: ['Switchbacks', 'Intermediate'], name: 'Badlands Quarry', desc: 'Sand and stone', color: '#d8b080', tags: ['Desert', 'Heat haze'],
-    blurb: 'A sun-baked quarry road between stone cliffs, dust everywhere. Brutes and Runners pour out of the dig sites.' },
-  { id: 'hive', mazeTags: ['The road crosses itself', 'Advanced'], name: 'The Hive', desc: 'Purple goo', color: '#b77bff', tags: ['Infested', 'Purple goo'],
-    blurb: 'The streets where the infection nests, coated in pulsing purple goo. If anything is breeding them, it\'s here.' },
-  { id: 'neon', mazeTags: ['City blocks', 'Intermediate'], name: 'Neon District', desc: 'Signs that never sleep', color: '#ff7ae0', tags: ['Nightlife', 'Neon'],
-    blurb: 'The nightclub strip, still lit up after the end of the world. The music never stopped, and neither did the crowd.' },
-  { id: "cemetery", name: "Cemetery Lawn", desc: "Rows of graves and a road that crosses itself", color: "#8fb07a", tags: ["Crosses itself twice", "Graves you can't build on"], mazeTags: ["Crosses itself twice", "Graves you can't build on"],
-    blurb: "A slow walk round the old cemetery: the road loops back over itself twice, so a well-placed soldier gets two shots at everything." },
   { id: "oak", name: "Old Oak", desc: "A road spiralling round a giant stump", color: "#7aa860", tags: ["Spiral", "Crossings"], mazeTags: ["Spiral", "Crossings"],
     blurb: "The forest road winds round the stump of an enormous oak and doubles back across itself on the way out." },
-  { id: "corn", name: "Corn Maze", desc: "Back and forth through the corn", color: "#c8b050", tags: ["Longest road", "Tight rows"], mazeTags: ["Longest road", "Tight rows"],
-    blurb: "Eight long rows through the cornfield, back and forth. The longest road there is: lots of time to shoot." },
   { id: "beach", name: "Dead Man's Beach", desc: "A sandy road beside the sea", color: "#e0c890", tags: ["Sea on one side", "Winding"], mazeTags: ["Sea on one side", "Winding"],
     blurb: "The coast road snakes between the dunes; the sea along one side is no place to stand." },
   { id: "ring", name: "Ring Road", desc: "Round the fountain and away", color: "#9aa4b2", tags: ["A full loop", "Fountain in the middle"], mazeTags: ["A full loop", "Fountain in the middle"],
     blurb: "The road comes in, goes all the way round the town fountain and out the other side." },
-  { id: "crevasse", name: "Frozen Crevasse", desc: "Ice, snow and open water", color: "#9ad0f0", tags: ["Icy pools", "Sweeping curves"], mazeTags: ["Icy pools", "Sweeping curves"],
-    blurb: "A frozen pass with sweeping curves and patches of open water nobody can stand on." },
-  { id: "carnival", name: "Carnival Row", desc: "Two parallel roads past the tents", color: "#ff7ae0", tags: ["Two roads", "Split your squad"], mazeTags: ["Two roads", "Split your squad"],
-    blurb: "Two separate roads run side by side the length of the fairground. Cover both or something gets through." },
-  { id: "clock", name: "The Clockworks", desc: "A spiral into the gears", color: "#c09070", tags: ["Spiral to the centre", "Tight gaps"], mazeTags: ["Spiral to the centre", "Tight gaps"],
-    blurb: "The road spirals in toward the great gear at the centre of the works; room to stand between the rings is tight." },
-  { id: "moon", name: "Moon Base", desc: "Craters and low gravity", color: "#b8b8c8", tags: ["Craters", "Wide S-bend"], mazeTags: ["Craters", "Wide S-bend"],
-    blurb: "The road across the dead base curves round craters too deep to build in." },
-  { id: "manor", name: "Midnight Manor", desc: "Two staircases down to one door", color: "#b77bff", tags: ["Two roads merge", "Wall down the middle"], mazeTags: ["Two roads merge", "Wall down the middle"],
-    blurb: "Two roads zig-zag down either side of the manor wall and meet at the front door." },
-  { id: "crossroads", name: "Crossroads", desc: "Four roads meet in the middle", color: "#d8b080", tags: ["Four roads", "Base in the centre"], mazeTags: ["Four roads", "Base in the centre"],
-    blurb: "Zombies come from all four directions to the barricade in the middle. Short roads, nowhere to hide." },
-  { id: "xmarks", name: "X Marks the Spot", desc: "Two roads cross on a sandbar", color: "#e8c870", tags: ["Two crossing roads", "Short"], mazeTags: ["Two crossing roads", "Short"],
-    blurb: "Two short roads cut across a sandbar and cross in the middle. Fast and dangerous." },
-  { id: "hellmouth", name: "Hellmouth", desc: "A short road through the lava", color: "#ff6a3a", tags: ["Lava everywhere", "Short"], mazeTags: ["Lava everywhere", "Short"],
-    blurb: "A short, twisting road through a field of lava: hardly any ground to stand on." },
-  { id: "puddles", name: "Blood Puddles", desc: "Three roads, one door", color: "#c84a4a", tags: ["Three roads merge", "Short"], mazeTags: ["Three roads merge", "Short"],
-    blurb: "Three roads run together just before the barricade: every soldier in the middle sees everything, if they last." },
-  { id: "killing", name: "Killing Floor", desc: "Concrete pillars and a short run", color: "#8a96a6", tags: ["Short", "Pillars block building"], mazeTags: ["Short", "Pillars block building"],
-    blurb: "The shortest road in the city, through a hall full of concrete pillars. Bring your best." },
-  { id: 'rooftop', name: 'Rooftop Classic', desc: 'The original: hold the roof, one long street', color: '#9aa4b2', tags: ['Straight road', 'Rooftop slots', 'Changes every 10 waves'],
-    blurb: 'Where it started: your squad on a rooftop over one long straight street, the battleground changing after every boss. The only map with rooftop slots and the Watch Tower.' },
-  { id: 'scrapyard', mazeTags: ['Short and fast', 'Expert'], name: 'The Scrapyard', desc: 'Rust and wrecks', color: '#c09070', tags: ['Junkyard', 'Rust'],
-    blurb: 'Rusted cars, tyre stacks and scrap metal piled high on both sides of the road. Loud, ugly and full of things that used to be people.' },
 ];
 
 // ---------- modes ----------
