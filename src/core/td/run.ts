@@ -6,7 +6,7 @@ import type { ClassId } from '../model.ts';
 import { DIFFS, DIFF_BOUNTY, START_CASH, diffDef, modeDef, soldierDef, unlockXp, waveBonus, type DiffId, type MapId, type ModeId , GADGETS, gadgetDef, WIRE_USES, SANDBAG_LEAKS, JUNK_HP, type GadgetId } from './data.ts';
 import { baseStats, canUpgrade, price, sellValue, upgradeCost, withAuras, type Stats, type Tiers } from './rules.ts';
 import { myId, REJOIN_MS } from './net.ts';
-import { MAZE_SLOT, RANGE_UNITS, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf } from './maze.ts';
+import { MAZE_SLOT, RANGE_UNITS, HIGH_RANGE, isSpot, slotSpot, maze as mazeOf, spotFree, zoneOf, onHigh } from './maze.ts';
 import { HEROES, heroDef, heroStats, heroLevelOf, heroKillXp, heroWaveXp, abilityOpen, SOULS_PER, HERO_MAX, type HeroId, type HeroPath } from './heroes.ts';
 import { KNOWLEDGE, knowEffects, knowOpen, noEffects, RESPEC_BOUNTY, type KnowEffects } from './knowledge.ts';
 import { SELL_BACK, AURA_SLOTS, ULT_MODS, PATH_ULTS, PATH_MOVE, PATH_V, ultCost, ultXp, type Mods } from './data.ts';
@@ -434,6 +434,8 @@ export class Run {
   }
   /** A real place for a soldier: a rooftop slot, or a slot on a Watch Tower that stands. */
   /** Open ground for a soldier on a maze map: off the road and clear of the others (`ignore` = a soldier being moved). */
+  /** Is this spot on a map's high ground (hills, rooftops: more range)? */
+  high(slot: number) { const m = this.maze; if (!m || !isSpot(slot) || !m.def.high) return false; const [x, y] = slotSpot(slot); return onHigh(m, x, y); }
   spotOk(slot: number, ignore?: number) { const r = this.maze; if (!r || !isSpot(slot)) return false; const [x, y] = slotSpot(slot); return spotFree(r, x, y, (this.s?.soldiers ?? []).filter((u) => u.id !== ignore).map((u) => u.slot)); }
   slotOk(slot: number) { if (isSpot(slot)) return this.spotOk(slot); if (this.maze) return false; return (slot >= 0 && slot < SLOTS) || (slot >= TOWER_SLOT && this.gadgets.some((g) => g.kind === 'tower' && towerSlots(g.id).includes(slot))); }
   soldierAt(slot: number) { return this.s?.soldiers.find((u) => u.slot === slot); }
@@ -712,6 +714,7 @@ export class Run {
         targets: st.targets + (k.targets[c] ?? 0), splash: st.splash * (k.splash[c] ?? 1), burn: st.burn * (k.burn[c] ?? 1), bossDmg: st.bossDmg * (k.bossDmg[c] ?? 1) };
     }
     if (u.hero === 'mercy' && u.path === 'hell' && u.souls) st = { ...st, dmg: st.dmg * (1 + Math.min(0.4, Math.floor(u.souls / SOULS_PER) * 0.02)) };
+    if (this.high(u.slot)) st = { ...st, range: st.range * HIGH_RANGE };   // high ground sees further
     this.statsCache.set(u.id, st);
     return st;
   }

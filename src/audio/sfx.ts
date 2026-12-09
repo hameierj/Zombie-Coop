@@ -443,3 +443,14 @@ export function partyDuck(on: boolean) {
   if (partySrc) partySrc.gain.gain.setTargetAtTime(on ? 0.3 : 1.15, t, on ? 0.3 : 0.5);
   else if (musicBus && partyT) musicBus.gain.setTargetAtTime(musicGain() * (on ? 0.1 : 0.35), t, 0.3);
 }
+/** A level crossing's warning bell (ding-ding). */
+export function trainBell() {
+  if (!gate('bell', 0.5)) return;
+  for (const at of [0, 0.25]) { tone(1320, 0.22, { type: 'triangle', gain: 0.07, at }); tone(1980, 0.16, { type: 'sine', gain: 0.03, at }); }
+}
+/** A train horn and the rumble of it going past. */
+export function trainHorn() {
+  if (!gate('horn', 1)) return;
+  for (const f of [311, 370, 466]) tone(f, 0.9, { type: 'sawtooth', gain: 0.035 });
+  hiss(2.2, { freq: 260, gain: 0.22 });
+}

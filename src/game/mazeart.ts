@@ -39,6 +39,7 @@ const hex = (c: string, t: number) => {
 const lookOf = (m: Maze, asTheme?: GroundTheme) => ((asTheme as LookId) && LOOKS[asTheme as LookId] ? (asTheme as LookId) : m.def.look);
 const BLOCK_ART: Partial<Record<Block['kind'], string>> = { rock: 'b/rock', pillar: 'b/pillar', pit: 'b/pit', crater: 'b/crater', tent: 'b/tent', stump: 'b/stump', grave: 'b/grave', wall: 'b/wall', water: 'map/water', lava: 'map/lava' };
 function artList(m: Maze, asTheme?: GroundTheme) {
+  if (m.def.art) return [m.def.art, ...(m.def.artWide ? [m.def.artWide] : [])];
   const look = lookOf(m, asTheme);
   return [`map/${look}-ground`, `map/${look}-road`, ...propsOf(look), ...(m.def.blocks ?? []).map((b) => BLOCK_ART[b.kind]).filter((x): x is string => !!x)];
 }
@@ -60,6 +61,16 @@ export function drawMaze(m: Maze, W: number, H: number, v: MazeView, asTheme?: G
   const g = c.getContext('2d')!;
   g.fillStyle = '#0b0d12'; g.fillRect(0, 0, W, H);   // around the map (letterbox)
   if (v.rot) g.setTransform(0, v.k, v.k, 0, v.ox, v.oy); else g.setTransform(v.k, 0, 0, v.k, v.ox, v.oy);
+  const wide = v.rot && m.def.artWide ? artImg(m.def.artWide) : null, whole = wide ?? (m.def.art ? artImg(m.def.art) : null);
+  if (whole) {   // a painted map: the whole picture, roads, bridges and barricade included
+    g.imageSmoothingQuality = 'high';
+    if (wide) { g.setTransform(v.k, 0, 0, v.k, v.ox, v.oy); g.drawImage(wide, 0, 0, MH, MW); }   // painted on its side, upright
+    else g.drawImage(whole, 0, 0, MW, MH);   // (without a wide painting, turned sideways it goes through the roads' transpose)
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.8);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.25)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    return c;
+  }
   // ground: a gradient, a soft texture and darker patches
   const painted = mazeArtReady(m, asTheme), lk = lookOf(m, asTheme);
   if (painted) { g.fillStyle = tile(g, `map/${lk}-ground`, 300); g.fillRect(0, 0, MW, MH); }

@@ -11,7 +11,7 @@ import { armedIcon, iconUrl, zombieIcon, tdZombieIcon } from '../game/art.ts';
 import { artSrc, unitArt, menuArt, heroArt, zombieArt } from '../game/artlib.ts';
 import { gearIcon } from '../game/gear.ts';
 import { mapPreview, zonePreview } from '../game/mapart.ts';
-import { mazeDef, isSpot, TIERS } from '../core/td/maze.ts';
+import { mazeDef, isSpot, TIERS, HIGH_RANGE, openRoads } from '../core/td/maze.ts';
 import type { Mods, GadgetId } from '../core/td/data.ts';
 import { GADGETS as GADGET_DEFS, gadgetDef } from '../core/td/data.ts';
 import { titleUp } from './title.ts';
@@ -52,6 +52,7 @@ function boostsHtml(u: Placed) {
   const rally = !u.hero ? scene()?.tdRallied(u.owner) ?? 0 : 0;
   if (rally > 0) out.push(`<i class="bz-rally">🎖️ Rally: +50% fire rate (${Math.ceil(rally)}s)</i>`);
   if (bz.front) out.push(`<i>🧱 Front row: +${Math.round(FRONT_RANGE * 100)} range</i>`);
+  if (run.high(u.slot)) out.push(`<i>⛰️ High ground: +${Math.round((HIGH_RANGE - 1) * 100)}% range</i>`);
   if (bz.tower) out.push(`<i>🗼 Watch Tower: covers the road around the tower, +${Math.round(TOWER_RANGE * 100)} range</i>`);
   if (bz.know && !run.coop && run.knowOn) out.push(`<i>📘 Knowledge perks</i>`);
   if (!out.length) return '';
@@ -1267,6 +1268,16 @@ function showInfo(cls: ClassId) {
 /** What to warn about before wave n: something new this wave first, then what's five waves off, then bosses. */
 function waveTip(n: number): string | null {
   const how = (z: (typeof ZTYPES)[number]) => (z.armour ? 'only armour-piercing, explosive or fire hits hurt them' : z.id === 'grey' ? 'explosions and slows do nothing to them' : z.blastProof ? 'explosions do nothing to them' : z.frostProof ? 'slows and freezing do nothing to them' : z.immune ? 'burns, slows, stuns and marks do nothing to them' : z.id === 'burrower' ? "they dig under the road and can't be hit underground" : z.id === 'yellow' ? 'they are very fast' : z.big ? 'they take a huge number of hits' : z.id === 'bloater' ? 'they burst into more zombies' : '');
+  const m = run.maze, R = m?.def.routes;
+  if (m && R && m.def.gates) {   // drawbridges that take turns: say which way they'll come when it changes
+    const open = openRoads(m, n), was = openRoads(m, n - 1);
+    if (n === 1 || open.join() !== was.join()) {
+      if (open.length === m.roads.length) return 'Both drawbridges are down this wave: zombies come both ways.';
+      const wide = !!document.getElementById('app')?.classList.contains('wide');   // (turned sideways, left and right become top and bottom)
+      const side = (path: number) => { const g = m.def.gates!.find((x) => x.path === path), w = !!g && g.at[0] < 500; return !g ? 'one' : wide ? (w ? 'top' : 'bottom') : w ? 'left' : 'right'; };
+      return `Only the ${open.map(side).join(' and ')} drawbridge is down this wave: every zombie comes that way.`;
+    }
+  }
   const now = ZTYPES.find((z) => z.id !== 'green' && z.from === n);
   if (now) return `New this wave: ${now.name} zombies${how(now) ? ` (${how(now)})` : ''}.`;
   if (n === CAMO.from) return 'Stealth zombies start this wave: only soldiers that can see stealth (or a Floodlight) can target them.';

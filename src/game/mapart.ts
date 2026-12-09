@@ -4,6 +4,7 @@ import { drawCity } from './city.ts';
 import { buildArt, type GroundTheme } from './art.ts';
 import type { MapId } from '../core/td/data.ts';
 import { drawMaze } from './mazeart.ts';
+import { artImg } from './artlib.ts';
 import { MW, MH, maze as mazeOf, zoneRects } from '../core/td/maze.ts';
 
 const GRADE: Record<GroundTheme, string> = { street: '#8f96b4', chem: '#8fae9c', swamp: '#8fa088', badlands: '#b4a088', hive: '#a090b8', neon: '#948cc4', scrapyard: '#a89888' };
@@ -74,6 +75,6 @@ export function mapPreview(id: MapId): string {
     for (let i = 1; i < parts.length; i++) { g.beginPath(); g.moveTo(i * sw + 14, 0); g.lineTo(i * sw - 14, c.height); g.stroke(); }
   } else c = scene(id as GroundTheme);
   const url = c.toDataURL('image/jpeg', 0.82);
-  cache.set(id, url);
+  if (!(maze?.def.art && !artImg(maze.def.art))) cache.set(id, url);   // a painted map is kept once its picture is in
   return url;
 }
