@@ -4,7 +4,7 @@ import { drawCity } from './city.ts';
 import { buildArt, type GroundTheme } from './art.ts';
 import type { MapId } from '../core/td/data.ts';
 import { drawMaze } from './mazeart.ts';
-import { artImg } from './artlib.ts';
+import { artImg, ART_V } from './artlib.ts';
 import { MW, MH, maze as mazeOf, zoneRects } from '../core/td/maze.ts';
 
 const GRADE: Record<GroundTheme, string> = { street: '#8f96b4', chem: '#8fae9c', swamp: '#8fa088', badlands: '#b4a088', hive: '#a090b8', neon: '#948cc4', scrapyard: '#a89888' };
@@ -56,13 +56,14 @@ export function zonePreview(id: MapId, names: string[], colors: string[], shared
     g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(tx - tw / 2, ty - 15, tw, 30); g.fillStyle = col; g.fillText(label, tx, ty + 1);
   });
   const url = c.toDataURL('image/jpeg', 0.85);
-  cache.set(key, url);
+  if (!(maze.def.art && !artImg(maze.def.art))) cache.set(key, url);   // redrawn until the painting is in
   return url;
 }
 export function mapPreview(id: MapId): string {
   const hit = cache.get(id); if (hit) return hit;
   let c: HTMLCanvasElement;
   const maze = mazeOf(id);
+  if (maze?.def.artWide) return `./art/maps/thumb/${id}.webp?v=${ART_V}`;   // a painted map: its small ready-made picture
   if (maze) {   // a maze map: the real map, turned sideways to fit the card
     const W2 = W * PX, H2 = H * PX, k = Math.min(W2 / MH, H2 / MW);
     c = drawMaze(maze, W2, H2, { k, rot: true, ox: (W2 - MH * k) / 2, oy: (H2 - MW * k) / 2 });

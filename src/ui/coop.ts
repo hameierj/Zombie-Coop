@@ -9,6 +9,7 @@
 import { Room, lastRoom, newCode, MAX_PLAYERS } from '../core/td/net.ts';
 import { run, type RunSave } from '../core/td/run.ts';
 import type { DiffId, MapId, ModeId } from '../core/td/data.ts';
+import { offeredMap } from '../core/td/maze.ts';
 import type { ClassId } from '../core/model.ts';
 import type { Snap } from '../game/BattleScene.ts';
 import { log } from '../core/log.ts';
@@ -31,7 +32,7 @@ export type Votes = Record<string, { kind: VoteKind; target: string; yes: string
 
 class Coop {
   room: Room | null = null;
-  lobby: Lobby = { diff: 'medium', map: 'tour', started: false };
+  lobby: Lobby = { diff: 'medium', map: 'acres', started: false };
   votes: Votes = {};
   /** Shown on the menu after something went wrong (room full, removed from the game, nobody hosting, …). */
   notice = '';
@@ -74,7 +75,7 @@ class Coop {
     this.notice = '';
     const r = this.newRoom();
     await r.join(newCode());
-    this.lobby = { diff: run.profile.map ? this.lobby.diff : 'medium', map: run.profile.map ?? 'tour', started: false };
+    this.lobby = { diff: run.profile.map ? this.lobby.diff : 'medium', map: offeredMap(run.profile.map), started: false };
     this.changed();
   }
   /** Join a room by its code (also used to rejoin after a drop). */

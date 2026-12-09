@@ -2271,6 +2271,7 @@ body.td #app.wide #tddock .td-shop .td-card { touch-action: pan-y; }
 .mp-tiers button.on.t-intermediate { background: #2a5a9a; border-color: #5ab4ff; }
 .mp-tiers button.on.t-advanced { background: #7a4a1a; border-color: #ffb43c; }
 .mp-tiers button.on.t-expert { background: #8a1a2a; border-color: #ff5a5a; }
+.mp-tiers button.on.t-nightmare { background: #3a0a4a; border-color: #c05aff; }
 .mp-tiers button.on.t-classic { background: #3a404a; border-color: #9aa4b2; }
 .mp-tiers { flex-wrap: wrap; overflow: visible; justify-content: center; }
 .mp-tiers button { padding: 6px 10px; font-size: 14px; }

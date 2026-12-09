@@ -11,7 +11,7 @@ import { armedIcon, iconUrl, zombieIcon, tdZombieIcon } from '../game/art.ts';
 import { artSrc, unitArt, menuArt, heroArt, zombieArt } from '../game/artlib.ts';
 import { gearIcon } from '../game/gear.ts';
 import { mapPreview, zonePreview } from '../game/mapart.ts';
-import { mazeDef, isSpot, TIERS, HIGH_RANGE, openRoads } from '../core/td/maze.ts';
+import { mazeDef, isSpot, TIERS, HIGH_RANGE, openRoads, offeredMap } from '../core/td/maze.ts';
 import type { Mods, GadgetId } from '../core/td/data.ts';
 import { GADGETS as GADGET_DEFS, gadgetDef } from '../core/td/data.ts';
 import { titleUp } from './title.ts';
@@ -842,7 +842,7 @@ function soldierPanel(u: Placed) {
 }
 
 // ---------- menus ----------
-let pickedMap: MapId = run.profile.map ?? 'tour';
+let pickedMap: MapId = offeredMap(run.profile.map);
 /** Redraws the open menu after a jukebox pick (so the playing song is marked). */
 let menuReopen: (() => void) | null = null;
 function openMenu(html: string, cls = '') { const m = $('#tdmodal'); m.innerHTML = `<div class="td-mcard ${cls}" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; menuUp = true; }
@@ -1163,7 +1163,7 @@ function showPlayers() {
     <div class="td-prows">${rows}</div><div class="td-mbtns"><button class="btn" data-td="resume">Back to the fight</button></div>`);
 }
 /** The play flow: map → difficulty → mode. For solo it starts a game; in a co-op lobby it sets the host's choice. */
-let pick: { for: 'solo' | 'lobby'; map: MapId; diff: DiffId } = { for: 'solo', map: 'tour', diff: 'medium' };
+let pick: { for: 'solo' | 'lobby'; map: MapId; diff: DiffId } = { for: 'solo', map: offeredMap(run.profile.map), diff: 'medium' };
 const MEDAL_TAG: Record<DiffId, string> = { easy: 'E', medium: 'M', hard: 'H', harder: 'H+', hardest: 'H³', insane: '!' };
 const medalsOn = (map: MapId, d?: DiffId) => run.wins.filter((k) => { const [m, dd] = k.split(':'); return m === map && (!d || dd === d); });
 const partySide = () => pick.for === 'lobby' && coop.peers.length ? `<div class="td-party">${coop.peers.map((p, i) => `<div style="--pc:${PLAYER_COLORS[i] ?? '#888'}"><i></i><b>${esc(p.name)}</b></div>`).join('')}</div>` : '';
