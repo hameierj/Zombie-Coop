@@ -55,7 +55,34 @@ export interface MazeDef {
   high?: Block[];
   /** On a map that is mostly water: the only ground soldiers can stand on (islands, the dockside). */
   land?: Block[];
+  /** Tall things (buildings, towers, tanks): ground soldiers can't shoot across them. High ground and aircraft see over. */
+  tall?: Block[];
+  /** Obstacles in the way of building (wrecks, rubble) that a player can pay `cost` each to clear. */
+  clear?: { cost: number; at: Block[]; wide?: Block[] };
+  /** Stretches where zombies walk faster (ski runs, ice, `k` > 1) or slower (mud, `k` < 1). */
+  pace?: (Block & { k: number })[];
+  /** Fog banks: zombies inside can only be shot by soldiers that detect stealth (or in a searchlight / Floodlight). */
+  fog?: Block[];
+  /** A dark map: these are the pools of lamplight; a soldier standing outside them has DARK_RANGE of its range. */
+  dark?: Block[];
+  /** Low ground that floods every `every` waves: soldiers standing there can't fire, and nobody can be placed there. */
+  flood?: { every: number; at: Block[] };
+  /** Guard towers whose searchlights sweep the map: a zombie in a beam is seen (stealth or fog) and takes more damage. */
+  search?: Pt[];
+  /** Lightning: strikes land on the scorch spots; a soldier near a strike is stunned unless a lightning rod is close. */
+  storm?: { spots: Pt[]; rods: Pt[] };
+  /** Open graves: a share of each wave climbs out of the nearest road to one of these instead of the road's start. */
+  graves?: Pt[];
 }
+/** Range for a soldier standing outside the lamplight on a dark map. */
+export const DARK_RANGE = 0.75;
+/** Map features' numbers: searchlight beam length, its half-angle and turn speed (radians a second), extra damage. */
+export const SEARCH_LEN = 520, SEARCH_HALF = 0.22, SEARCH_SPIN = 0.55, SEARCH_DMG = 1.25;
+/** Lightning: seconds between strikes, hit radius on the road, damage (levels, and share of a big one's health), how far
+ * from a strike a soldier is stunned and for how long, and how close a lightning rod must be to protect it. */
+export const STORM_EVERY = 7, STORM_R = 110, STORM_DMG = 25, STORM_BIG = 0.08, STORM_STUN_R = 170, STORM_STUN = 3, ROD_R = 260;
+/** Share of each wave that climbs out of open graves. */
+export const GRAVE_SHARE = 0.2;
 /** Range on high ground. */
 export const HIGH_RANGE = 1.2;
 
@@ -83,7 +110,12 @@ export const MAZES: MazeDef[] = [
 ];
 
 export interface Road { pts: Pt[]; cum: number[]; len: number }
-export interface Maze { def: MazeDef; roads: Road[]; /** per road, the stretches under ground (road positions p0..p1) */ hid: [number, number][][] }
+export interface Maze { def: MazeDef; roads: Road[]; /** per road, the stretches under ground (road positions p0..p1) */ hid: [number, number][][];
+  /** Per road, every PACE_STEP map units: the walking speed factor there (1 when the map has no fast or slow stretches). */
+  pace?: Float32Array[];
+  /** Per road, every PACE_STEP map units: 1 where the road is in fog. */
+  fogAt?: Uint8Array[] }
+const PACE_STEP = 10;
 const built = new Map<string, Maze>();
 /** Round each corner with a curve (quadratic), then sample the road every few units. */
 function build(P: Pt[]): Road {
@@ -121,12 +153,52 @@ export function maze(id: string | undefined): Maze | undefined {
       const a = at(t.from, 0), b = at(t.to, a + 1);
       hid[t.path].push([r.cum[a] / r.len, r.cum[b] / r.len]);
     }
-    m = { def: d, roads, hid }; built.set(id, m);
+    m = { def: d, roads, hid };
+    if (d.pace || d.fog) {
+      const sample = (r: Road, f: (x: number, y: number) => number) => { const n = Math.ceil(r.len / PACE_STEP) + 1, a = new Float32Array(n); for (let i = 0; i < n; i++) { const q = along(r, (i * PACE_STEP) / r.len); a[i] = f(q.x, q.y); } return a; };
+      if (d.pace) m.pace = roads.map((r) => sample(r, (x, y) => { for (const b of d.pace!) if (inShapes([b], x, y, 0)) return b.k; return 1; }));
+      if (d.fog) m.fogAt = roads.map((r) => Uint8Array.from(sample(r, (x, y) => (inShapes(d.fog, x, y, 0) ? 1 : 0))));
+    }
+    built.set(id, m);
   }
   return m;
 }
 /** Is road position p on road `path` under ground (in a tunnel)? */
 export function inTunnel(m: Maze, path: number, p: number) { for (const [a, b] of m.hid[path] ?? []) if (p > a && p < b) return true; return false; }
+/** The walking speed factor at road position p (fast and slow stretches). */
+export function paceAt(m: Maze, path: number, p: number) { const a = m.pace?.[path]; if (!a) return 1; const r = m.roads[path]; return a[Math.max(0, Math.min(a.length - 1, Math.round((p * r.len) / PACE_STEP)))] ?? 1; }
+/** Is road position p in fog? */
+export function fogAt(m: Maze, path: number, p: number) { const a = m.fogAt?.[path]; if (!a) return false; const r = m.roads[path]; return !!a[Math.max(0, Math.min(a.length - 1, Math.round((p * r.len) / PACE_STEP)))]; }
+/** Can a ground soldier at (ax, ay) see (bx, by)? Tall things in between block it (not one it stands in or on). */
+export function sightClear(m: Maze, ax: number, ay: number, bx: number, by: number) {
+  const T = m.def.tall; if (!T) return true;
+  const L = Math.hypot(bx - ax, by - ay), n = Math.ceil(L / 14);
+  for (const b of T) {
+    if (inShapes([b], ax, ay, 4) || inShapes([b], bx, by, 0)) continue;
+    for (let i = 1; i < n; i++) { const t = i / n; if (inShapes([b], ax + (bx - ax) * t, ay + (by - ay) * t, 0)) return false; }
+  }
+  return true;
+}
+/** Is wave w a flood wave on this map? */
+export const flooded = (m: Maze, w: number) => !!m.def.flood && w > 0 && w % m.def.flood.every === 0;
+/** Is (x, y) in the flood meadows? */
+export const inFlood = (m: Maze, x: number, y: number, pad = 0) => inShapes(m.def.flood?.at, x, y, pad);
+/** Is (x, y) in lamplight (or the map isn't dark)? */
+export const inLight = (m: Maze, x: number, y: number) => !m.def.dark || inShapes(m.def.dark, x, y, 0);
+/** True while the battlefield shows a map's wide painting, which puts its wrecks elsewhere (`clear.wide`). Set by the scene. */
+let wideArt = false;
+export function setWideArt(v: boolean) { wideArt = v; }
+/** The clearable obstacles as painted in the picture on screen (same order in both paintings). */
+export function clearList(m: Maze): Block[] { const c = m.def.clear; return !c ? [] : wideArt && c.wide ? c.wide : c.at; }
+/** Which clearable obstacle (index) is at (x, y), if any. */
+export function clearAt(m: Maze, x: number, y: number, pad = 0) { const A = clearList(m); for (let i = 0; i < A.length; i++) if (inShapes([A[i]], x, y, pad)) return i; return -1; }
+/** A shape's centre and rough radius (for drawing marks on it). */
+export function shapeMid(b: Block): [number, number, number] {
+  if (b.c) return [b.c[0], b.c[1], b.c[2]];
+  if (b.r) return [b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2, Math.max(b.r[2], b.r[3]) / 2];
+  const P = b.poly ?? [[0, 0]], xs = P.map((p) => p[0]), ys = P.map((p) => p[1]);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2];
+}
 /** Which roads are open on wave w (every road on a map without switching routes). */
 export function openRoads(m: Maze, w: number): number[] {
   const R = m.def.routes; return R?.length ? R[(Math.max(1, w) - 1) % R.length] : m.roads.map((_, i) => i);
@@ -170,7 +242,7 @@ export function blocked(m: Maze, x: number, y: number, pad = 0): boolean {
   if (m.def.train) { const [[ax, ay], [bx, by]] = m.def.train.line, vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L2)); if (Math.hypot(x - ax - vx * t, y - ay - vy * t) < 34 + pad) return true; }   // the railway
   return inShapes(m.def.blocks, x, y, pad);
 }
-function inShapes(list: Block[] | undefined, x: number, y: number, pad: number): boolean {
+export function inShapes(list: Block[] | undefined, x: number, y: number, pad: number): boolean {
   for (const b of list ?? []) {
     if (b.c && Math.hypot(x - b.c[0], y - b.c[1]) < b.c[2] + pad) return true;
     if (b.r && x > b.r[0] - pad && x < b.r[0] + b.r[2] + pad && y > b.r[1] - pad && y < b.r[1] + b.r[3] + pad) return true;
@@ -191,9 +263,10 @@ export function zoneRects(players: number): [number, number, number, number][] {
   return Array.from({ length: players }, (_, k) => [0, (MH * k) / players, MW, MH / players]);
 }
 /** Is (x, y) open ground: on the map, off every road and no-build area, and not on top of another soldier? */
-export function spotFree(m: Maze, x: number, y: number, others: number[]): boolean {
+export function spotFree(m: Maze, x: number, y: number, others: number[], cleared: number[] = []): boolean {
   if (x < SPOT_R || x > MW - SPOT_R || y < SPOT_R + 10 || y > MH - SPOT_R) return false;
   if (nearest(m, x, y, true).d < ROAD_HW + SPOT_R * 0.6 || blocked(m, x, y, SPOT_R * 0.5)) return false;
   if (m.def.land && !inShapes(m.def.land, x, y, -SPOT_R * 0.5)) return false;
+  const c = clearAt(m, x, y, SPOT_R * 0.5); if (c >= 0 && !cleared.includes(c)) return false;   // a wreck still in the way
   return others.every((s) => { if (!isSpot(s)) return true; const [ox, oy] = slotSpot(s); return Math.hypot(ox - x, oy - y) >= SPOT_R * 2; });
 }

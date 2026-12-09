@@ -21,7 +21,7 @@ const TRAP_MAX = 28;
 import { BOSS_STUN_REST, ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, soldierDef, type ZoneDef } from '../core/td/data.ts';
 import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
 import { NVG_PERK } from '../core/td/knowledge.ts';
-import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, along, zoneRects, mazeDef, inTunnel, openRoads, HIGH_RANGE, type Maze, type Pt } from '../core/td/maze.ts';
+import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, along, zoneRects, mazeDef, inTunnel, openRoads, HIGH_RANGE, paceAt, fogAt, sightClear, clearAt, clearList, setWideArt, shapeMid, inShapes, flooded, inFlood, onHigh, SEARCH_LEN, SEARCH_HALF, SEARCH_SPIN, STORM_EVERY, STORM_R, STORM_DMG, STORM_BIG, STORM_STUN_R, STORM_STUN, ROD_R, GRAVE_SHARE, type Maze, type Pt } from '../core/td/maze.ts';
 import { drawMaze, mazeArtReady } from './mazeart.ts';
 import { gearBody, gearGun, gearVehicle } from './gear.ts';
 import { artCanvas, artImg, artMeta, onArt, preloadArt, unitArt, heroArt, zombieArt, refHeight, type ArtMeta } from './artlib.ts';
@@ -125,7 +125,7 @@ interface Zombie {
   pay?: number; leak?: number;
   // tower defense: set health (hpMax; `hp` stays a 0–1 fraction), cash and lives, armour, who hit it last, status effects
   zid?: number;
-  hpMax?: number; slowT?: number; litT?: number; pushLeft?: number; pushCap?: number; doomT?: number; pitT?: number;
+  hpMax?: number; slowT?: number; litT?: number; /** in a map's fog bank */ mist?: boolean; pushLeft?: number; pushCap?: number; doomT?: number; pitT?: number;
   /** Maze maps with several roads: which road this zombie walks. */
   path?: number; cash?: number; lives?: number; armoured?: boolean; by?: number; burnDps?: number; burnBy?: number; stun?: number; stunRest?: number; mark?: number; share?: number;
   /** Zombie type id (data.ts ZTYPES); greens keep their level as health (hpMax levels, `hp` the share left). */
@@ -380,6 +380,7 @@ export class BattleScene extends Phaser.Scene {
   /** Screen pixel → map point. */
   mzMap(sx: number, sy: number): [number, number] { const m = this.mz!; return m.rot ? [(sy - m.oy) / m.k, (sx - m.ox) / m.k] : [(sx - m.ox) / m.k, (sy - m.oy) / m.k]; }
   private relayout() {
+    this.sight.clear();
     this.px = Math.max(1, Math.min(8, Math.min(this.W, Math.max(this.H, this.W * 0.55)) / ART_SHORT_SIDE));
     const px = this.px;
     this.AW = Math.ceil(this.W / px);
@@ -393,10 +394,12 @@ export class BattleScene extends Phaser.Scene {
       const rot = this.W > this.H * 1.05, k = rot ? Math.min(this.W / MH, this.H / MW) : Math.min(this.W / MW, this.H / MH);
       this.mz = { m: maze, k, rot, ox: Math.round((this.W - (rot ? MH : MW) * k) / 2), oy: Math.round((this.H - (rot ? MW : MH) * k) / 2) };
     } else this.mz = null;
+    setWideArt(!!(this.mz?.rot && maze?.def.artWide));   // the wide painting puts the wrecks elsewhere
     for (const o of [this.housing, this.teeth, this.capTop, this.capBot]) o.setVisible(!this.mz);
-    const key = this.mz ? `maze-${maze!.def.id}-${theme}-${this.W}x${this.H}-${mazeArtReady(maze!, run.s?.map === 'tour' ? theme : undefined) ? 'art' : 'code'}` : `ground-${theme}-${this.AW}x${this.AH}@${px.toFixed(3)}`;
+    this.clearedKey = (run.s?.cleared ?? []).join('.');
+    const key = this.mz ? `maze-${maze!.def.id}-${theme}-${this.W}x${this.H}-${mazeArtReady(maze!, run.s?.map === 'tour' ? theme : undefined) ? 'art' : 'code'}-c${this.clearedKey}` : `ground-${theme}-${this.AW}x${this.AH}@${px.toFixed(3)}`;
     if (key !== this.groundKey) {
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, this.mz ? drawMaze(maze!, this.W, this.H, this.mz, run.s?.map === 'tour' ? theme : undefined) : drawCity({ w: this.AW, h: this.AH, roadTop, roadBot, bunkerRight: bunkerRight - 1 }, px, theme));
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, this.mz ? drawMaze(maze!, this.W, this.H, this.mz, run.s?.map === 'tour' ? theme : undefined, run.s?.cleared) : drawCity({ w: this.AW, h: this.AH, roadTop, roadBot, bunkerRight: bunkerRight - 1 }, px, theme));
       const old = this.groundKey;
       if (this.ground) this.ground.setTexture(key); else this.ground = this.add.image(0, 0, key).setOrigin(0, 0).setDepth(0);
       this.groundKey = key;
@@ -763,6 +766,8 @@ export class BattleScene extends Phaser.Scene {
       if (hit >= 0 && run.soldierAt(hit)) { this.tdGhostClear(); game.emit('td-slot', hit); return; }
       if (this.mz) {
         const [x, y] = this.mzMap(p.x, p.y);
+        const ci = clearAt(this.mz.m, x, y);
+        if (ci >= 0 && run.clearCost(ci)) { game.emit('td-clear', ci); return; }
         const n = nearest(this.mz.m, x, y, true);
         if (n.d <= ROAD_HW + 6) { game.emit('td-road', { p: n.p, l: n.l, path: n.path }); return; }
         game.emit('td-slot', x < 0 || y < 0 || x > MW || y > MH ? -1 : spotSlot(x, y));
@@ -785,10 +790,26 @@ export class BattleScene extends Phaser.Scene {
     if (this.mz && isSpot(u.slot)) {
       if (st.range >= 0.999 || (u.cls === 'plane' && !u.hero)) return z.p > 0.01;   // snipers (range 1) and planes: the whole map; anything else stops at 0.95, a big circle but not the whole map
       const [sx, sy] = this.unitXY(u), [zx, zy] = roadPoint(this.mz.m, z.path ?? 0, z.p, z.l);
-      return Math.hypot(zx - sx, zy - sy) <= st.range * RANGE_UNITS;
+      return Math.hypot(zx - sx, zy - sy) <= st.range * RANGE_UNITS && this.inSight(u, z);
     }
     if (u.slot >= TOWER_SLOT) { const g = run.gadgets.find((x) => x.id === towerOf(u.slot)); return !!g && z.p >= g.p - st.range * 0.6 && z.p <= g.p + st.range * 0.4; }
     return z.p >= Math.max(0.02, 1 - st.range);
+  }
+  /** Tall things on the map block a ground soldier's shots (high ground and aircraft see over them). Worked out once per
+   * soldier spot for every 10 map units of each road, as zombies walk down the middle. */
+  private sight = new Map<number, Uint8Array[]>();
+  private inSight(u: Placed, z: Zombie) {
+    const m = this.mz?.m; if (!m?.def.tall || FLYERS[u.cls] || !isSpot(u.slot)) return true;
+    let v = this.sight.get(u.slot);
+    if (!v) {
+      const [x, y] = slotSpot(u.slot);
+      v = m.roads.map((r) => new Uint8Array(Math.ceil(r.len / 10) + 1).fill(onHigh(m, x, y) ? 1 : 0));
+      this.sight.set(u.slot, v);
+    }
+    const path = z.path ?? 0, a = v[path]; if (!a) return true;
+    const i = Math.max(0, Math.min(a.length - 1, Math.round((z.p * m.roads[path].len) / 10)));
+    if (!a[i]) { const [x, y] = slotSpot(u.slot), q = along(m.roads[path], (i * 10) / m.roads[path].len); a[i] = sightClear(m, x, y, q.x, q.y) ? 1 : 2; }
+    return a[i] === 1;
   }
   /** A painted picture as a texture about `h` screen pixels tall (null until it has loaded). */
   /** A painted picture as a texture; `outline` adds a white edge and pads the canvas, so the returned meta is moved to
@@ -1200,7 +1221,7 @@ export class BattleScene extends Phaser.Scene {
     return z.big ? Math.min(n, Math.ceil((run.s?.maxLives ?? run.diff.lives) * 0.8)) : n;
   }
   /** Can a soldier with these stats pick this zombie as a target? Stealth zombies need detection (or a floodlight). */
-  private canSee(st: Stats | null, z: Zombie) { return !z.camo || !!st?.detect || (z.litT ?? 0) > 0; }
+  private canSee(st: Stats | null, z: Zombie) { return (!z.camo && !z.mist) || !!st?.detect || (z.litT ?? 0) > 0; }
   /** White, Grey and Purple zombies can't be slowed. */
   private noSlow(z: Zombie) { const zt = z.kind ? ztype(z.kind) : null; return !!(zt?.immune || zt?.frostProof); }
   /** Send in the next wave (Start button). */
@@ -1256,7 +1277,9 @@ export class BattleScene extends Phaser.Scene {
     while (w.i < def.spawns.length && def.spawns[w.i].at <= w.t) {
       const sp = def.spawns[w.i++];
       const open = this.mz ? openRoads(this.mz.m, def.n) : [0], path = open[(w.i - 1) % open.length];
-      this.tdSpawn(sp.type, sp.lvl ?? 1, { p: -0.02 - Math.random() * 0.04, l: Math.random() * 2 - 1, path }, !!sp.camo, !!sp.regrow, def.hpMult);
+      const gp = this.graveP(path, w.i);
+      const z = this.tdSpawn(sp.type, sp.lvl ?? 1, { p: gp ?? -0.02 - Math.random() * 0.04, l: Math.random() * 2 - 1, path }, !!sp.camo, !!sp.regrow, def.hpMult);
+      if (gp !== null && z) { const [gx, gy] = this.zScreen(z); this.burst(gx, gy, 0x5a4030, 10); }
     }
     if (!w.bossOut && w.i >= def.spawns.length && w.t >= def.duration + 1) {
       w.bossOut = true;
@@ -1524,7 +1547,7 @@ export class BattleScene extends Phaser.Scene {
       s.flashT -= TD ? dt / Math.max(1, run.speed) : dt;   // (the muzzle flash on the real clock too, like tracers)
       s.flash.setVisible(s.flashT > 0);
       if (s.flashT > 0) { const [mx, my] = s.flashAt ?? this.muzzle(s); s.flash.setPosition(mx, my).setDepth(UD(fy) + 0.02); }
-      if (dt > 0 && this.phase === 'wave') { this.tdFire(u, st, s, dt); if (st.zone?.aimed) this.tdZoneAimed(u, st, s, dt); }
+      if (dt > 0 && this.phase === 'wave' && !this.benched(u)) { this.tdFire(u, st, s, dt); if (st.zone?.aimed) this.tdZoneAimed(u, st, s, dt); }
       if (u.cls === 'flamer' && !u.hero && this.phase === 'wave' && (s.idle ?? 9) < 0.45 && s.tx !== undefined) this.flameStream(s, this.shotFx(u, st), dt);
     }
   }
@@ -2041,7 +2064,8 @@ export class BattleScene extends Phaser.Scene {
           if (z.digT <= 0 && (z.under || z.p < 0.86)) { z.under = !z.under; z.digT = z.under ? 0.4 : 3.4; const [dx, dy] = this.zScreen(z); this.burst(dx, dy, 0x8a6a42, 8); for (let i = 0; i < 6; i++) this.part('debris', dx, dy, { vx: (Math.random() - 0.5) * 80 * this.px, vy: (Math.random() - 0.5) * 30 * this.px, z: 2 * this.px, vz: (50 + Math.random() * 70) * this.px, life: 0.6, s0: this.px * 0.2, tint: 0x6a4a2a }); }
           if (z.under) sp *= 2.4;
         }
-        const pk = this.pK(z.path ?? 0);
+        const mzm = this.mz?.m, pk = this.pK(z.path ?? 0) * (mzm?.pace ? paceAt(mzm, z.path ?? 0, z.p) : 1);   // fast and slow stretches
+        if (mzm?.fogAt) z.mist = fogAt(mzm, z.path ?? 0, z.p);
         if (z.bossKind === 'leaper') this.leap(z, sp * pk, dt);
         else { z.p = Math.min(1, z.p + sp * pk * dt); z.phase += dt * 6 * sp * C.walkSec; }
         if (z.bossKind === 'titan' && z.p > 0 && (z.stepT = (z.stepT ?? 0.9) - dt) <= 0) { z.stepT = 0.9; this.shake(140, 0.004, true); const [tx, ty] = this.zScreen(z); this.burst(tx, ty, 0x8a7a60, 5); }
@@ -2743,12 +2767,131 @@ export class BattleScene extends Phaser.Scene {
     if (pass < 1 || ph >= TRAIN_SECS) return null;
     return { pass, head: (ph / TRAIN_SECS) * (L + TRAIN_LEN), len: TRAIN_LEN, warn: false };
   }
+  // ---------- painted map features with rules (owner 2026-12-10) ----------
+  private clearedKey = '';
+  private clearTags: Phaser.GameObjects.Text[] = [];
+  /** Soldiers stunned by lightning: id → run clock when they recover. */
+  private zapped = new Map<number, number>();
+  private stormPass = -1;
+  private bolt: { x: number; y: number; until: number } | null = null;
+  private graveCache = new Map<string, number[]>();
+  /** Every fifth zombie on a map with open graves climbs out of one partway down the road (its road position). */
+  private graveP(path: number, i: number): number | null {
+    const m = this.mz?.m; if (!m?.def.graves || i % Math.round(1 / GRAVE_SHARE) !== 0) return null;
+    const key = `${m.def.id}:${path}`; let ps = this.graveCache.get(key);
+    if (!ps) {
+      const r = m.roads[path]; ps = [];
+      for (const [gx, gy] of m.def.graves) { let bd = Infinity, bp = 0; r.pts.forEach(([x, y], j) => { const dd = Math.hypot(x - gx, y - gy); if (dd < bd) { bd = dd; bp = r.cum[j] / r.len; } }); if (bd < 300 && bp > 0.05 && bp < 0.85) ps.push(bp); }
+      this.graveCache.set(key, ps);
+    }
+    return ps.length ? ps[Math.floor(Math.random() * ps.length)] : null;
+  }
+  /** Can't fire right now: standing in a flood, or stunned by lightning. */
+  private benched(u: Placed) { if (run.soaked(u)) return true; const t = this.zapped.get(u.id); return t !== undefined && (run.s?.clock ?? 0) < t; }
+  private mapFeatures(g: Phaser.GameObjects.Graphics, m: Maze, now: number) {
+    const s = run.s!, d = m.def, k = this.mz!.k, px = this.px, clock = s.clock ?? 0, wave = this.phase === 'wave', host = !run.mirror;
+    if ((s.cleared ?? []).join('.') !== this.clearedKey) { this.relayout(); return; }   // a wreck was cleared: repaint the map
+    const shapeOf = (b: { c?: [number, number, number]; r?: [number, number, number, number]; poly?: Pt[] }) => {
+      if (b.c) { const [x, y] = this.mzScreen(b.c[0], b.c[1]); return { circle: [x, y, b.c[2] * k] as [number, number, number] }; }
+      const P: Pt[] = b.poly ?? (b.r ? [[b.r[0], b.r[1]], [b.r[0] + b.r[2], b.r[1]], [b.r[0] + b.r[2], b.r[1] + b.r[3]], [b.r[0], b.r[1] + b.r[3]]] : []);
+      return { pts: P.map(([x, y]) => { const [a, c] = this.mzScreen(x, y); return { x: a, y: c }; }) };
+    };
+    // wrecks you can pay to clear: a price tag on each
+    const tags = d.clear ? clearList(m).map((b, i) => ({ b, i })).filter(({ i }) => !s.cleared?.includes(i)) : [];
+    while (this.clearTags.length < tags.length) this.clearTags.push(this.add.text(0, 0, '', { fontFamily: 'Inter, system-ui, sans-serif', fontStyle: '800', color: '#ffe9a8', backgroundColor: 'rgba(20,16,10,.72)', padding: { x: 5, y: 2 } }).setOrigin(0.5).setDepth(8590));
+    this.clearTags.forEach((t, j) => {
+      const tg = tags[j]; if (!tg) { t.setVisible(false); return; }
+      const [x, y] = shapeMid(tg.b), [sx, sy] = this.mzScreen(x, y);
+      t.setVisible(true).setText(`🧹 $${run.clearCost(tg.i).toLocaleString()}`).setFontSize(Math.round(11 * px)).setPosition(sx, sy).setAlpha(wave ? 0.55 : 1);
+    });
+    // fog banks: drifting mist over the stretch that hides zombies
+    if (d.fog) for (const b of d.fog) {
+      const [x, y, r] = shapeMid(b);
+      for (let i = 0; i < 4; i++) {
+        const t = now / 9000 + i * 1.7, [sx, sy] = this.mzScreen(x + Math.cos(t) * r * 0.35, y + Math.sin(t * 1.3) * r * 0.25);
+        g.fillStyle(0xe8eef2, 0.1).fillEllipse(sx, sy, r * k * (1.1 - i * 0.15), r * k * (0.7 - i * 0.08));
+      }
+    }
+    // flood meadows under water on a flood wave
+    if (d.flood && flooded(m, s.wave)) for (const b of d.flood.at) {
+      const sh = shapeOf(b), wob = Math.sin(now / 700) * 0.05;
+      g.fillStyle(0x3d86c8, 0.62 + wob);
+      if (sh.circle) g.fillCircle(...sh.circle); else g.fillPoints(sh.pts!, true);
+      const [x, y, r] = shapeMid(b), [sx, sy] = this.mzScreen(x, y);
+      for (let i = 0; i < 3; i++) { const t = (now / 1600 + i / 3) % 1; g.lineStyle(1.5 * px, 0xcfe8ff, 0.5 * (1 - t)).strokeEllipse(sx, sy, r * k * t * 1.2, r * k * t * 0.6); }
+    }
+    // soldiers that can't fire: a blue drop (flooded) or a yellow spark (lightning)
+    for (const u of s.soldiers) {
+      if (!isSpot(u.slot) || !this.benched(u)) continue;
+      const [x, y] = this.slotFeet(u.slot), wet = run.soaked(u), yy = y - 46 * px;
+      g.fillStyle(0x000000, 0.45).fillCircle(x, yy, 8 * px);
+      g.fillStyle(wet ? 0x5ab0ff : 0xffe14a, 1).fillCircle(x, yy, 6 * px);
+      if (!wet && Math.random() < 0.3) this.part('spark', x + (Math.random() - 0.5) * 16 * px, y - 20 * px, { vx: 0, vy: -30 * px, life: 0.25, s0: 0.35, s1: 0.1 });
+    }
+    // searchlights: beams sweep round from the guard towers; a zombie in one is seen and takes more damage
+    if (d.search) d.search.forEach(([tx, ty], i) => {
+      const a = (wave ? clock : now / 1000) * SEARCH_SPIN * (i % 2 ? -1 : 1) + i * 2.1;
+      const L = SEARCH_LEN, p1: Pt = [tx + Math.cos(a - SEARCH_HALF) * L, ty + Math.sin(a - SEARCH_HALF) * L], p2: Pt = [tx + Math.cos(a + SEARCH_HALF) * L, ty + Math.sin(a + SEARCH_HALF) * L];
+      const [ax, ay] = this.mzScreen(tx, ty), [bx, by] = this.mzScreen(p1[0], p1[1]), [cx, cy] = this.mzScreen(p2[0], p2[1]);
+      g.fillStyle(0xfff3b0, 0.13).fillTriangle(ax, ay, bx, by, cx, cy);
+      g.fillStyle(0xfff3b0, 0.1).fillTriangle(ax, ay, (ax * 2 + bx + cx) / 4, (ay * 2 + by + cy) / 4, (bx + cx) / 2, (by + cy) / 2);
+      g.fillStyle(0xfff8d0, 0.9).fillCircle(ax, ay, 5 * px);
+      if (!wave || !host) return;
+      for (const z of this.zombies) {
+        if (!z.alive || z.p <= 0 || z.p >= 1 || z.tun) continue;
+        const [zx, zy] = roadPoint(m, z.path ?? 0, z.p, z.l), dx = zx - tx, dy = zy - ty;
+        if (Math.hypot(dx, dy) > L) continue;
+        let da = Math.atan2(dy, dx) - a; da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(da) < SEARCH_HALF) z.litT = Math.max(z.litT ?? 0, 0.25);
+      }
+    });
+    // lightning: a strike lands on a scorch spot every few seconds of a wave; the spot crackles first
+    const st = d.storm;
+    if (st && st.spots.length) {
+      const pass = Math.floor(clock / STORM_EVERY), ph = clock % STORM_EVERY, spot = (n: number) => st.spots[(n * 7 + 3) % st.spots.length];
+      if (wave && pass >= 1 && ph > STORM_EVERY - 1.4) {
+        const [x, y] = spot(pass + 1), [sx, sy] = this.mzScreen(x, y), pulse = 0.5 + 0.5 * Math.sin(now / 60);
+        g.lineStyle(2 * px, 0xfff27a, 0.4 + 0.4 * pulse).strokeCircle(sx, sy, STORM_R * k);
+        g.fillStyle(0xfff27a, 0.08 + 0.1 * pulse).fillCircle(sx, sy, STORM_R * k);
+      }
+      for (const [rx, ry] of st.rods) { const [sx, sy] = this.mzScreen(rx, ry); g.lineStyle(1.2 * px, 0x9ad8ff, 0.25).strokeCircle(sx, sy, ROD_R * k); }
+      if (wave && pass >= 2 && pass !== this.stormPass) {
+        this.stormPass = pass;
+        const [x, y] = spot(pass), [sx, sy] = this.mzScreen(x, y);
+        this.bolt = { x: sx, y: sy, until: now + 260 };
+        sfx.thunder(); this.light(sx, sy, 90, 0xfff8c0, 1, 0.35);
+        for (let i = 0; i < 14; i++) { const an = Math.random() * Math.PI * 2; this.part('spark', sx, sy, { vx: Math.cos(an) * 120 * px, vy: Math.sin(an) * 90 * px, life: 0.45, s0: 0.5, s1: 0.1, damp: 2 }); }
+        if (host) {
+          for (const z of this.zombies) {
+            if (!z.alive || z.p <= 0 || z.p >= 1 || z.tun || z.under || z.boss) continue;
+            const [zx, zy] = roadPoint(m, z.path ?? 0, z.p, z.l);
+            if (Math.hypot(zx - x, zy - y) <= STORM_R) this.tdHit(z, z.big ? (z.hpMax ?? 1) * STORM_BIG : STORM_DMG, null, false, undefined, true, 'pct');
+          }
+          for (const u of s.soldiers) {
+            if (!isSpot(u.slot) || FLYERS[u.cls]) continue;
+            const [ux, uy] = slotSpot(u.slot);
+            if (Math.hypot(ux - x, uy - y) > STORM_STUN_R || st.rods.some(([rx, ry]) => Math.hypot(ux - rx, uy - ry) <= ROD_R)) continue;
+            this.zapped.set(u.id, clock + STORM_STUN);
+          }
+        }
+      }
+      if (this.bolt && now < this.bolt.until) {   // a jagged bolt from the top of the screen
+        const { x, y } = this.bolt;
+        g.lineStyle(4 * px, 0xfffbe0, 0.9).beginPath(); g.moveTo(x + (Math.random() - 0.5) * 60 * px, 0);
+        for (let i = 1; i <= 7; i++) g.lineTo(x + (Math.random() - 0.5) * 40 * px * (1 - i / 7), (y * i) / 7);
+        g.strokePath();
+        g.fillStyle(0xffffff, 0.18).fillRect(0, 0, this.W, this.H);
+      }
+    }
+    if (!wave) { this.zapped.clear(); this.stormPass = Math.floor(clock / STORM_EVERY); }
+  }
   private tdMapFx() {
     const mz = this.mz, d = mz?.m.def;
     if (!this.mapG) this.mapG = this.add.graphics().setDepth(4);
     const g = this.mapG; g.clear();
     if (!mz || !d || !run.s) { this.trainS?.setVisible(false); return; }
     const px = this.px, k = mz.k, now = this.time.now;
+    this.mapFeatures(g, mz.m, now);
     // a drawbridge that is up: open water where its deck was, and a striped barrier on each bank
     if (d.gates && d.routes) {
       const open = openRoads(mz.m, run.s.wave);
