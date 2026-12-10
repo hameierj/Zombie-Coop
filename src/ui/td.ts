@@ -881,7 +881,7 @@ function renderHub() {
   const initials = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'P';
   const rb = (td: string, icon: string, label: string, cls = '', arg = '', action = '') => `<button class="hub-rb ${cls}" ${action ? `data-action="${action}"` : `data-td="${td}"`} ${arg ? `data-arg="${arg}"` : ''}><span class="hub-ic">${icon}</span><b>${label}</b></button>`;
   const ic = (n: string) => `<img src="art/ui/ic-${n}.webp" alt="" draggable="false">`;
-  const html = `<div class="hub-sky"><i class="t" style="background-image:url(art/ui/street4-tall.webp)"></i><i class="w" style="background-image:url(art/ui/street4-wide.webp)"></i></div>
+  const html = `<div class="hub-sky"><i class="t" style="background-image:url(art/ui/street5-tall.webp)"></i><i class="w" style="background-image:url(art/ui/street5-wide.webp)"></i></div>
     <div class="hub-top">
       <button class="hub-prof" data-td="name" aria-label="Your profile"><span class="hub-av">${esc(initials)}</span>
         <span class="hub-lv"><span class="hub-star"><b>${lv}</b></span><span class="hub-xp"><i style="width:${Math.min(100, ((xp - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%"></i><em>${(xp - lo).toLocaleString('en-US')}/${(hi - lo).toLocaleString('en-US')}</em></span></span>
