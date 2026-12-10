@@ -97,14 +97,17 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   marks, auras, cash on kill and lives on leak.
 - **UI:** `src/ui/td.ts` (owner 2026-11-29, both orientations):
   - The HUD (cash, lives, wave), the difficulty menu, and the lost/won cards.
-  - Painted front end (owner 2026-12-10, mock-up B): `public/art/ui/` holds `scene-tall`/`scene-wide` (an action scene at the
-    barricade, owner 2026-12-10: the Army Ranger on a crate shouting and firing his machine gun, the Pistoleer cowering with
-    his pistol dropped, the Farmer pitchforking a zombie with straw in his mouth, the Hunter's bow, the Banker flinging cash;
-    painted from the units' pictures, scratchpad `menu/scene2.py`; on wide screens the logo stays small so it clears the
-    Ranger; picked by aspect with `min-aspect-ratio: 1/1`), `logo` and `ic-<name>` button
-    icons (Gemini 3 Pro image, keyed off magenta; scratchpad `menu/art.py`, `menu/cut.py`). The load-in is an inline
-    `#splash` in `index.html` (dark from the first frame, scene + logo + loading bar), removed in `main.ts` when the title
-    shows; the title (`title.ts`) is the same scene with the logo dropping in and TAP TO START; the hub uses glossy blue
+  - Painted front end (owner 2026-12-10, iterated for iPhone 15 / 16 Pro): `public/art/ui/street-tall` / `street-wide` are the
+    barricade scene with ZOMBIE CO-OP painted into the sky (no separate logo on the title or hub; `logo.webp` stays for other
+    uses), the Titan boss looming under it, the Army Ranger seen from behind firing down the street one-handed and shouting
+    back, the Pistoleer curled up with his pistol dropped, the Farmer kneeling and forking a face-down zombie while chewing
+    straw, and the shady Banker leaning on the sandbags handing more cash to a confused zombie holding a bill. Painted with the
+    Gemini 3 Pro image model (scratchpad `menu/v3/gen*.py`), then zoomed out by outpainting so the phone UI sits on plain
+    scenery: the wide one is 21:9 (fills a sideways iPhone), the tall one 9:16 with its left 8% trimmed; `i.t` is placed at
+    `center 30%` so tall iPads keep the sky title. On short sideways screens TAP TO START is small and low (end of `styles.css`).
+    `ic-<name>` button icons (keyed off magenta; scratchpad `menu/art.py`, `menu/cut.py`). The load-in is an inline
+    `#splash` in `index.html` (dark from the first frame, the scene + a loading bar), removed in `main.ts` when the title
+    shows; the title (`title.ts`) is the same scene with TAP TO START; the hub uses glossy blue
     tile buttons (`.hub-ic`, orange for Co-op) and a green PLAY bar (CSS block at the end of `styles.css`).
   - The hub is drawn from the first `tick()`, under the start screen too (owner 2026-12-01), so the idle game's
     single-lane battlefield never shows through the start screen or as it closes.

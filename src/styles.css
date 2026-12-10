@@ -847,8 +847,9 @@ button.tc-head { cursor: pointer; }
 .art-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .art-bg i { position: absolute; inset: 0; background: center 70% / cover no-repeat; }
 .art-bg i.w { display: none; }
+.art-bg i.t { background-position: center 30%; }
 @media (min-aspect-ratio: 1/1) { .art-bg i.t { display: none; } .art-bg i.w { display: block; } }
-.art-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,24,.55) 0%, rgba(6,12,24,0) 26%, rgba(6,12,24,0) 70%, rgba(6,12,24,.6) 100%); }
+.art-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,24,.25) 0%, rgba(6,12,24,0) 14%, rgba(6,12,24,0) 74%, rgba(6,12,24,.55) 100%); }
 #title .art-bg i { animation: t-pan 14s ease-out both; }
 @keyframes t-pan { from { transform: scale(1.12); } to { transform: scale(1); } }
 #title .t-main { position: relative; z-index: 1; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
@@ -2728,8 +2729,9 @@ img.tp-item[src*="art/"] { object-fit: contain !important; }
 .hub-sky { background: none; }
 .hub-sky i { position: absolute; inset: 0; background: center 70% / cover no-repeat; }
 .hub-sky i.w { display: none; }
+.hub-sky i.t { background-position: center 30%; }
 @media (min-aspect-ratio: 1/1) { .hub-sky i.t { display: none; } .hub-sky i.w { display: block; } }
-.hub-sky::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,24,.6) 0%, rgba(6,12,24,0) 22%, rgba(6,12,24,0) 74%, rgba(6,12,24,.65) 100%); }
+.hub-sky::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,24,.35) 0%, rgba(6,12,24,0) 16%, rgba(6,12,24,0) 78%, rgba(6,12,24,.6) 100%); }
 .hub-stage { justify-content: flex-start; padding-top: 2vh; }
 img.hub-logo { width: min(80vw, 440px); max-height: 26vh; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); animation: hub-logo .6s cubic-bezier(.2,1.5,.45,1) both; }
 @keyframes hub-logo { from { transform: translateY(-30px) scale(.85); opacity: 0; } }
@@ -2769,3 +2771,9 @@ img.hub-logo { width: min(100%, 440px); }
   #title .t-tag { margin-top: 2px; }
 }
 @media (min-aspect-ratio: 1/1) and (min-width: 1000px) and (min-height: 700px) { img.hub-logo { max-height: 21vh; width: min(100%, 420px); } }
+/* the title is painted into the scene's sky (owner 2026-12-10): on short sideways phones TAP TO START sits small and low, on the road under the heroes */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  #title .t-main { justify-content: flex-end; padding-bottom: calc(var(--sab, 0px) + 3vh); }
+  #title .t-foot { gap: 6px; }
+  #title .t-start { padding: 8px 26px; font-size: 20px; }
+}
