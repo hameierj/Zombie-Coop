@@ -850,8 +850,6 @@ button.tc-head { cursor: pointer; }
 .art-bg i.t { background-position: center 30%; }
 @media (min-aspect-ratio: 1/1) { .art-bg i.t { display: none; } .art-bg i.w { display: block; } }
 .art-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,24,.25) 0%, rgba(6,12,24,0) 14%, rgba(6,12,24,0) 74%, rgba(6,12,24,.55) 100%); }
-#title .art-bg i { animation: t-pan 14s ease-out both; }
-@keyframes t-pan { from { transform: scale(1.12); } to { transform: scale(1); } }
 #title .t-main { position: relative; z-index: 1; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
   padding: calc(var(--sat, 0px) + 5vh) 16px calc(var(--sab, 0px) + 6vh); text-align: center; }
 #title .t-logo-img { width: min(86vw, 560px); max-height: 34vh; object-fit: contain; filter: drop-shadow(0 8px 14px rgba(0,0,0,.55));

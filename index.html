@@ -12,13 +12,13 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>Zombie Co-op</title>
-  <link rel="preload" as="image" href="art/ui/street3-tall.webp" media="(max-aspect-ratio: 1/1)" />
-  <link rel="preload" as="image" href="art/ui/street3-wide.webp" media="(min-aspect-ratio: 1/1)" />
+  <link rel="preload" as="image" href="art/ui/street4-tall.webp" media="(max-aspect-ratio: 1/1)" />
+  <link rel="preload" as="image" href="art/ui/street4-wide.webp" media="(min-aspect-ratio: 1/1)" />
   <style>
     /* load-in (owner 2026-12-10): dark from the first frame, the painted street scene (title painted in its sky) until the game is up */
     html, body { margin: 0; background: #0b1220; }
-    #splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: #0b1220 center 30% / cover no-repeat url(art/ui/street3-tall.webp); transition: opacity .35s; }
-    @media (min-aspect-ratio: 1/1) { #splash { background-image: url(art/ui/street3-wide.webp); } }
+    #splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: #0b1220 center 30% / cover no-repeat url(art/ui/street4-tall.webp); transition: opacity .35s; }
+    @media (min-aspect-ratio: 1/1) { #splash { background-image: url(art/ui/street4-wide.webp); } }
     #splash::before { content: ''; position: absolute; inset: 0; background: rgba(6, 12, 24, .2); }
     #splash img { position: relative; width: min(80vw, 520px); max-height: 34vh; object-fit: contain; filter: drop-shadow(0 8px 14px rgba(0,0,0,.55)); }
     #splash b { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9vh); width: min(60vw, 280px); height: 12px; margin-left: min(-30vw, -140px); border-radius: 8px;
