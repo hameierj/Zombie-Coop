@@ -12,13 +12,14 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>Zombie Co-op</title>
-  <link rel="preload" as="image" href="art/ui/logo.webp" />
+  <link rel="preload" as="image" href="art/ui/street-tall.webp" media="(max-aspect-ratio: 1/1)" />
+  <link rel="preload" as="image" href="art/ui/street-wide.webp" media="(min-aspect-ratio: 1/1)" />
   <style>
-    /* load-in (owner 2026-12-10): dark from the first frame, the painted scene and logo until the game is up */
+    /* load-in (owner 2026-12-10): dark from the first frame, the painted street scene (title painted in its sky) until the game is up */
     html, body { margin: 0; background: #0b1220; }
-    #splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: #0b1220 center 70% / cover no-repeat url(art/ui/scene-tall.webp); transition: opacity .35s; }
-    @media (min-aspect-ratio: 1/1) { #splash { background-image: url(art/ui/scene-wide.webp); } }
-    #splash::before { content: ''; position: absolute; inset: 0; background: rgba(6, 12, 24, .45); }
+    #splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: #0b1220 center 30% / cover no-repeat url(art/ui/street-tall.webp); transition: opacity .35s; }
+    @media (min-aspect-ratio: 1/1) { #splash { background-image: url(art/ui/street-wide.webp); } }
+    #splash::before { content: ''; position: absolute; inset: 0; background: rgba(6, 12, 24, .2); }
     #splash img { position: relative; width: min(80vw, 520px); max-height: 34vh; object-fit: contain; filter: drop-shadow(0 8px 14px rgba(0,0,0,.55)); }
     #splash b { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9vh); width: min(60vw, 280px); height: 12px; margin-left: min(-30vw, -140px); border-radius: 8px;
       background: rgba(6, 14, 26, .75); border: 2px solid #d6a640; overflow: hidden; }
@@ -28,7 +29,7 @@
   </style>
 </head>
 <body>
-  <div id="splash"><img src="art/ui/logo.webp" alt="Zombie Co-op" /><b></b></div>
+  <div id="splash"><b></b></div>
   <div id="app" class="tall">
     <header id="hud">
       <div id="hud-dna" class="hud-dna" data-action="dna-view" role="button" tabindex="0" aria-label="DNA: tap to switch between totals and per second"></div>

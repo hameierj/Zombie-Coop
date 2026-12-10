@@ -881,7 +881,7 @@ function renderHub() {
   const initials = nm.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'P';
   const rb = (td: string, icon: string, label: string, cls = '', arg = '', action = '') => `<button class="hub-rb ${cls}" ${action ? `data-action="${action}"` : `data-td="${td}"`} ${arg ? `data-arg="${arg}"` : ''}><span class="hub-ic">${icon}</span><b>${label}</b></button>`;
   const ic = (n: string) => `<img src="art/ui/ic-${n}.webp" alt="" draggable="false">`;
-  const html = `<div class="hub-sky"><i class="t" style="background-image:url(art/ui/scene-tall.webp)"></i><i class="w" style="background-image:url(art/ui/scene-wide.webp)"></i></div>
+  const html = `<div class="hub-sky"><i class="t" style="background-image:url(art/ui/street-tall.webp)"></i><i class="w" style="background-image:url(art/ui/street-wide.webp)"></i></div>
     <div class="hub-top">
       <button class="hub-prof" data-td="name" aria-label="Your profile"><span class="hub-av">${esc(initials)}</span>
         <span class="hub-lv"><span class="hub-star"><b>${lv}</b></span><span class="hub-xp"><i style="width:${Math.min(100, ((xp - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}%"></i><em>${(xp - lo).toLocaleString('en-US')}/${(hi - lo).toLocaleString('en-US')}</em></span></span>
@@ -891,7 +891,7 @@ function renderHub() {
     <div class="hub-side l">${rb('settings', ic('settings'), 'Settings', 'sm')}${rb('records', ic('records'), 'Records', 'sm')}${rb('jukebox', ic('jukebox'), 'Jukebox', 'sm')}${rb('help', ic('help'), 'How to play', 'sm')}</div>
     ${coop.notice || friends.invites.length ? `<div class="hub-notes">${coop.notice ? `<p class="hub-notice">${esc(coop.notice)}</p>` : ''}${friends.invites.slice(-2).map((i) => `<p class="hub-notice hub-invite">📨 <b>${esc(i.name)}</b> invited you to room <b>${esc(i.code)}</b> <button class="btn sm" data-td="f-join" data-arg="${esc(i.code)}:${esc(i.from)}">Join</button><button class="td-x sm" data-td="f-dismiss" data-arg="${esc(i.from)}" aria-label="Dismiss">✕</button></p>`).join('')}</div>` : ''}
     <div class="hub-side r">${rb('friends', `${ic('friends')}${friends.requests.length ? `<i class="hub-badge">${friends.requests.length}</i>` : friends.onlineFriends.length ? `<i class="hub-badge on">${friends.onlineFriends.length}</i>` : ''}`, 'Friends', `sm ${friends.requests.length ? 'glow' : ''}`)}${rejoin ? rb('rejoin', ic('rejoin'), `Rejoin ${rejoin}`, 'sm glow', rejoin) : ''}${rb('join-open', ic('key'), 'Join code', 'sm')}${rb('maps', ic('maps'), 'Maps', 'sm')}${rb('gadgets', ic('gadgets'), 'Gadgets', 'sm')}${rb('zombies', ic('zombies'), 'Zombies', 'sm')}</div>
-    <div class="hub-stage"><img class="hub-logo" src="art/ui/logo.webp" alt="Zombie Co-op" draggable="false"></div>
+    <div class="hub-stage"></div>
     <div class="hub-bottom">
       ${rb('roster', ic('soldiers'), 'Soldiers', 'big')}
       ${rb('heroes', ic('heroes'), 'Heroes', 'big')}
