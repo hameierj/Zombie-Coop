@@ -841,36 +841,35 @@ button.tc-head { cursor: pointer; }
 .h-boss .h-place { color: #c9b98a; margin-top: 2px; }
 
 /* ---------- title screen (like the teaser): CRT switch-on, INSERT COIN, logo slam, PRESS START ---------- */
-#title { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(4,5,8,.82); color: #fff; cursor: pointer; overflow: hidden;
-  font-family: Silkscreen, "Lilita One", monospace; -webkit-tap-highlight-color: transparent; outline: none; }
-#title .t-scan { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px);
-  box-shadow: inset 0 0 120px 40px rgba(0,0,0,.75); }
-#title .t-crt { position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1.5px; background: #dff4ff; box-shadow: 0 0 30px #9fdcff; animation: t-crt .45s ease-in forwards; }
-@keyframes t-crt { 0% { transform: scaleX(0); opacity: 1; } 55% { transform: scaleX(1); height: 3px; opacity: 1; } 100% { transform: scaleX(1) scaleY(60); opacity: 0; } }
-#title .t-boot { position: absolute; display: grid; place-items: center; gap: 22px; opacity: 0; animation: t-in .01s .45s forwards; }
-#title .t-boot b { font-weight: 700; font-size: clamp(22px, 6vw, 40px); color: #ffd34d; text-shadow: -2px 0 rgba(255,40,80,.6), 2px 0 rgba(40,220,255,.6), 0 3px 0 #140c1c; animation: t-blink .62s steps(1) .45s infinite; }
-#title .t-boot span { font-size: 13px; color: #aab4c0; letter-spacing: .2em; }
-#title.t-logo .t-boot { display: none; }
-#title .t-main { display: none; text-align: center; padding: 0 16px; }
-#title.t-logo .t-main { display: block; animation: t-shake .35s .05s; }
-#title h1 { margin: 0; font: 400 clamp(64px, 19vw, 150px)/.92 "Lilita One", system-ui, sans-serif; letter-spacing: .01em; }
-#title h1 span { display: block; text-shadow: -3px 0 rgba(255,40,80,.55), 3px 0 rgba(40,220,255,.55), 0 6px 0 #2a1d05, 0 12px 36px rgba(0,0,0,.7); }
-#title.t-logo .t-z { animation: t-slam .22s cubic-bezier(.2,1.5,.4,1) both; }
-#title.t-logo .t-i { color: #ffd34d; animation: t-slam .22s .09s cubic-bezier(.2,1.5,.4,1) both; }
-#title.t-logo::after { content: ""; position: absolute; inset: 0; background: #fff; pointer-events: none; animation: t-flash .28s forwards; }
-#title .t-tag { margin: 18px 0 0; font-size: clamp(14px, 3.6vw, 22px); letter-spacing: .14em; color: #fff; opacity: 0; animation: t-in .2s .45s forwards; }
-#title .t-start { margin: 44px 0 0; font-weight: 700; font-size: clamp(20px, 5.4vw, 32px); color: #fff; letter-spacing: .08em; visibility: hidden; text-shadow: 0 3px 0 #140c1c; }
-#title.t-ready .t-start { visibility: visible; animation: t-blink .8s steps(1) infinite; }
-#title .t-save { margin: 16px 0 0; font-size: clamp(11px, 2.9vw, 14px); color: #6fdc7a; letter-spacing: .06em; opacity: 0; }
+/* The start screen (owner 2026-12-10): the painted barricade scene, the painted logo bouncing in, TAP TO START. */
+#title { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0b1220; color: #fff; cursor: pointer; overflow: hidden;
+  font-family: var(--display), "Lilita One", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; outline: none; }
+.art-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.art-bg i { position: absolute; inset: 0; background: center 70% / cover no-repeat; }
+.art-bg i.w { display: none; }
+@media (min-aspect-ratio: 1/1) { .art-bg i.t { display: none; } .art-bg i.w { display: block; } }
+.art-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,24,.55) 0%, rgba(6,12,24,0) 26%, rgba(6,12,24,0) 70%, rgba(6,12,24,.6) 100%); }
+#title .art-bg i { animation: t-pan 14s ease-out both; }
+@keyframes t-pan { from { transform: scale(1.12); } to { transform: scale(1); } }
+#title .t-main { position: relative; z-index: 1; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: calc(var(--sat, 0px) + 5vh) 16px calc(var(--sab, 0px) + 6vh); text-align: center; }
+#title .t-logo-img { width: min(86vw, 560px); max-height: 34vh; object-fit: contain; filter: drop-shadow(0 8px 14px rgba(0,0,0,.55));
+  animation: t-drop .75s .15s cubic-bezier(.2,1.5,.45,1) both; }
+@keyframes t-drop { 0% { transform: translateY(-60vh) scale(.8) rotate(-6deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+#title .t-tag { margin: 6px 0 0; font-size: clamp(15px, 4.2vw, 24px); letter-spacing: .08em; color: #ffe27a; text-shadow: 0 3px 0 #3a2208, 0 0 10px rgba(0,0,0,.7); opacity: 0; animation: t-in .3s .8s forwards; }
+#title .t-foot { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#title .t-start { margin: 0; padding: 14px 34px; border-radius: 20px; font-size: clamp(22px, 6vw, 34px); letter-spacing: .05em; color: #fff;
+  background: linear-gradient(180deg, #8ee86a, #3aa83a 55%, #2a8a2a); border: 3px solid #14501a; box-shadow: 0 6px 0 #14501a, 0 10px 22px rgba(0,0,0,.45), inset 0 2px 0 rgba(255,255,255,.45);
+  text-shadow: 0 3px 0 #14501a, 1px 0 0 #14501a, -1px 0 0 #14501a; visibility: hidden; }
+#title.t-ready .t-start { visibility: visible; animation: t-pop .35s cubic-bezier(.2,1.6,.4,1) both, t-pulse 1.1s .4s ease-in-out infinite alternate; }
+@keyframes t-pop { from { transform: scale(.4); opacity: 0; } }
+@keyframes t-pulse { to { transform: scale(1.06); } }
+#title .t-save { margin: 0; font: 700 clamp(11px, 3vw, 14px) Inter, system-ui, sans-serif; color: #d8ffe0; letter-spacing: .05em; padding: 5px 12px; border-radius: 999px; background: rgba(6,14,26,.7); opacity: 0; }
 #title.t-ready .t-save { animation: t-in .3s forwards; }
 #title.t-go { animation: t-out .45s forwards; pointer-events: none; }
-@keyframes t-slam { 0% { transform: scale(2.2); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-@keyframes t-flash { 0% { opacity: .9; } 100% { opacity: 0; } }
-@keyframes t-shake { 0%, 100% { transform: none; } 20% { transform: translate(-6px, 4px); } 40% { transform: translate(5px, -5px); } 60% { transform: translate(-4px, 3px); } 80% { transform: translate(3px, -2px); } }
-@keyframes t-blink { 0% { opacity: 1; } 50% { opacity: 0; } }
 @keyframes t-in { to { opacity: 1; } }
-@keyframes t-out { 0% { opacity: 1; filter: brightness(1); } 30% { filter: brightness(2.2); } 100% { opacity: 0; transform: scale(1.08); } }
-@media (prefers-reduced-motion: reduce) { #title *, #title, #title::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
+@keyframes t-out { 0% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #title *, #title { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
 
 /* best buy: the upgrade with the most damage per DNA on this card */
 .mu { position: relative; }
@@ -2721,4 +2720,43 @@ img.tp-item[src*="art/"] { object-fit: contain !important; }
   .tt-ic { width: clamp(44px, 13.5vw, 84px); height: clamp(44px, 13.5vw, 84px); }
   .tt b { font-size: 10px; }
   .tt-row { gap: 3px; }
+}
+
+/* ---------- painted main menu (owner 2026-12-10: mock-up B, the squad behind the barricade) ---------- */
+#tdhub { background: #0b1220; }
+#tdhub::before, #tdhub::after { display: none; }
+.hub-sky { background: none; }
+.hub-sky i { position: absolute; inset: 0; background: center 70% / cover no-repeat; }
+.hub-sky i.w { display: none; }
+@media (min-aspect-ratio: 1/1) { .hub-sky i.t { display: none; } .hub-sky i.w { display: block; } }
+.hub-sky::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,24,.6) 0%, rgba(6,12,24,0) 22%, rgba(6,12,24,0) 74%, rgba(6,12,24,.65) 100%); }
+.hub-stage { justify-content: flex-start; padding-top: 2vh; }
+img.hub-logo { width: min(80vw, 440px); max-height: 26vh; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); animation: hub-logo .6s cubic-bezier(.2,1.5,.45,1) both; }
+@keyframes hub-logo { from { transform: translateY(-30px) scale(.85); opacity: 0; } }
+.hub-ic { border-radius: 16px; border: 3px solid #0d3463; background: linear-gradient(180deg, #6fd0ff 0%, #2f8de0 48%, #1d6bc4 100%);
+  box-shadow: 0 4px 0 #0b2c55, 0 6px 12px rgba(0,0,0,.45), inset 0 2px 0 rgba(255,255,255,.55), inset 0 -3px 0 rgba(0,0,0,.18); }
+.hub-ic img { width: 80%; height: 80%; object-fit: contain; filter: drop-shadow(0 2px 1px rgba(0,0,0,.35)); pointer-events: none; }
+.hub-rb.co .hub-ic { background: linear-gradient(180deg, #ffb35c 0%, #f07d22 48%, #d35f12 100%); border-color: #6b2c06; box-shadow: 0 4px 0 #5a2405, 0 6px 12px rgba(0,0,0,.45), inset 0 2px 0 rgba(255,255,255,.5); }
+.hub-rb.glow .hub-ic { border-color: #8ef0a6; }
+.hub-rb b { text-shadow: 0 2px 0 #06101e, 1px 0 0 #06101e, -1px 0 0 #06101e, 0 -1px 0 #06101e, 0 0 6px rgba(0,0,0,.6); }
+.hub-play { padding: 0; }
+.hub-play b { display: block; padding: 14px clamp(22px, 7vw, 44px); border-radius: 20px; font: 400 clamp(26px, 7vw, 38px)/1 var(--display); letter-spacing: .05em; color: #fff;
+  background: linear-gradient(180deg, #9cf075 0%, #46b43c 52%, #2e8f2a 100%); border: 3px solid #14501a;
+  box-shadow: 0 6px 0 #14501a, 0 10px 20px rgba(0,0,0,.5), inset 0 2px 0 rgba(255,255,255,.5);
+  text-shadow: 0 3px 0 #14501a, 1px 0 0 #14501a, -1px 0 0 #14501a; animation: hub-play 1.2s ease-in-out infinite alternate; }
+@keyframes hub-play { to { transform: scale(1.05); } }
+.hub-play:active b { transform: translateY(3px); box-shadow: 0 3px 0 #14501a; animation: none; }
+.hub-cur span { display: inline-flex; align-items: center; gap: 4px; background: rgba(8,18,36,.82); border-color: #d6a640; color: #fff; }
+.hub-cur img { width: 20px; height: 20px; object-fit: contain; }
+@media (max-width: 420px) { .hub-play b { padding: 12px 20px; font-size: 26px; } }
+@media (orientation: landscape) and (max-height: 500px) { img.hub-logo { max-height: 30vh; } .hub-play b { padding: 9px 22px; font-size: 24px; } .hub-ic { border-radius: 12px; } }
+@media (max-height: 640px) { .hub-play b { padding: 8px 16px; font-size: 20px; } }
+img.hub-logo { width: min(100%, 440px); }
+@media (min-width: 1000px) and (min-height: 700px) {
+  .hub-rb.sm .hub-ic { width: 68px; height: 68px; } .hub-rb.sm b { font-size: 14px; }
+  .hub-rb.big .hub-ic { width: 80px; height: 80px; } .hub-rb b { font-size: 15px; }
+  .hub-side { gap: 14px; } .hub-bottom { gap: 26px; }
+  .hub-play b { padding: 18px 54px; font-size: 44px; }
+  img.hub-logo { width: min(100%, 560px); max-height: 30vh; }
+  .hub-av { width: 64px; height: 64px; } .hub-name { font-size: 21px; } .hub-cur span { font-size: 19px; }
 }
