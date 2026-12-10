@@ -97,8 +97,11 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   marks, auras, cash on kill and lives on leak.
 - **UI:** `src/ui/td.ts` (owner 2026-11-29, both orientations):
   - The HUD (cash, lives, wave), the difficulty menu, and the lost/won cards.
-  - Painted front end (owner 2026-12-10, mock-up B): `public/art/ui/` holds `bg-tall`/`bg-wide` (the squad behind a
-    sandbag barricade, a horde up the street; picked by aspect with `min-aspect-ratio: 1/1`), `logo` and `ic-<name>` button
+  - Painted front end (owner 2026-12-10, mock-up B): `public/art/ui/` holds `scene-tall`/`scene-wide` (an action scene at the
+    barricade, owner 2026-12-10: the Army Ranger on a crate shouting and firing his machine gun, the Pistoleer cowering with
+    his pistol dropped, the Farmer pitchforking a zombie with straw in his mouth, the Hunter's bow, the Banker flinging cash;
+    painted from the units' pictures, scratchpad `menu/scene2.py`; on wide screens the logo stays small so it clears the
+    Ranger; picked by aspect with `min-aspect-ratio: 1/1`), `logo` and `ic-<name>` button
     icons (Gemini 3 Pro image, keyed off magenta; scratchpad `menu/art.py`, `menu/cut.py`). The load-in is an inline
     `#splash` in `index.html` (dark from the first frame, scene + logo + loading bar), removed in `main.ts` when the title
     shows; the title (`title.ts`) is the same scene with the logo dropping in and TAP TO START; the hub uses glossy blue

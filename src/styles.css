@@ -2760,3 +2760,12 @@ img.hub-logo { width: min(100%, 440px); }
   img.hub-logo { width: min(100%, 560px); max-height: 30vh; }
   .hub-av { width: 64px; height: 64px; } .hub-name { font-size: 21px; } .hub-cur span { font-size: 19px; }
 }
+/* wide screens: the painted heroes stand higher in the wide scene, so the logo stays small and up top (owner 2026-12-10) */
+@media (min-aspect-ratio: 1/1) {
+  .hub-stage { padding-top: 0; }
+  img.hub-logo { max-height: 21vh; width: min(100%, 400px); }
+  #title .t-main { padding-top: calc(var(--sat, 0px) + 2vh); }
+  #title .t-logo-img { max-height: 22vh; }
+  #title .t-tag { margin-top: 2px; }
+}
+@media (min-aspect-ratio: 1/1) and (min-width: 1000px) and (min-height: 700px) { img.hub-logo { max-height: 21vh; width: min(100%, 420px); } }

@@ -23,7 +23,7 @@ export function showTitle() {
   el.setAttribute('aria-label', 'Press start');
   el.tabIndex = 0;
   el.innerHTML = `
-    <div class="art-bg"><i class="t" style="background-image:url(art/ui/bg-tall.webp)"></i><i class="w" style="background-image:url(art/ui/bg-wide.webp)"></i></div>
+    <div class="art-bg"><i class="t" style="background-image:url(art/ui/scene-tall.webp)"></i><i class="w" style="background-image:url(art/ui/scene-wide.webp)"></i></div>
     <div class="t-main">
       <div><img class="t-logo-img" src="art/ui/logo.webp" alt="Zombie Co-op" draggable="false"><p class="t-tag">HOLD THE BARRICADE!</p></div>
       <div class="t-foot"><p class="t-start">TAP TO START</p>
