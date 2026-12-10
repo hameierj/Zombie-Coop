@@ -23,7 +23,7 @@ export function showTitle() {
   el.setAttribute('aria-label', 'Press start');
   el.tabIndex = 0;
   el.innerHTML = `
-    <div class="art-bg"><i class="t" style="background-image:url(art/ui/street2-tall.webp)"></i><i class="w" style="background-image:url(art/ui/street2-wide.webp)"></i></div>
+    <div class="art-bg"><i class="t" style="background-image:url(art/ui/street3-tall.webp)"></i><i class="w" style="background-image:url(art/ui/street3-wide.webp)"></i></div>
     <div class="t-main">
       <div></div>
       <div class="t-foot"><p class="t-start">TAP TO START</p>
