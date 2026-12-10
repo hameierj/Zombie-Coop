@@ -97,6 +97,12 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   marks, auras, cash on kill and lives on leak.
 - **UI:** `src/ui/td.ts` (owner 2026-11-29, both orientations):
   - The HUD (cash, lives, wave), the difficulty menu, and the lost/won cards.
+  - Painted front end (owner 2026-12-10, mock-up B): `public/art/ui/` holds `bg-tall`/`bg-wide` (the squad behind a
+    sandbag barricade, a horde up the street; picked by aspect with `min-aspect-ratio: 1/1`), `logo` and `ic-<name>` button
+    icons (Gemini 3 Pro image, keyed off magenta; scratchpad `menu/art.py`, `menu/cut.py`). The load-in is an inline
+    `#splash` in `index.html` (dark from the first frame, scene + logo + loading bar), removed in `main.ts` when the title
+    shows; the title (`title.ts`) is the same scene with the logo dropping in and TAP TO START; the hub uses glossy blue
+    tile buttons (`.hub-ic`, orange for Co-op) and a green PLAY bar (CSS block at the end of `styles.css`).
   - The hub is drawn from the first `tick()`, under the start screen too (owner 2026-12-01), so the idle game's
     single-lane battlefield never shows through the start screen or as it closes.
   - The dock (`dockHtml`): status + AUTO + speed, Start, a Soldiers / Heroes / Gadgets toggle (`tb-tabs`), and a grid

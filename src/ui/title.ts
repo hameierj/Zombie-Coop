@@ -1,5 +1,5 @@
-// The start screen, in the style of the teaser: the screen switches on like an old TV, INSERT COIN blinks, the logo
-// slams in, then PRESS START (with a summary of your save). Tapping starts the music (the start sting) and the game.
+// The start screen (owner 2026-12-10): the painted barricade scene with the painted logo dropping in, then TAP TO START
+// (with a summary of your save). Tapping starts the music (the start sting) and the game.
 // The battle is paused while it's up, so the title never counts as play time.
 import '@fontsource/silkscreen/400.css';
 import '@fontsource/silkscreen/700.css';
@@ -23,22 +23,19 @@ export function showTitle() {
   el.setAttribute('aria-label', 'Press start');
   el.tabIndex = 0;
   el.innerHTML = `
-    <div class="t-crt"></div>
-    <div class="t-boot"><b>INSERT COIN</b><span>1 PLAYER</span></div>
+    <div class="art-bg"><i class="t" style="background-image:url(art/ui/bg-tall.webp)"></i><i class="w" style="background-image:url(art/ui/bg-wide.webp)"></i></div>
     <div class="t-main">
-      <h1><span class="t-z">ZOMBIE</span><span class="t-i">CO-OP</span></h1>
-      <p class="t-tag">HOLD THE WALL</p>
-      <p class="t-start">PRESS START</p>
-      <p class="t-save">${TD ? (run.active ? `CONTINUE · ${run.diff.name.toUpperCase()} · WAVE ${run.s!.wave}` : 'PRESS START') : ''}${TD ? '' : `${s.prestige?.runs ? `PRESTIGE ${s.prestige.runs} · ` : ''}${fresh ? 'NEW GAME' : `CONTINUE · ${WAVES ? `WAVE ${s.wave?.n ?? 1} · BEST ${s.bestWave ?? 0}` : `TIER ${best} · ${s.hordes} HORDE${s.hordes === 1 ? '' : 'S'}`}${(s.playSec ?? 0) >= 60 ? ` · ${fmtTime(s.playSec)} PLAYED` : ''}`}`}</p>
-    </div>
-    <div class="t-scan"></div>`;
+      <div><img class="t-logo-img" src="art/ui/logo.webp" alt="Zombie Co-op" draggable="false"><p class="t-tag">HOLD THE BARRICADE!</p></div>
+      <div class="t-foot"><p class="t-start">TAP TO START</p>
+      <p class="t-save">${TD ? (run.active ? `CONTINUE · ${run.diff.name.toUpperCase()} · WAVE ${run.s!.wave}` : 'NEW GAME') : ''}${TD ? '' : `${s.prestige?.runs ? `PRESTIGE ${s.prestige.runs} · ` : ''}${fresh ? 'NEW GAME' : `CONTINUE · ${WAVES ? `WAVE ${s.wave?.n ?? 1} · BEST ${s.bestWave ?? 0}` : `TIER ${best} · ${s.hordes} HORDE${s.hordes === 1 ? '' : 'S'}`}${(s.playSec ?? 0) >= 60 ? ` · ${fmtTime(s.playSec)} PLAYED` : ''}`}`}</p></div>
+    </div>`;
   document.body.appendChild(el);
   titleMusic();
   // boot → logo (the logo can be skipped to by tapping early)
   let ready = false;
-  const showLogo = () => { if (el.classList.contains('t-logo')) return; el.classList.add('t-logo'); window.setTimeout(() => { ready = true; el.classList.add('t-ready'); }, 700); };
+  const showLogo = () => { if (el.classList.contains('t-logo')) return; el.classList.add('t-logo'); window.setTimeout(() => { ready = true; el.classList.add('t-ready'); }, reduce ? 0 : 900); };
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  window.setTimeout(showLogo, reduce ? 0 : 1500);
+  window.setTimeout(showLogo, 0);
   const start = (e: Event) => {
     e.preventDefault();
     if (!ready) { showLogo(); return; }

@@ -113,6 +113,7 @@ phaser.events.once(Phaser.Core.Events.READY, () => setTimeout(fitCanvas, 0));
 initUI();
 if (TD) initTD();
 showTitle();
+{ const sp = document.getElementById('splash'); if (sp) { sp.classList.add('gone'); window.setTimeout(() => sp.remove(), 400); } }   // the load-in splash hands over to the title
 if (!TD) initTutorial();
 // music follows the battle: the horde track from the WARNING until the horde ends
 game.on((evt, data) => { if (evt === 'phase') music(data === 'intro' || data === 'horde' ? 'horde' : 'battle'); });
