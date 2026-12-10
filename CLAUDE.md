@@ -97,11 +97,11 @@ mode below (which stays in the code, unreachable, as do the idle systems).
   marks, auras, cash on kill and lives on leak.
 - **UI:** `src/ui/td.ts` (owner 2026-11-29, both orientations):
   - The HUD (cash, lives, wave), the difficulty menu, and the lost/won cards.
-  - Painted front end (owner 2026-12-10, iterated for iPhone 15 / 16 Pro): `public/art/ui/street-tall` / `street-wide` are the
+  - Painted front end (owner 2026-12-10, iterated for iPhone 15 / 16 Pro): `public/art/ui/street2-tall` / `street2-wide` are the
     barricade scene with ZOMBIE CO-OP painted into the sky (no separate logo on the title or hub; `logo.webp` stays for other
     uses), the Titan boss looming under it, the Army Ranger seen from behind firing down the street one-handed and shouting
     back, the Pistoleer curled up with his pistol dropped, the Farmer kneeling and forking a face-down zombie while chewing
-    straw, and the shady Banker leaning on the sandbags handing more cash to a confused zombie holding a bill. Painted with the
+    straw, and the shady Banker leaning on the sandbags handing more cash to a confused zombie holding a bill. The crowd up the street is our own zombie kinds (no cone; owner 2026-12-10), pasted in from an edit with masks (scratchpad `menu/v3/comp.py`) so the barricade stays untouched. Painted with the
     Gemini 3 Pro image model (scratchpad `menu/v3/gen*.py`), then zoomed out by outpainting so the phone UI sits on plain
     scenery: the wide one is 21:9 (fills a sideways iPhone), the tall one 9:16 with its left 8% trimmed; `i.t` is placed at
     `center 30%` so tall iPads keep the sky title. On short sideways screens TAP TO START is small and low (end of `styles.css`).
