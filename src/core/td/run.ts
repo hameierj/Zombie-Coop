@@ -437,7 +437,9 @@ export class Run {
   /** A real place for a soldier: a rooftop slot, or a slot on a Watch Tower that stands. */
   /** Open ground for a soldier on a maze map: off the road and clear of the others (`ignore` = a soldier being moved). */
   /** Is this spot on a map's high ground (hills, rooftops: more range)? */
-  high(slot: number) { const m = this.maze; if (!m || !isSpot(slot) || !m.def.high) return false; const [x, y] = slotSpot(slot); return onHigh(m, x, y); }
+  /** The painting on screen changed (high ground differs between them): work every soldier's stats out again. */
+  viewChanged() { this.statsCache.clear(); }
+  high(slot: number) { const m = this.maze; if (!m || !isSpot(slot)) return false; const [x, y] = slotSpot(slot); return onHigh(m, x, y); }
   spotOk(slot: number, ignore?: number) {
     const r = this.maze; if (!r || !isSpot(slot)) return false; const [x, y] = slotSpot(slot);
     if (this.s && flooded(r, this.s.wave) && inFlood(r, x, y, SPOT_R * 0.5)) return false;   // under water this wave

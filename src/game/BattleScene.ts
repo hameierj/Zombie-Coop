@@ -21,7 +21,7 @@ const TRAP_MAX = 28;
 import { BOSS_STUN_REST, ztype, rbe, GREEN_SPEED, GREEN_TINT, gadgetDef , AURA_SLOTS , JUNK_HP, AIM_REACH, MIN_AIM, FLYERS, soldierDef, type ZoneDef } from '../core/td/data.ts';
 import { heroDef, abilityName, heroTiers } from '../core/td/heroes.ts';
 import { NVG_PERK } from '../core/td/knowledge.ts';
-import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, along, zoneRects, mazeDef, inTunnel, openRoads, HIGH_RANGE, paceAt, fogAt, sightClear, clearAt, clearList, setWideArt, shapeMid, inShapes, flooded, inFlood, onHigh, SEARCH_LEN, SEARCH_HALF, SEARCH_SPIN, STORM_EVERY, STORM_R, STORM_DMG, STORM_BIG, STORM_STUN_R, STORM_STUN, ROD_R, GRAVE_SHARE, type Maze, type Pt } from '../core/td/maze.ts';
+import { MW, MH, ROAD_HW, SPOT_R, RANGE_UNITS, DIST_UNITS, isSpot, slotSpot, spotSlot, roadPoint, nearest, along, zoneRects, mazeDef, inTunnel, openRoads, HIGH_RANGE, paceAt, fogAt, sightClear, clearAt, clearList, setWideArt, shapeMid, inShapes, flooded, inFlood, onHigh, highOf, tallOf, SEARCH_LEN, SEARCH_HALF, SEARCH_SPIN, STORM_EVERY, STORM_R, STORM_DMG, STORM_BIG, STORM_STUN_R, STORM_STUN, ROD_R, GRAVE_SHARE, type Maze, type Pt } from '../core/td/maze.ts';
 import { drawMaze, mazeArtReady } from './mazeart.ts';
 import { gearBody, gearGun, gearVehicle } from './gear.ts';
 import { artCanvas, artImg, artMeta, onArt, preloadArt, unitArt, heroArt, zombieArt, refHeight, type ArtMeta } from './artlib.ts';
@@ -394,7 +394,7 @@ export class BattleScene extends Phaser.Scene {
       const rot = this.W > this.H * 1.05, k = rot ? Math.min(this.W / MH, this.H / MW) : Math.min(this.W / MW, this.H / MH);
       this.mz = { m: maze, k, rot, ox: Math.round((this.W - (rot ? MH : MW) * k) / 2), oy: Math.round((this.H - (rot ? MW : MH) * k) / 2) };
     } else this.mz = null;
-    setWideArt(!!(this.mz?.rot && maze?.def.artWide));   // the wide painting puts the wrecks elsewhere
+    if (setWideArt(!!(this.mz?.rot && maze?.def.artWide))) run.viewChanged();   // the wide painting puts wrecks, hills and buildings elsewhere
     for (const o of [this.housing, this.teeth, this.capTop, this.capBot]) o.setVisible(!this.mz);
     this.clearedKey = (run.s?.cleared ?? []).join('.');
     const key = this.mz ? `maze-${maze!.def.id}-${theme}-${this.W}x${this.H}-${mazeArtReady(maze!, run.s?.map === 'tour' ? theme : undefined) ? 'art' : 'code'}-c${this.clearedKey}` : `ground-${theme}-${this.AW}x${this.AH}@${px.toFixed(3)}`;
@@ -684,10 +684,12 @@ export class BattleScene extends Phaser.Scene {
     if (this.mz) {
       const [cx, cy] = gh.slot >= 0 ? this.mzScreen(...slotSpot(gh.slot)) : [gh.x, gh.y];
       const hi = gh.slot >= 0 && run.high(gh.slot);
-      for (const h of this.mz.m.def.high ?? []) {   // high ground glows while a soldier is being placed (more range up there)
-        if (!h.c) continue;
-        const [hx, hy] = this.mzScreen(h.c[0], h.c[1]), hr = h.c[2] * this.mz.k;
-        g.fillStyle(0xffd34d, hi ? 0.14 : 0.07).fillCircle(hx, hy, hr); g.lineStyle(1.6 * px, 0xffd34d, hi ? 0.95 : 0.55).strokeCircle(hx, hy, hr);
+      for (const h of highOf(this.mz.m) ?? []) {   // high ground glows while a soldier is being placed (more range up there)
+        g.fillStyle(0xffd34d, hi ? 0.14 : 0.07).lineStyle(1.6 * px, 0xffd34d, hi ? 0.95 : 0.55);
+        if (h.c) { const [hx, hy] = this.mzScreen(h.c[0], h.c[1]), hr = h.c[2] * this.mz.k; g.fillCircle(hx, hy, hr).strokeCircle(hx, hy, hr); continue; }
+        const P = h.r ? [[h.r[0], h.r[1]], [h.r[0] + h.r[2], h.r[1]], [h.r[0] + h.r[2], h.r[1] + h.r[3]], [h.r[0], h.r[1] + h.r[3]]] : h.poly ?? [];
+        const pts = P.map(([x, y]) => { const [sx, sy] = this.mzScreen(x, y); return new Phaser.Math.Vector2(sx, sy); });
+        if (pts.length > 2) g.fillPoints(pts, true).strokePoints(pts, true);
       }
       if (hi) { const s2 = 4.5 * px, ay = cy - 74 * this.mz.k; g.fillStyle(0xffd34d, 1).fillTriangle(cx - s2, ay + s2 * 0.6, cx + s2, ay + s2 * 0.6, cx, ay - s2 * 0.9); }
       if (pend.range < 0.999 && !FLYERS[pend.cls]) { const r = pend.range * (hi ? HIGH_RANGE : 1) * RANGE_UNITS * this.mz.k; g.fillStyle(col, 0.1).fillCircle(cx, cy, r); g.lineStyle(px, col, 0.7).strokeCircle(cx, cy, r); }
@@ -799,7 +801,7 @@ export class BattleScene extends Phaser.Scene {
    * soldier spot for every 10 map units of each road, as zombies walk down the middle. */
   private sight = new Map<number, Uint8Array[]>();
   private inSight(u: Placed, z: Zombie) {
-    const m = this.mz?.m; if (!m?.def.tall || FLYERS[u.cls] || !isSpot(u.slot)) return true;
+    const m = this.mz?.m; if (!m || !tallOf(m) || FLYERS[u.cls] || !isSpot(u.slot)) return true;
     let v = this.sight.get(u.slot);
     if (!v) {
       const [x, y] = slotSpot(u.slot);

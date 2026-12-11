@@ -73,7 +73,13 @@ export interface MazeDef {
   storm?: { spots: Pt[]; rods: Pt[] };
   /** Open graves: a share of each wave climbs out of the nearest road to one of these instead of the road's start. */
   graves?: Pt[];
+  /** Features only the upright painting has, and only the wide painting has (owner 2026-12-11: the two paintings put
+   * their hills, buildings and trees in different places, and the rules must match the picture on screen). */
+  upFeat?: MapFeat;
+  wideFeat?: MapFeat;
 }
+/** A painting's own no-build areas, tall things and high ground (added to the map's shared ones). */
+export interface MapFeat { blocks?: Block[]; tall?: Block[]; high?: Block[] }
 /** Range for a soldier standing outside the lamplight on a dark map. */
 export const DARK_RANGE = 0.75;
 /** Map features' numbers: searchlight beam length, its half-angle and turn speed (radians a second), extra damage. */
@@ -171,7 +177,7 @@ export function paceAt(m: Maze, path: number, p: number) { const a = m.pace?.[pa
 export function fogAt(m: Maze, path: number, p: number) { const a = m.fogAt?.[path]; if (!a) return false; const r = m.roads[path]; return !!a[Math.max(0, Math.min(a.length - 1, Math.round((p * r.len) / PACE_STEP)))]; }
 /** Can a ground soldier at (ax, ay) see (bx, by)? Tall things in between block it (not one it stands in or on). */
 export function sightClear(m: Maze, ax: number, ay: number, bx: number, by: number) {
-  const T = m.def.tall; if (!T) return true;
+  const T = tallOf(m); if (!T) return true;
   const L = Math.hypot(bx - ax, by - ay), n = Math.ceil(L / 14);
   for (const b of T) {
     if (inShapes([b], ax, ay, 4) || inShapes([b], bx, by, 0)) continue;
@@ -187,7 +193,20 @@ export const inFlood = (m: Maze, x: number, y: number, pad = 0) => inShapes(m.de
 export const inLight = (m: Maze, x: number, y: number) => !m.def.dark || inShapes(m.def.dark, x, y, 0);
 /** True while the battlefield shows a map's wide painting, which puts its wrecks elsewhere (`clear.wide`). Set by the scene. */
 let wideArt = false;
-export function setWideArt(v: boolean) { wideArt = v; }
+/** Returns true when the painting on screen changed (so cached sight lines and ranges must be worked out again). */
+export function setWideArt(v: boolean) { const was = wideArt; wideArt = v; return was !== v; }
+const featCache = new Map<string, Block[]>();
+function feat(m: Maze, k: keyof MapFeat): Block[] | undefined {
+  const own = (wideArt ? m.def.wideFeat : m.def.upFeat)?.[k], base = m.def[k];
+  if (!own?.length) return base;
+  const key = `${m.def.id}|${wideArt ? 1 : 0}|${k}`;
+  let v = featCache.get(key); if (!v) featCache.set(key, (v = [...(base ?? []), ...own]));
+  return v;
+}
+/** The map's high ground, tall things and no-build areas for the painting on screen. */
+export const highOf = (m: Maze) => feat(m, 'high');
+export const tallOf = (m: Maze) => feat(m, 'tall');
+export const blocksOf = (m: Maze) => feat(m, 'blocks');
 /** The clearable obstacles as painted in the picture on screen (same order in both paintings). */
 export function clearList(m: Maze): Block[] { const c = m.def.clear; return !c ? [] : wideArt && c.wide ? c.wide : c.at; }
 /** Which clearable obstacle (index) is at (x, y), if any. */
@@ -204,7 +223,7 @@ export function openRoads(m: Maze, w: number): number[] {
   const R = m.def.routes; return R?.length ? R[(Math.max(1, w) - 1) % R.length] : m.roads.map((_, i) => i);
 }
 /** Is (x, y) on high ground? */
-export function onHigh(m: Maze, x: number, y: number) { return inShapes(m.def.high, x, y, 0); }
+export function onHigh(m: Maze, x: number, y: number) { return inShapes(highOf(m), x, y, 0); }
 /** Where road position p is on a road, the road's direction there. */
 export function along(r: Road, p: number): { x: number; y: number; dx: number; dy: number } {
   const s = Math.max(0, Math.min(1, p)) * r.len;
@@ -240,7 +259,8 @@ export function nearest(m: Maze, x: number, y: number, open = false): { path: nu
 /** Is (x, y) inside a no-build area? */
 export function blocked(m: Maze, x: number, y: number, pad = 0): boolean {
   if (m.def.train) { const [[ax, ay], [bx, by]] = m.def.train.line, vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L2)); if (Math.hypot(x - ax - vx * t, y - ay - vy * t) < 34 + pad) return true; }   // the railway
-  return inShapes(m.def.blocks, x, y, pad);
+  if (inShapes(blocksOf(m), x, y, pad)) return true;
+  return inShapes(tallOf(m), x, y, pad) && !onHigh(m, x, y);   // tall things can't be stood in (a flat roof that is high ground can)
 }
 export function inShapes(list: Block[] | undefined, x: number, y: number, pad: number): boolean {
   for (const b of list ?? []) {
