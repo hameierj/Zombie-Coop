@@ -73,7 +73,13 @@ export interface MazeDef {
   storm?: { spots: Pt[]; rods: Pt[] };
   /** Open graves: a share of each wave climbs out of the nearest road to one of these instead of the road's start. */
   graves?: Pt[];
+  /** Features only the upright painting has, and only the wide painting has (owner 2026-12-11: the two paintings put
+   * their hills, buildings and trees in different places, and the rules must match the picture on screen). */
+  upFeat?: MapFeat;
+  wideFeat?: MapFeat;
 }
+/** A painting's own no-build areas, tall things and high ground (added to the map's shared ones). */
+export interface MapFeat { blocks?: Block[]; tall?: Block[]; high?: Block[] }
 /** Range for a soldier standing outside the lamplight on a dark map. */
 export const DARK_RANGE = 0.75;
 /** Map features' numbers: searchlight beam length, its half-angle and turn speed (radians a second), extra damage. */
@@ -89,8 +95,12 @@ export const HIGH_RANGE = 1.2;
 export const MAZES: MazeDef[] = [
   // ---------- The 50 maps (maps50.ts holds all but these two) ----------
   { id: 'acres', name: 'Sunny Acres', tier: 'Beginner', look: 'farm', theme: 'swamp', art: 'maps/acres', artWide: 'maps/acres-wide',
+    upFeat: {"blocks":[{"kind":"water","poly":[[810,700],[880,655],[1000,650],[1000,910],[900,915],[820,850]]},{"kind":"rock","r":[365,260,80,90]},{"kind":"rock","r":[635,345,125,120]},{"kind":"stump","c":[45,70,80]},{"kind":"stump","c":[935,60,75]},{"kind":"stump","c":[955,1460,70]}],"tall":[{"kind":"wall","poly":[[440,250],[530,155],[700,155],[730,270],[720,470],[470,470]]},{"kind":"wall","r":[0,710,120,290]}]},
+    wideFeat: {"blocks":[{"kind":"water","poly":[[720,690],[780,650],[860,650],[880,760],[860,860],[760,870],[720,800]]},{"kind":"stump","c":[40,90,90]},{"kind":"stump","c":[930,80,90]},{"kind":"stump","c":[930,1540,80]},{"kind":"stump","c":[40,1530,70]}],"tall":[{"kind":"wall","poly":[[480,330],[540,250],[650,230],[760,280],[750,480],[690,560],[600,550],[460,530]]}]},
     paths: [[[-80, 640], [-39, 640], [4, 640], [50, 639], [90, 639], [133, 640], [177, 641], [226, 643], [266, 645], [308, 647], [350, 649], [391, 650], [440, 650], [489, 649], [537, 649], [586, 648], [632, 644], [675, 637], [713, 624], [754, 598], [785, 570], [813, 538], [836, 502], [854, 459], [861, 415], [857, 376], [846, 333], [829, 290], [806, 250], [778, 216], [746, 191], [706, 171], [659, 155], [618, 146], [576, 140], [536, 138], [489, 139], [445, 146], [400, 160], [356, 178], [315, 201], [280, 227], [250, 260], [235, 298], [232, 341], [236, 387], [244, 434], [250, 480], [256, 524], [265, 568], [274, 612], [283, 656], [290, 700], [294, 743], [295, 786], [296, 829], [297, 873], [300, 920], [302, 962], [304, 1006], [306, 1051], [310, 1096], [318, 1140], [330, 1180], [347, 1219], [367, 1259], [391, 1296], [417, 1330], [447, 1359], [487, 1383], [527, 1396], [573, 1404], [621, 1406], [668, 1402], [711, 1393], [753, 1372], [785, 1344], [814, 1308], [839, 1268], [857, 1225], [868, 1183], [868, 1136], [858, 1093], [839, 1049], [815, 1006], [785, 968], [753, 939], [710, 917], [667, 909], [619, 907], [569, 911], [521, 918], [478, 928], [433, 944], [391, 966], [353, 993], [318, 1024], [285, 1055], [255, 1087], [227, 1121], [201, 1158], [180, 1196], [162, 1234], [149, 1273], [138, 1315], [131, 1358], [130, 1398], [140, 1440], [163, 1477], [191, 1506], [226, 1530], [265, 1550], [307, 1561], [354, 1563], [398, 1558], [443, 1550], [489, 1540], [534, 1533], [577, 1528], [620, 1523], [664, 1516], [707, 1511], [754, 1510], [794, 1518], [830, 1542], [856, 1580], [873, 1617], [890, 1659], [900, 1680]]] },
   { id: 'junction', name: 'Hollow Hill Junction', tier: 'Advanced', look: 'farm', theme: 'swamp', art: 'maps/junction', artWide: 'maps/junction-wide',
+    upFeat: {"blocks":[{"kind":"rock","r":[0,640,150,105]},{"kind":"rock","poly":[[120,760],[230,720],[280,770],[260,830],[150,845],[115,810]]},{"kind":"rock","r":[0,860,140,95]},{"kind":"rock","r":[905,760,95,95]},{"kind":"rock","r":[900,615,100,95]},{"kind":"rock","r":[865,875,105,90]},{"kind":"wall","r":[90,1530,160,70]},{"kind":"stump","c":[45,120,110]},{"kind":"stump","c":[45,520,75]},{"kind":"stump","c":[950,1020,70]},{"kind":"stump","c":[40,1020,60]},{"kind":"stump","c":[900,1560,100]}],"tall":[{"kind":"wall","r":[835,0,165,185]},{"kind":"stump","poly":[[575,800],[640,765],[740,770],[770,830],[720,895],[620,895],[575,860]]}]},
+    wideFeat: {"blocks":[{"kind":"rock","r":[815,630,110,120]},{"kind":"rock","r":[725,785,110,110]},{"kind":"rock","r":[895,890,105,140]},{"kind":"rock","r":[50,640,90,120]},{"kind":"rock","r":[35,1000,80,110]},{"kind":"stump","c":[100,90,110]},{"kind":"stump","poly":[[600,0],[1000,0],[1000,320],[860,320],[780,200],[760,90],[600,80]]},{"kind":"stump","c":[950,600,70]},{"kind":"stump","r":[0,1110,70,180]},{"kind":"stump","r":[925,1030,75,330]},{"kind":"stump","c":[950,1550,90]}],"tall":[{"kind":"wall","r":[0,765,130,235]}]},
     paths: [[[500, -80], [500, 170], [230, 250], [200, 560], [300, 700], [500, 760], [500, 1515], [830, 1515], [850, 1300], [830, 1150], [170, 1150], [150, 1350], [170, 1560]],
       [[500, -80], [500, 170], [770, 250], [800, 560], [700, 700], [500, 760], [500, 1515], [830, 1515], [850, 1300], [830, 1150], [170, 1150], [150, 1350], [170, 1560]]],
     tunnels: [0, 1].flatMap((path) => [{ path, from: [500, 985] as Pt, to: [500, 1275] as Pt }, { path, from: [705, 1150] as Pt, to: [300, 1150] as Pt }]),
@@ -171,7 +181,7 @@ export function paceAt(m: Maze, path: number, p: number) { const a = m.pace?.[pa
 export function fogAt(m: Maze, path: number, p: number) { const a = m.fogAt?.[path]; if (!a) return false; const r = m.roads[path]; return !!a[Math.max(0, Math.min(a.length - 1, Math.round((p * r.len) / PACE_STEP)))]; }
 /** Can a ground soldier at (ax, ay) see (bx, by)? Tall things in between block it (not one it stands in or on). */
 export function sightClear(m: Maze, ax: number, ay: number, bx: number, by: number) {
-  const T = m.def.tall; if (!T) return true;
+  const T = tallOf(m); if (!T) return true;
   const L = Math.hypot(bx - ax, by - ay), n = Math.ceil(L / 14);
   for (const b of T) {
     if (inShapes([b], ax, ay, 4) || inShapes([b], bx, by, 0)) continue;
@@ -187,7 +197,20 @@ export const inFlood = (m: Maze, x: number, y: number, pad = 0) => inShapes(m.de
 export const inLight = (m: Maze, x: number, y: number) => !m.def.dark || inShapes(m.def.dark, x, y, 0);
 /** True while the battlefield shows a map's wide painting, which puts its wrecks elsewhere (`clear.wide`). Set by the scene. */
 let wideArt = false;
-export function setWideArt(v: boolean) { wideArt = v; }
+/** Returns true when the painting on screen changed (so cached sight lines and ranges must be worked out again). */
+export function setWideArt(v: boolean) { const was = wideArt; wideArt = v; return was !== v; }
+const featCache = new Map<string, Block[]>();
+function feat(m: Maze, k: keyof MapFeat): Block[] | undefined {
+  const own = (wideArt ? m.def.wideFeat : m.def.upFeat)?.[k], base = m.def[k];
+  if (!own?.length) return base;
+  const key = `${m.def.id}|${wideArt ? 1 : 0}|${k}`;
+  let v = featCache.get(key); if (!v) featCache.set(key, (v = [...(base ?? []), ...own]));
+  return v;
+}
+/** The map's high ground, tall things and no-build areas for the painting on screen. */
+export const highOf = (m: Maze) => feat(m, 'high');
+export const tallOf = (m: Maze) => feat(m, 'tall');
+export const blocksOf = (m: Maze) => feat(m, 'blocks');
 /** The clearable obstacles as painted in the picture on screen (same order in both paintings). */
 export function clearList(m: Maze): Block[] { const c = m.def.clear; return !c ? [] : wideArt && c.wide ? c.wide : c.at; }
 /** Which clearable obstacle (index) is at (x, y), if any. */
@@ -204,7 +227,7 @@ export function openRoads(m: Maze, w: number): number[] {
   const R = m.def.routes; return R?.length ? R[(Math.max(1, w) - 1) % R.length] : m.roads.map((_, i) => i);
 }
 /** Is (x, y) on high ground? */
-export function onHigh(m: Maze, x: number, y: number) { return inShapes(m.def.high, x, y, 0); }
+export function onHigh(m: Maze, x: number, y: number) { return inShapes(highOf(m), x, y, 0); }
 /** Where road position p is on a road, the road's direction there. */
 export function along(r: Road, p: number): { x: number; y: number; dx: number; dy: number } {
   const s = Math.max(0, Math.min(1, p)) * r.len;
@@ -240,7 +263,8 @@ export function nearest(m: Maze, x: number, y: number, open = false): { path: nu
 /** Is (x, y) inside a no-build area? */
 export function blocked(m: Maze, x: number, y: number, pad = 0): boolean {
   if (m.def.train) { const [[ax, ay], [bx, by]] = m.def.train.line, vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L2)); if (Math.hypot(x - ax - vx * t, y - ay - vy * t) < 34 + pad) return true; }   // the railway
-  return inShapes(m.def.blocks, x, y, pad);
+  if (inShapes(blocksOf(m), x, y, pad)) return true;
+  return inShapes(tallOf(m), x, y, pad) && !onHigh(m, x, y);   // tall things can't be stood in (a flat roof that is high ground can)
 }
 export function inShapes(list: Block[] | undefined, x: number, y: number, pad: number): boolean {
   for (const b of list ?? []) {

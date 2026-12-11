@@ -682,8 +682,16 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
       soldiers there can't fire or be placed), `search` (prison searchlights light zombies: seen, +20% damage),
       `storm` (a strike every `STORM_EVERY` s; soldiers near it are stunned unless a rod is close), `graves` (every 5th
       zombie climbs out of a grave part-way along the road). Each has a wave-1 tip.
-    - Still painted only: nests and the Crossroads lever barrier. In the wide view,
-      `tall` shapes and no-build blocks still use the portrait positions (the wide paintings moved some things).
+    - Per-painting features (owner 2026-12-11: "high ground, off-limit zones, obstacles that limit sight, for all maps"):
+      the upright and wide paintings put props in different places, so `MazeDef.upFeat` / `wideFeat` add each painting's
+      own `blocks`, `tall` and `high` to the shared ones (`blocksOf` / `tallOf` / `highOf` in `maze.ts`, picked by
+      `setWideArt`; a change of painting clears the scene's sight cache and `run.viewChanged()` the stats). Tall shapes are
+      no-build too unless the spot is high ground (flat roofs: tall + high, e.g. Street's shops, Neon's rooftops). Authored
+      for all 50 maps on both paintings (scratchpad `feat/`: `BRIEF.md`, `one.py MAPID` to view, `out/<id>.json` with
+      `drop` / `both` / `up` / `wide`, merged by `ovr.py` → `gen.py`; Sunny Acres and Hollow Hill Junction by hand in
+      `maze.ts`; `verify.py` reports buildable share and tall shapes over roads, `final.py` draws the merged result). In
+      co-op the host's painting sets the rules. The high-ground glow while placing draws rects and polygons too.
+    - Still painted only: nests and the Crossroads lever barrier. 
 
 ## New painted maps (owner 2026-12-09: "maps are super ugly and messy and the pathing isn't very exciting")
 Pilot: **Hollow Hill Junction** (`junction`, first in the Beginner tab, tagged ✨ New); the owner decides from it how the

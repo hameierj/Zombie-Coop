@@ -4,7 +4,7 @@
 import { noise, rng } from './city.ts';
 import { artImg, hasArt } from './artlib.ts';
 import type { GroundTheme } from './art.ts';
-import { MW, MH, ROAD_HW, along, nearest, blocked, inShapes, clearAt, clearList, shapeMid, type Maze, type LookId, type Block } from '../core/td/maze.ts';
+import { MW, MH, ROAD_HW, along, nearest, blocked, inShapes, clearAt, clearList, shapeMid, tallOf, type Maze, type LookId, type Block } from '../core/td/maze.ts';
 
 export interface MazeView { k: number; rot: boolean; ox: number; oy: number }
 interface Look {
@@ -64,7 +64,7 @@ function patchOver(c: HTMLCanvasElement, m: Maze, v: MazeView, b: Block) {
   }
   const [mx, my] = shapeMid(b), hw = (b.r ? b.r[2] / 2 : b.c ? b.c[2] : 60) * 1.15 + 8, hh = (b.r ? b.r[3] / 2 : b.c ? b.c[2] : 60) * 1.15 + 8;
   const scr = (x: number, y: number): [number, number] => (v.rot ? [v.ox + v.k * y, v.oy + v.k * x] : [v.ox + v.k * x, v.oy + v.k * y]);
-  const free = (x: number, y: number) => x > 10 && y > 10 && x < MW - 10 && y < MH - 10 && nearest(m, x, y).d > ROAD_HW + 10 && !blocked(m, x, y, 4) && !inShapes(m.def.tall, x, y, 4) && clearAt(m, x, y, 4) < 0;
+  const free = (x: number, y: number) => x > 10 && y > 10 && x < MW - 10 && y < MH - 10 && nearest(m, x, y).d > ROAD_HW + 10 && !blocked(m, x, y, 4) && !inShapes(tallOf(m), x, y, 4) && clearAt(m, x, y, 4) < 0;
   const fits = (sx: number, sy: number) => [[0, 0], [-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9], [0, -0.9], [0, 0.9], [-0.9, 0], [0.9, 0]].every(([u, w]) => free(sx + u * hw, sy + w * hh));
   let src: [number, number] | null = null;
   // plain ground close by first (it matches the light and colour best), then anywhere on the map
