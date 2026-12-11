@@ -686,7 +686,10 @@ Only the Rifleman's base look and the level-1 green so far; the owner decides wi
       the upright and wide paintings put props in different places, so `MazeDef.upFeat` / `wideFeat` add each painting's
       own `blocks`, `tall` and `high` to the shared ones (`blocksOf` / `tallOf` / `highOf` in `maze.ts`, picked by
       `setWideArt`; a change of painting clears the scene's sight cache and `run.viewChanged()` the stats). Tall shapes are
-      no-build too unless the spot is high ground (flat roofs: tall + high, e.g. Street's shops, Neon's rooftops). Authored
+      no-build too unless the spot is high ground. Roofs (owner 2026-12-11: "just the roofs, not the building"): every building is tall, and only
+      its roof surface is high ground (the top part upright, usually the left part in the wide painting; a roof the road runs
+      close to is stretched away from it just far enough to stand on; `feat/ROOFS.md`, `feat/roofchk.ts` checks every roof
+      has a legal spot). Authored
       for all 50 maps on both paintings (scratchpad `feat/`: `BRIEF.md`, `one.py MAPID` to view, `out/<id>.json` with
       `drop` / `both` / `up` / `wide`, merged by `ovr.py` → `gen.py`; Sunny Acres and Hollow Hill Junction by hand in
       `maze.ts`; `verify.py` reports buildable share and tall shapes over roads, `final.py` draws the merged result). In
